@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>7 KEYS — The Opening</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0806;touch-action:none;user-select:none;-webkit-user-select:none;font-family:Georgia,'Times New Roman',serif}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pnl{background:linear-gradient(#2a1d12ee,#1a120bee);border:2px solid #b8893c;border-radius:10px;box-shadow:0 2px 8px #000a;color:#f4e2b8}
+#who{position:absolute;left:10px;top:8px;display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px}
+#who img{width:46px;height:46px;border-radius:8px;border:2px solid #d8a84c;object-fit:cover}
+#who .nm{font-size:13px;font-weight:bold;letter-spacing:.5px}
+#hpbar{width:120px;height:10px;background:#3a1210;border:1px solid #000;border-radius:5px;margin-top:4px;overflow:hidden}
+#hpbar i{display:block;height:100%;width:100%;background:linear-gradient(#e86048,#a8261a)}
+#obj{position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:12px;padding:5px 12px;max-width:40vw;text-align:center}
+#menu{position:absolute;right:8px;top:8px;display:flex;gap:6px;pointer-events:auto}
+#menu button{font:bold 11px Georgia;color:#f4e2b8;padding:6px 9px;min-width:58px}
+#stick{position:absolute;left:0;bottom:0;width:50%;height:70%;pointer-events:none}
+#base{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid #f4e2b855;background:radial-gradient(#0003,#0006);left:40px;bottom:30px}
+#knob{position:absolute;width:52px;height:52px;border-radius:50%;background:radial-gradient(#f4e2b8,#b8893c);border:2px solid #5a3a14;left:34px;top:34px;box-shadow:0 2px 6px #000a}
+.btn{position:absolute;border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;font:bold 12px Georgia;color:#fff4d8;text-shadow:0 1px 2px #000;border:2px solid #e8c070;box-shadow:0 3px 8px #000b}
+#bAtk{right:24px;bottom:28px;width:78px;height:78px;background:radial-gradient(#b8402a,#6a1a10)}
+#bAct{right:112px;bottom:22px;width:62px;height:62px;background:radial-gradient(#4a7a3a,#24401a)}
+#bJmp{right:34px;bottom:118px;width:56px;height:56px;background:radial-gradient(#4a6a9a,#1a2a4a)}
+#bAct.hot{box-shadow:0 0 14px #ffe08a,0 3px 8px #000b;border-color:#fff0b0}
+#prompt{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);font-size:13px;padding:5px 12px;display:none}
+#dlg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(560px,62vw);padding:10px 14px;display:none;pointer-events:auto}
+#dlg b{color:#ffd27a;display:block;margin-bottom:3px}
+#dlg small{opacity:.7;float:right}
+#toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);font-size:13px;padding:6px 14px;display:none}
+#load{position:fixed;inset:0;background:#0a0806;color:#e8c070;display:flex;align-items:center;justify-content:center;font:20px Georgia;flex-direction:column;gap:10px}
+#load i{display:block;width:240px;height:8px;border:1px solid #b8893c;border-radius:4px}#load i b{display:block;height:100%;width:0;background:#e8c070}
+#bars i{position:absolute;left:0;right:0;height:0;background:#000;transition:height .6s}#bars i:first-child{top:0}#bars i:last-child{bottom:0}
+body.cut #bars i{height:9vh}body.cut #stick,body.cut .btn,body.cut #obj,body.cut #who,body.cut #prompt{display:none}
+#bAtk.off{display:none}
+#endcard{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(#0008,#000e);color:#f4e2b8;text-align:center;pointer-events:auto;gap:10px}
+#endcard h1{font:bold 34px Georgia;color:#ffd27a;margin:0;letter-spacing:3px}#endcard p{max-width:70vw;font-size:15px;margin:0}#endcard button{font:bold 14px Georgia;color:#f4e2b8;padding:9px 16px;margin-top:8px}
+</style>
+
+</head><body>
+<div id="load"><div>7 KEYS</div><i><b id="lbar"></b></i><div style="font-size:12px;opacity:.7">Salty Swine Farm — the morning after</div></div>
+<div id="hud">
+ <div id="who" class="pnl"><img src="assets/portraits/christy_neutral.jpg"><div><div class="nm">Christy</div><div id="hpbar"><i></i></div></div></div>
+ <div id="obj" class="pnl"></div>
+  <div id="stick"><div id="base"><div id="knob"></div></div></div>
+ <div id="bAtk" class="btn">Attack</div><div id="bAct" class="btn">Action</div><div id="bJmp" class="btn">Jump</div>
+ <div id="prompt" class="pnl"></div><div id="dlg" class="pnl"></div><div id="toast" class="pnl"></div><div id="bars"><i></i><i></i></div><div id="endcard"></div>
+</div>
+<script type="module" src="game.js?v=202612132331"></script>
+</body></html>
