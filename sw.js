@@ -1,5 +1,5 @@
 // 7 KEYS service worker - version stamped per build
-const VERSION = "20261213-153445-b1adb43b";
+const VERSION = "20261214-0235-heroes";
 const CACHE = "7keys-" + VERSION;
 const CORE = ["./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png"];
 self.addEventListener("install", e => {
@@ -11,6 +11,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes("/heroes/")) return; // practice yard always loads fresh from the network
   const isPage = req.mode === "navigate" || /\/(index\.html)?$/.test(new URL(req.url).pathname);
   if (isPage) {
     // network first, so a new deploy shows up right away; cache when offline
