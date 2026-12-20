@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220a';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220a';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220a';
-import { sfx } from './audio.js?v=20261220a';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220a';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220b';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220b';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220b';
+import { sfx } from './audio.js?v=20261220b';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220b';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -29,6 +29,7 @@ const dlgName = document.getElementById('dlg-name');
 const dlgRole = document.getElementById('dlg-role');
 const dlgText = document.getElementById('dlg-text');
 const dlgNext = document.getElementById('dlg-next');
+const dlgCompanion = document.getElementById('dlg-companion');
 
 const packModal = document.getElementById('pack-modal');
 const packList = document.getElementById('pack-list');
@@ -61,6 +62,7 @@ const state = {
   collected: { bucket: false, rope: false },
   quest: { barnSaved: false },
   combineFirst: null,
+  companionId: null,
   dialogue: null,
   nearest: null,
   zoomDist: 13.4,
@@ -351,6 +353,15 @@ function renderDialogue() {
   dlgRole.textContent = npc.role;
   dlgText.textContent = lines[idx];
   dlgNext.textContent = idx < lines.length - 1 ? 'Continue ▸' : 'Close';
+  if (dlgCompanion) {
+    if (npc.canFollow) {
+      const following = state.companionId === npc.id;
+      dlgCompanion.textContent = following ? '🏡 Stay by the farm, ' + npc.name : '🐾 Come along, ' + npc.name;
+      dlgCompanion.classList.remove('hidden');
+    } else {
+      dlgCompanion.classList.add('hidden');
+    }
+  }
   dlgBox.classList.remove('hidden');
   sfx.talk();
 }
@@ -519,10 +530,10 @@ function interactWith(target) {
   }
   if (target.type === 'chest') { openModal('chest'); return; }
   if (target.type === 'door') {
-    state.hp = state.maxHp;
-    sfx.potion();
-    updateHud();
-    showToast('🏡 Rested at Ed & Leslie\'s Farmhouse — health restored!');
+    const opened = world.toggleDoor(target.doorId);
+    sfx.door(opened);
+    const name = target.doorId === 'barn' ? 'Barn doors' : 'Farmhouse door';
+    showToast(opened ? (name + ' opened — step right inside!') : (name + ' closed.'), 2200);
     return;
   }
   if (target.type === 'well') {
@@ -846,6 +857,23 @@ document.getElementById('btn-pack').addEventListener('click', () => openModal('p
 document.getElementById('btn-map').addEventListener('click', () => openModal('map'));
 document.getElementById('btn-open-map').addEventListener('click', () => openModal('map'));
 dlgNext.addEventListener('click', advanceDialogue);
+if (dlgCompanion) {
+  dlgCompanion.addEventListener('click', () => {
+    if (!state.dialogue || !state.dialogue.npc.canFollow) return;
+    const npc = state.dialogue.npc;
+    if (state.companionId === npc.id) {
+      state.companionId = null;
+      sfx.ui();
+      showToast(npc.name + ' will relax back at Pour Farm.');
+    } else {
+      state.companionId = npc.id;
+      sfx.pickup();
+      showToast(npc.name + ' is now following you at a polite distance.');
+    }
+    state.dialogue = null;
+    dlgBox.classList.add('hidden');
+  });
+}
 document.querySelectorAll('.close-btn').forEach(b => b.addEventListener('click', closeModals));
 
 window.addEventListener('resize', () => {
@@ -875,13 +903,30 @@ function updateCamera(dt, instant = false) {
   sunLight.target.updateMatrixWorld();
 }
 
+function interactPriority(it) {
+  if (it.type === 'barn') {
+    if (state.quest.barnSaved) return 99; // Barn already safe; use Barn Doors instead
+    return hasItem('full_well_bucket') ? 1 : 3; // Holding water -> TOP priority douse!
+  }
+  if (it.type === 'item') return 1;
+  if (it.type === 'door' || it.type === 'chest' || it.type === 'well') return 2;
+  if (it.type === 'npc') return it.isDog ? 5 : 4; // Dogs ALWAYS lowest priority — never block commands!
+  return 4;
+}
+
 function findNearestInteractable() {
   if (!world) return null;
-  let best = null, bestD = Infinity;
+  let best = null, bestPri = Infinity, bestD = Infinity;
   for (const it of world.interactables) {
     if (it.collected) continue;
+    const pri = interactPriority(it);
+    if (pri >= 99) continue;
     const d = Math.hypot(it.x - state.hero.x, it.z - state.hero.z);
-    if (d <= it.radius && d < bestD) { best = it; bestD = d; }
+    if (d <= it.radius) {
+      if (pri < bestPri || (pri === bestPri && d < bestD)) {
+        best = it; bestPri = pri; bestD = d;
+      }
+    }
   }
   return best;
 }
@@ -955,7 +1000,7 @@ function animate() {
   }
 
   const talkingId = state.dialogue ? state.dialogue.npcId : null;
-  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos);
+  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId);
 
   state.nearest = uiLocked ? null : findNearestInteractable();
   if (state.nearest) {
@@ -1024,6 +1069,7 @@ async function boot() {
       backpack: { ...state.backpack },
       chest: { ...state.chest },
       collected: { ...state.collected },
+      companionId: state.companionId,
       quest: { ...state.quest }
     }),
     startGame,
@@ -1052,7 +1098,13 @@ async function boot() {
     setMapZoom: (z) => setMapZoom(z),
     getMapState: () => ({ ...state.mapView }),
     travelTo: (id) => travelToLandmark(id),
-    triggerAttack: () => triggerAttack()
+    triggerAttack: () => triggerAttack(),
+    toggleDoor: (id) => { const o = world.toggleDoor(id); renderer.render(scene, camera); return o; },
+    setCompanion: (id) => { state.companionId = id; },
+    getDoorsState: () => ({
+      farmhouse: { open: world.doors.farmhouse.isOpen, roofVisible: world.doors.farmhouse.roofGroup.visible, doorWorld: world.doors.farmhouse.doorWorld },
+      barn: { open: world.doors.barn.isOpen, roofVisible: world.doors.barn.roofGroup.visible, doorWorld: world.doors.barn.doorWorld }
+    })
   };
 }
 

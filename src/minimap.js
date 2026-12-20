@@ -1,4 +1,4 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220a';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220b';
 
 export const MAP_LANDMARKS = [
   {
@@ -670,7 +670,7 @@ function drawMap(canvas, state, full, view) {
   for (const n of POUR_FARM_NPCS) {
     const live = state.npcPos && state.npcPos[n.id];
     const p = worldToBase(live ? live.x : n.x, live ? live.z : n.z, size);
-    ctx.fillStyle = n.id === 'rowdy' ? '#f6b868' : '#7ef28a';
+    ctx.fillStyle = n.isDog ? '#f6b868' : '#7ef28a';
     ctx.beginPath();
     ctx.arc(p.x, p.y, full ? 4.5 : 2.3, 0, Math.PI * 2);
     ctx.fill();
@@ -696,7 +696,7 @@ function drawMap(canvas, state, full, view) {
         const live = state.npcPos && state.npcPos[n.id];
         const pt = worldToMapScreen(live ? live.x : n.x, live ? live.z : n.z, size, activeView);
         if (pt.x < 10 || pt.x > size - 10 || pt.y < 10 || pt.y > size - 10) continue;
-        drawPill(ctx, n.name.split(' ')[0], pt.x, pt.y + 13, 'rgba(14,28,16,0.82)', n.id === 'rowdy' ? '#ffd999' : '#b4ffba', 9);
+        drawPill(ctx, n.name.split(' ')[0], pt.x, pt.y + 13, 'rgba(14,28,16,0.82)', n.isDog ? '#ffd999' : '#b4ffba', 9);
       }
     }
 

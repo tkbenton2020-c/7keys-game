@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>7 Keys: The Broken Crown — Pour Farm (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261220a" />
+  <link rel="stylesheet" href="./src/style.css?v=20261220b" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -136,6 +136,7 @@
       </div>
       <p id="dlg-text"></p>
       <div class="dlg-actions">
+        <button id="dlg-companion" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Come along, Maggie</button>
         <button id="dlg-next" class="dlg-btn" type="button">Continue ▸</button>
       </div>
     </div>
@@ -192,14 +193,14 @@
       <canvas id="fullmap-canvas" width="520" height="520"></canvas>
       <div class="map-legend">
         <span><i class="dot dot-hero"></i>You</span>
-        <span><i class="dot dot-npc"></i>Family / Rowdy</span>
+        <span><i class="dot dot-npc"></i>Family / Farm Dogs</span>
         <span><i class="dot dot-item"></i>Quest Item</span>
         <span><i class="dot dot-barn"></i>Smoking Barn</span>
       </div>
     </div>
   </div>
 
-    <script>
+  <script>
     window.__7KEYS_ERR_HOOK__ = true;
     function __showBootErr(msg) {
       var el = document.getElementById('boot-status');
@@ -210,6 +211,6 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261220a"></script>
+  <script type="module" src="./src/main.js?v=20261220b"></script>
 </body>
 </html>

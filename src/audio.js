@@ -37,6 +37,12 @@ class SoundFX {
   talk()    { this.tone(360, 0.05, 'triangle', 0.05, 420); }
   potion()  { this.tone(600, 0.14, 'sine', 0.09, 900); setTimeout(() => this.tone(900, 0.18, 'sine', 0.09, 1200), 100); }
   ui()      { this.tone(480, 0.06, 'sine', 0.05, 560); }
+  door(opening = true) {
+    this.tone(opening ? 190 : 155, 0.06, 'square', 0.04, opening ? 120 : 95);
+    setTimeout(() => {
+      this.tone(opening ? 165 : 220, 0.22, 'sawtooth', 0.032, opening ? 245 : 135);
+    }, 45);
+  }
 }
 
 export const sfx = new SoundFX();

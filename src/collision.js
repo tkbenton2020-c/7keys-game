@@ -1,86 +1,117 @@
-// Clean, rock-solid 2D collision solver (AABB + Circle + World Bounds)
+// 2D Circle-vs-AABB, Circle-vs-OrientedBox, and Circle-vs-Circle collision solver for Pour Farm
 export class CollisionWorld {
-  constructor(playHalf = 45.5) {
+  constructor(playHalf = 36) {
     this.playHalf = playHalf;
-    this.boxes = [];   // { minX, maxX, minZ, maxZ, tag }
-    this.circles = []; // { x, z, r, tag }
+    this.boxes = [];
+    this.orientedBoxes = [];
+    this.circles = [];
   }
 
-  addBox(cx, cz, w, d, tag = 'wall') {
-    this.boxes.push({
-      minX: cx - w * 0.5,
-      maxX: cx + w * 0.5,
-      minZ: cz - d * 0.5,
-      maxZ: cz + d * 0.5,
-      tag
-    });
+  addBox(x, z, w, d, tag = 'solid') {
+    const b = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tag, enabled: true };
+    this.boxes.push(b);
+    return b;
   }
 
-  addCircle(x, z, r, tag = 'prop') {
-    this.circles.push({ x, z, r, tag });
+  addOrientedBox(cx, cz, w, d, rotY = 0, tag = 'solid') {
+    const b = {
+      cx, cz,
+      hw: w / 2, hd: d / 2,
+      cos: Math.cos(rotY),
+      sin: Math.sin(rotY),
+      tag,
+      enabled: true
+    };
+    this.orientedBoxes.push(b);
+    return b;
   }
 
-  resolve(x, z, radius = 0.55) {
-    let rx = x;
-    let rz = z;
+  addCircle(x, z, r, tag = 'solid') {
+    const c = { x, z, r, tag, enabled: true };
+    this.circles.push(c);
+    return c;
+  }
+
+  resolve(x, z, radius = 0.52) {
+    let rx = Math.max(-this.playHalf, Math.min(this.playHalf, x));
+    let rz = Math.max(-this.playHalf, Math.min(this.playHalf, z));
     let hitTag = null;
 
-    // 2 iterations for crisp corner sliding
-    for (let iter = 0; iter < 2; iter++) {
-      // World treeline bounds
-      const limit = this.playHalf - radius;
-      if (rx < -limit) { rx = -limit; hitTag = hitTag || 'treeline'; }
-      if (rx >  limit) { rx =  limit; hitTag = hitTag || 'treeline'; }
-      if (rz < -limit) { rz = -limit; hitTag = hitTag || 'treeline'; }
-      if (rz >  limit) { rz =  limit; hitTag = hitTag || 'treeline'; }
-
-      // AABB boxes (buildings, fences, hay, cart)
-      for (let i = 0; i < this.boxes.length; i++) {
-        const b = this.boxes[i];
-        const closestX = Math.max(b.minX, Math.min(rx, b.maxX));
-        const closestZ = Math.max(b.minZ, Math.min(rz, b.maxZ));
-        const dx = rx - closestX;
-        const dz = rz - closestZ;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < radius * radius) {
-          hitTag = hitTag || b.tag;
-          if (distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const push = radius - dist;
-            rx += (dx / dist) * push;
-            rz += (dz / dist) * push;
+    for (let iter = 0; iter < 3; iter++) {
+      // Circles
+      for (const c of this.circles) {
+        if (!c.enabled) continue;
+        const dx = rx - c.x;
+        const dz = rz - c.z;
+        const minDist = c.r + radius;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minDist * minDist) {
+          hitTag = c.tag;
+          const d = Math.sqrt(d2) || 0.0001;
+          rx = c.x + (dx / d) * minDist;
+          rz = c.z + (dz / d) * minDist;
+        }
+      }
+      // Axis-aligned boxes
+      for (const b of this.boxes) {
+        if (!b.enabled) continue;
+        const cx = Math.max(b.minX, Math.min(b.maxX, rx));
+        const cz = Math.max(b.minZ, Math.min(b.maxZ, rz));
+        const dx = rx - cx;
+        const dz = rz - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < radius * radius) {
+          hitTag = b.tag;
+          if (d2 > 1e-6) {
+            const d = Math.sqrt(d2);
+            rx = cx + (dx / d) * radius;
+            rz = cz + (dz / d) * radius;
           } else {
-            // Inside box: push out along shallowest axis
-            const penL = Math.abs(rx - b.minX);
-            const penR = Math.abs(b.maxX - rx);
-            const penT = Math.abs(rz - b.minZ);
-            const penB = Math.abs(b.maxZ - rz);
-            const m = Math.min(penL, penR, penT, penB);
-            if (m === penL) rx = b.minX - radius;
-            else if (m === penR) rx = b.maxX + radius;
-            else if (m === penT) rz = b.minZ - radius;
+            const dl = Math.abs(rx - b.minX);
+            const dr = Math.abs(b.maxX - rx);
+            const dt = Math.abs(rz - b.minZ);
+            const db = Math.abs(b.maxZ - rz);
+            const m = Math.min(dl, dr, dt, db);
+            if (m === dl) rx = b.minX - radius;
+            else if (m === dr) rx = b.maxX + radius;
+            else if (m === dt) rz = b.minZ - radius;
             else rz = b.maxZ + radius;
           }
         }
       }
-
-      // Circles (pond water, well, boulders, trees, NPCs)
-      for (let i = 0; i < this.circles.length; i++) {
-        const c = this.circles[i];
-        const dx = rx - c.x;
-        const dz = rz - c.z;
-        const minD = radius + c.r;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < minD * minD) {
-          hitTag = hitTag || c.tag;
-          if (distSq > 1e-8) {
-            const dist = Math.sqrt(distSq);
-            const push = minD - dist;
-            rx += (dx / dist) * push;
-            rz += (dz / dist) * push;
+      // Oriented boxes (local +Y rotation matching Three.js Object3D.rotation.y)
+      for (const b of this.orientedBoxes) {
+        if (!b.enabled) continue;
+        const wx = rx - b.cx;
+        const wz = rz - b.cz;
+        // World -> Local
+        let lx =  wx * b.cos - wz * b.sin;
+        let lz =  wx * b.sin + wz * b.cos;
+        const clx = Math.max(-b.hw, Math.min(b.hw, lx));
+        const clz = Math.max(-b.hd, Math.min(b.hd, lz));
+        const dx = lx - clx;
+        const dz = lz - clz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < radius * radius) {
+          hitTag = b.tag;
+          if (d2 > 1e-6) {
+            const d = Math.sqrt(d2);
+            lx = clx + (dx / d) * radius;
+            lz = clz + (dz / d) * radius;
           } else {
-            rx += minD;
+            const dl = Math.abs(lx + b.hw);
+            const dr = Math.abs(b.hw - lx);
+            const dt = Math.abs(lz + b.hd);
+            const db = Math.abs(b.hd - lz);
+            const m = Math.min(dl, dr, dt, db);
+            if (m === dl) lx = -b.hw - radius;
+            else if (m === dr) lx = b.hw + radius;
+            else if (m === dt) lz = -b.hd - radius;
+            else lz = b.hd + radius;
           }
+          // Local -> World
+          rx = b.cx + lx * b.cos + lz * b.sin;
+          rz = b.cz - lx * b.sin + lz * b.cos;
         }
       }
     }

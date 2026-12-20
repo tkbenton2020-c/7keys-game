@@ -1,6 +1,7 @@
 // 7 Keys: The Broken Crown — Chapter 1 (Pour Farm) Canon Data
-// 100% Story Bible verified: Ed & Leslie (farmhouse), Mel (villager), Rowdy (dog).
-// NO Barnaby, NO free axe on chopping block, NO Travis in yard, NO Grams at Pour Farm.
+// Story Bible & Broken Crown verified: Ed & Leslie (farmhouse), Mel (villager),
+// Lucy (German Wirehaired Pointer, stays by porch/yard) & Maggie (Aussiedoodle, optional companion).
+// Rowdy belongs at Marla Brindle's farm later in 7 Keys, NOT Pour Farm.
 
 export const DIFFICULTIES = {
   squire: {
@@ -93,13 +94,13 @@ export const POUR_FARM_NPCS = [
     role: 'Homestead Elder · Farmhouse Porch',
     portrait: './assets/portraits/ed.webp',
     model: './assets/models/eddie.glb',
-    x: -6.8,
-    z: -4.0,
-    yaw: 0.65,
+    x: -5.4,
+    z: -3.6,
+    yaw: 0.55,
     height: 1.78,
     dialogue: {
       start: [
-        "Morning, kid. Glad you're up—take a look east across the yard. Smoke's curling out of the wooden barn loft!",
+        "Morning, kid. Glad you're up—take a look east across the yard. Smoke's curling out of the wooden barn!",
         "The well's right here in the courtyard, but the rope snapped yesterday. Find a Wooden Bucket and a Coil of Rope, tie 'em together in your Backpack, and draw water before that hay catches."
       ],
       hasWellBucket: [
@@ -109,7 +110,7 @@ export const POUR_FARM_NPCS = [
         "That's cold well water—hurry over to the smoking east barn and douse those embers!"
       ],
       saved: [
-        "You saved the barn! Quick thinking, kid. Keep that bucket and rope in your pack—you never know what's waiting down the road past Pour Farm."
+        "You saved the barn! Quick thinking, kid. Keep that bucket and rope in your pack—and feel free to head inside the farmhouse or check the barn stalls."
       ]
     }
   },
@@ -119,14 +120,14 @@ export const POUR_FARM_NPCS = [
     role: 'Homestead Keeper · Farmhouse Porch',
     portrait: './assets/portraits/leslie.webp',
     model: './assets/models/leslie.glb',
-    x: -9.8,
-    z: -3.6,
+    x: -11.2,
+    z: -3.3,
     yaw: 0.85,
     height: 1.65,
     dialogue: {
       start: [
         "Oh, thank goodness you're awake! I smelled smoke drifting from the east barn a minute ago.",
-        "I tucked a couple of Healing Potions in your pack, and our Unlimited Storage Chest is right beside the porch whenever you want to stow extra gear."
+        "I tucked a couple of Healing Potions in your pack, and our Unlimited Storage Chest is right inside the farmhouse by the hearth whenever you want to stow extra gear."
       ],
       hasWellBucket: [
         "Now take that Well Bucket over to the Stone Well in the yard and fill it to the brim."
@@ -135,7 +136,7 @@ export const POUR_FARM_NPCS = [
         "Careful not to spill! Run that Full Well Bucket straight to the east barn."
       ],
       saved: [
-        "Phew, the smoke is finally clearing! You did wonderfully. Step up to the farmhouse door anytime if you need a breather."
+        "Phew, the smoke is finally clearing! You did wonderfully. Push the farmhouse door open anytime if you want to warm up by the hearth."
       ]
     }
   },
@@ -144,14 +145,14 @@ export const POUR_FARM_NPCS = [
     name: 'Mel',
     role: 'The Heart · Steady Nerve',
     portrait: './assets/portraits/mel.webp',
-    model: './assets/models/mel_villager.glb?v=20261220a',
-    x: -3.6,
-    z: -1.8,
+    model: './assets/models/mel_villager.glb?v=20261220b',
+    x: -2.8,
+    z: -1.4,
     yaw: 0.55,
     height: 1.68,
     dialogue: {
       start: [
-        "Hey! Look east—the barn loft is smoking. If we don't douse it fast, we'll lose the winter hay.",
+        "Hey! Look east—the barn is smoking. If we don't douse it fast, we'll lose the winter hay.",
         "I left the Wooden Bucket down by the south pasture fence near the pond, and there's a fresh Coil of Rope stacked with the hay bales behind the barn. Grab both and combine them in your Backpack!"
       ],
       hasWellBucket: [
@@ -166,40 +167,72 @@ export const POUR_FARM_NPCS = [
     }
   },
   {
-    id: 'rowdy',
-    name: 'Rowdy',
-    role: 'Loyal Farm Dog',
-    portrait: './assets/portraits/rowdy.webp',
-    model: './assets/models/rowdy.glb',
-    x: -2.4,
-    z: 3.1,
-    yaw: 0.9,
-    height: 0.72,
+    id: 'lucy',
+    name: 'Lucy',
+    role: 'German Wirehaired Pointer · Farmhouse Yard',
+    portrait: './assets/portraits/lucy.webp?v=20261220b',
+    model: './assets/models/lucy.glb?v=20261220b',
+    isDog: true,
+    canFollow: false,
+    x: -10.8,
+    z: -2.0,
+    yaw: 0.85,
+    height: 0.88,
     dialogue: {
       start: [
-        "*Woof! Woof!* Rowdy bounds in a happy circle, then noses eagerly toward the smoking east barn and the south pond trail."
+        "*Soft woof.* Lucy lifts her wiry bearded chin from Ed and Leslie's porch yard, watching the homestead with calm, steady eyes."
       ],
       hasWellBucket: [
-        "*Arf!* Rowdy trots a few steps toward the Stone Well and looks back with his tail wagging."
+        "*Sniff, tail thump.* Lucy stays happily by the farmhouse porch, keeping watch over the garden while you fetch water."
       ],
       hasWater: [
-        "*WOOF!* Rowdy barks urgently toward the smoking east barn!"
+        "*Alert ruff!* Lucy points her nose briefly toward the east barn, then settles back by Leslie's porch steps."
       ],
       saved: [
-        "*Happy panting!* Rowdy leans against your boot and thumps his tail on the cobblestone."
+        "*Content sigh.* Lucy leans gently for a scratch behind her floppy brown ears, glad the yard is peaceful again."
+      ]
+    }
+  },
+  {
+    id: 'maggie',
+    name: 'Maggie',
+    role: 'Aussiedoodle · Farm Companion',
+    portrait: './assets/portraits/maggie.webp?v=20261220b',
+    model: './assets/models/maggie.glb?v=20261220b',
+    isDog: true,
+    canFollow: true,
+    x: -4.8,
+    z: 3.8,
+    yaw: 0.72,
+    height: 0.82,
+    dialogue: {
+      start: [
+        "*Happy soft bark!* Maggie tilts her fluffy tricolor head at you, tail swishing gently. She'll stay out of your way at the farm—or tag along at a polite distance if you invite her."
+      ],
+      hasWellBucket: [
+        "*Cheerful yip!* Maggie glances toward the Stone Well and waits calmly for your signal."
+      ],
+      hasWater: [
+        "*Encouraging woof!* Maggie watches you carry the water bucket, keeping plenty of room so she never trips you up."
+      ],
+      saved: [
+        "*Fluffy tail wag!* Maggie trots in a happy little circle by the courtyard cobblestones, ready to explore Pour Farm whenever you call her."
       ]
     }
   }
 ];
 
+// Farmhouse: center (-9.2, -8.8), rotY = 0.24; local front doorway (0, +3.4) -> world (-8.39, -5.50)
+// Barn: center (12.2, -7.8), rotY = -0.26; local front doorway (0, +3.7) -> world (11.25, -4.22)
+// Storage Chest sits neatly inside Farmhouse at local (+2.75, -2.25) -> world (-7.06, -11.64)
 export const LANDMARKS = {
   worldHalf: 42,
   playHalf: 35.5,
   spawn:     { x: 0.0, z: 2.0 },
-  farmhouse: { x: -9.2, z: -8.8, w: 9.8, d: 7.4, doorX: -7.0, doorZ: -4.6 },
-  chest:     { x: -3.4, z: -6.6 },
+  farmhouse: { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
+  chest:     { x: -7.06, z: -11.64, localX: 2.75, localZ: -2.25 },
   well:      { x: 5.4, z: -1.6, r: 1.75 },
-  barn:      { x: 12.2, z: -7.8, w: 10.6, d: 7.8, interactX: 7.8, interactZ: -5.4 },
+  barn:      { x: 12.2, z: -7.8, w: 9.8, d: 7.4, rotY: -0.26, doorX: 11.25, doorZ: -4.22, interactX: 10.6, interactZ: -3.2 },
   hayBales:  { x: 20.5, z: -12.2 },
   rope:      { x: 19.8, z: -10.0 },
   pond:      { x: -15.5, z: 18.5, r: 6.8 },

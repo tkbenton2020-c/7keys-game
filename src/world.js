@@ -2,9 +2,10 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220a';
-import { CollisionWorld } from './collision.js?v=20261220a';
-import { setupHumanoidAnimation } from './anim.js?v=20261220a';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220b';
+import { CollisionWorld } from './collision.js?v=20261220b';
+import { setupHumanoidAnimation } from './anim.js?v=20261220b';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220b';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -744,13 +745,11 @@ export async function buildPourFarmWorld(scene) {
   scene.add(pondMesh);
   collision.addCircle(pond.x, pond.z, pond.r - 0.35, 'pond_water');
 
-  // 3. LOAD MAJOR LANDMARKS IN PARALLEL
+  // 3. LOAD MAJOR LANDMARKS IN PARALLEL (Farmhouse & Barn built as walkable interiors with openable doors!)
   const [
-    houseGltf, barnGltf, wellGltf, chestGltf,
+    wellGltf, chestGltf,
     signGltf, cartGltf, bucketGltf
   ] = await Promise.all([
-    loadGLTF('./assets/models/scenery/farmhouse_cottage.glb'),
-    loadGLTF('./assets/models/scenery/wooden_barn.glb'),
     loadGLTF('./assets/models/scenery/stone_wishing_well.glb'),
     loadGLTF('./assets/models/scenery/storage_chest.glb'),
     loadGLTF('./assets/models/scenery/wooden_signpost.glb'),
@@ -758,19 +757,17 @@ export async function buildPourFarmWorld(scene) {
     loadGLTF('./assets/models/weapons/well_water_bucket.glb')
   ]);
 
-  // Farmhouse Cottage (NW: -10.5, -10.8) — prominently framed at spawn!
-  const farmhouse = normalizeModel(houseGltf.scene.clone(), 7.6);
-  farmhouse.position.set(LANDMARKS.farmhouse.x, 0, LANDMARKS.farmhouse.z);
-  farmhouse.rotation.y = 0.42;
-  scene.add(farmhouse);
-  collision.addBox(LANDMARKS.farmhouse.x, LANDMARKS.farmhouse.z, 9.0, 6.8, 'farmhouse_wall');
+  const bMats = createBuildingMaterials();
+  const chest = normalizeModel(chestGltf.scene.clone(), 1.15);
 
-  // Warm cozy porch & hearth light near farmhouse
-  const hearthLight = new THREE.PointLight(0xffb454, 3.2, 16, 1.5);
-  hearthLight.position.set(LANDMARKS.farmhouse.x + 2.6, 3.0, LANDMARKS.farmhouse.z + 3.8);
-  scene.add(hearthLight);
+  // Walkable Farmhouse Cottage with hinged door, cozy interior (hearth, table, rug, Storage Chest) & roof cutaway!
+  const farmhouseDoor = buildWalkableFarmhouse(scene, collision, {
+    ...LANDMARKS.farmhouse,
+    chestLocalX: LANDMARKS.chest.localX,
+    chestLocalZ: LANDMARKS.chest.localZ
+  }, chest, bMats);
 
-  // Subtle white hearth chimney smoke rising from farmhouse
+  // Subtle white hearth chimney smoke rising from farmhouse chimney
   const chimneyParticles = [];
   const puffGeo = new THREE.SphereGeometry(0.45, 7, 5);
   const chimneyMat = new THREE.MeshBasicMaterial({
@@ -787,28 +784,25 @@ export async function buildPourFarmWorld(scene) {
   }
 
   // Exact Farmhouse Doorway Trigger
-  interactables.push({
+  const farmhouseDoorInter = {
     id: 'farmhouse_door',
     type: 'door',
-    label: 'Farmhouse Door',
-    x: LANDMARKS.farmhouse.doorX,
-    z: LANDMARKS.farmhouse.doorZ,
-    radius: 2.5
-  });
+    doorId: 'farmhouse',
+    label: 'Open Farmhouse Door',
+    x: farmhouseDoor.doorWorld.x,
+    z: farmhouseDoor.doorWorld.z,
+    radius: 2.6
+  };
+  interactables.push(farmhouseDoorInter);
 
-  // Unlimited Storage Chest beside Farmhouse Porch
-  const chest = normalizeModel(chestGltf.scene.clone(), 1.15);
-  chest.position.set(LANDMARKS.chest.x, 0, LANDMARKS.chest.z);
-  chest.rotation.y = 0.5;
-  scene.add(chest);
-  collision.addBox(LANDMARKS.chest.x, LANDMARKS.chest.z, 1.5, 1.1, 'storage_chest');
+  // Unlimited Storage Chest inside Farmhouse by the hearth
   interactables.push({
     id: 'storage_chest',
     type: 'chest',
     label: 'Unlimited Storage Chest',
     x: LANDMARKS.chest.x,
     z: LANDMARKS.chest.z,
-    radius: 2.6
+    radius: 2.35
   });
 
   // Central Courtyard Stone Wishing Well (5.4, -1.6)
@@ -826,20 +820,37 @@ export async function buildPourFarmWorld(scene) {
     radius: 3.3
   });
 
-  // East Smoking Wooden Barn (14.5, -9.5) — visible on the right at spawn!
-  const barn = normalizeModel(barnGltf.scene.clone(), 7.8);
-  barn.position.set(LANDMARKS.barn.x, 0, LANDMARKS.barn.z);
-  barn.rotation.y = -0.45;
-  scene.add(barn);
-  collision.addBox(LANDMARKS.barn.x, LANDMARKS.barn.z, 9.8, 7.2, 'barn_wall');
+  // Walkable East Wooden Barn with double hinged barn doors, stalls, hay bales & roof cutaway!
+  const barnDoor = buildWalkableBarn(scene, collision, LANDMARKS.barn, bMats);
+  const barnDoorInter = {
+    id: 'barn_door',
+    type: 'door',
+    doorId: 'barn',
+    label: 'Open Barn Doors',
+    x: barnDoor.doorWorld.x,
+    z: barnDoor.doorWorld.z,
+    radius: 2.85
+  };
+  interactables.push(barnDoorInter);
+
   interactables.push({
     id: 'smoking_barn',
     type: 'barn',
-    label: 'Smoking Barn',
+    label: 'Douse Smoking Barn',
     x: LANDMARKS.barn.interactX,
     z: LANDMARKS.barn.interactZ,
-    radius: 4.4
+    radius: 4.6
   });
+
+  const doors = { farmhouse: farmhouseDoor, barn: barnDoor };
+  function toggleDoor(doorId) {
+    const d = doors[doorId];
+    if (!d) return false;
+    const opened = d.toggle();
+    if (doorId === 'farmhouse') farmhouseDoorInter.label = opened ? 'Close Farmhouse Door' : 'Open Farmhouse Door';
+    if (doorId === 'barn') barnDoorInter.label = opened ? 'Close Barn Doors' : 'Open Barn Doors';
+    return opened;
+  }
 
   // Unmistakable Barn Smoke Plume + Warm Firelight & Embers (natural world clue!)
   const smokeGroup = new THREE.Group();
@@ -1011,7 +1022,7 @@ export async function buildPourFarmWorld(scene) {
   // Natural Bushes (framing farmhouse, well, courtyard, pond & fences!)
   const bushTransforms = [
     { x: -14.8, z: -7.2, rotY: 0.5, scale: 1.05 },
-    { x: -5.4,  z: -11.8, rotY: 1.4, scale: 0.95 },
+    { x: -3.2,  z: -12.6, rotY: 1.4, scale: 0.95 },
     { x: -2.2,  z: -8.6, rotY: 2.1, scale: 0.88 },
     { x: 9.6,   z: -1.8, rotY: 0.8, scale: 0.82 },
     { x: 9.8,   z: 2.6,  rotY: 1.7, scale: 0.95 },
@@ -1040,7 +1051,7 @@ export async function buildPourFarmWorld(scene) {
   const barrelTransforms = [
     { x: -14.5, z: -9.5, rotY: 0.5, scale: 1.0 },
     { x: -3.2,  z: -6.8, rotY: 1.2, scale: 0.95 },
-    { x: 13.8,  z: -3.8, rotY: 1.4, scale: 1.05 },
+    { x: 15.2,  z: -2.8, rotY: 1.4, scale: 1.05 },
     { x: 19.6,  z: -10.5, rotY: 2.2, scale: 1.0 }
   ];
   for (const b of barrelTransforms) collision.addCircle(b.x, b.z, 0.95, 'barrel_cluster');
@@ -1056,7 +1067,7 @@ export async function buildPourFarmWorld(scene) {
   const lanternTransforms = [
     { x: 3.4,  z: -0.4, rotY: 0.4, scale: 1.0 },
     { x: -4.8, z: -4.5, rotY: 0.8, scale: 1.0 },
-    { x: 9.8,  z: -4.6, rotY: -0.5, scale: 1.0 },
+    { x: 8.2,  z: -4.0, rotY: -0.5, scale: 1.0 },
     { x: -4.5, z: 12.2, rotY: 1.2, scale: 1.0 }
   ];
 
@@ -1287,30 +1298,36 @@ export async function buildPourFarmWorld(scene) {
   const dustMotes = new THREE.Points(moteGeo, moteMat);
   scene.add(dustMotes);
 
-  // 8. LIVING CANON NPCS (Ed, Leslie, Mel, Rowdy — real Walk/Idle mixers + natural breathing + patrol + face-hero!)
+  // 8. LIVING CANON NPCS (Ed, Leslie, Mel, Lucy [GWP], Maggie [Aussiedoodle])
   const npcWaypoints = {
     ed: [
-      { x: -7.5, z: -4.0 },
-      { x: -5.4, z: -3.2 },
-      { x: -9.4, z: -3.1 },
-      { x: -6.8, z: -4.2 }
+      { x: -5.4, z: -3.6 },
+      { x: -4.2, z: -2.6 },
+      { x: -6.0, z: -2.5 },
+      { x: -5.2, z: -3.8 }
     ],
     leslie: [
-      { x: -10.8, z: -4.3 },
-      { x: -12.1, z: -3.0 },
-      { x: -9.6,  z: -4.5 }
+      { x: -11.2, z: -3.3 },
+      { x: -12.3, z: -2.2 },
+      { x: -10.3, z: -3.4 }
     ],
     mel: [
-      { x: -3.8, z: -1.6 },
-      { x: -1.4, z: -0.3 },
-      { x: -4.9, z: -2.4 },
-      { x: -2.6, z: 1.1 }
+      { x: -2.8, z: -1.4 },
+      { x: -1.2, z: -0.2 },
+      { x: -4.2, z: -1.9 },
+      { x: -2.2, z: 1.2 }
     ],
-    rowdy: [
-      { x: -2.4, z: 3.1 },
-      { x: 1.2,  z: 3.4 },
-      { x: -0.8, z: -0.6 },
-      { x: -4.2, z: 2.2 }
+    lucy: [
+      { x: -10.8, z: -2.0 },
+      { x: -12.0, z: -1.4 },
+      { x: -9.8,  z: -1.8 },
+      { x: -11.4, z: -2.8 }
+    ],
+    maggie: [
+      { x: -5.2, z: 4.2 },
+      { x: -6.6, z: 2.8 },
+      { x: -3.8, z: 5.1 },
+      { x: -5.8, z: 5.4 }
     ]
   };
 
@@ -1342,7 +1359,7 @@ export async function buildPourFarmWorld(scene) {
     wrapped.rotation.y = def.yaw;
     scene.add(wrapped);
 
-    const isHuman = def.id !== 'rowdy';
+    const isHuman = !def.isDog;
     let actions = {};
     let mixer = null;
     let rig = null;
@@ -1363,10 +1380,11 @@ export async function buildPourFarmWorld(scene) {
       id: 'npc_' + def.id,
       type: 'npc',
       npcId: def.id,
+      isDog: !!def.isDog,
       label: def.name,
       x: def.x,
       z: def.z,
-      radius: 2.9
+      radius: def.isDog ? 1.8 : 2.8
     };
     interactables.push(inter);
 
@@ -1386,7 +1404,7 @@ export async function buildPourFarmWorld(scene) {
       wpIdx: (npcWaypoints[def.id] && npcWaypoints[def.id].length > 1) ? 1 : 0,
       mode: 'walk', // start lively so players immediately see life in Pour Farm!
       timer: 0.4 + i * 0.6,
-      speed: def.id === 'rowdy' ? 2.65 : 1.42,
+      speed: def.isDog ? 1.95 : 1.42,
       inter
     };
     const startClip = isHuman ? (actions.walk ? 'walk' : 'idle') : 'idle';
@@ -1530,7 +1548,10 @@ export async function buildPourFarmWorld(scene) {
     return out;
   }
 
-  function update(dt, elapsed, questState, isSquire, heroPos, talkingNpcId, npcPosOut) {
+  function update(dt, elapsed, questState, isSquire, heroPos = null, talkingNpcId = null, npcPosOut = null, companionId = null) {
+    // 0. Openable doors + automatic roof cutaway
+    farmhouseDoor.update(dt, elapsed, heroPos);
+    barnDoor.update(dt, elapsed, heroPos, questState.barnSaved);
     shaderUniforms.uTime.value = elapsed;
 
     // 1. Advance all character & animal AnimationMixers
@@ -1584,32 +1605,45 @@ export async function buildPourFarmWorld(scene) {
 
         n.idleWeight = n.activeClip === 'idle' ? 1.0 : 0.0;
       } else {
-        // Rowdy the farm dog: lively courtyard trot + playful companion near Hero!
+        // Farm Dogs: Lucy (GWP, stays calmly by Farmhouse porch/yard) & Maggie (Aussiedoodle, optional companion!)
+        const isCompanion = !!n.def.canFollow && companionId === n.def.id;
         let tx = n.waypoints[n.wpIdx].x;
         let tz = n.waypoints[n.wpIdx].z;
         let followingHero = false;
 
-        if (!isTalking && heroPos && distHero > 4.2 && distHero < 14.0) {
-          // Trot playfully toward a spot right beside the hero
-          const ang = Math.atan2(pos.z - heroPos.z, pos.x - heroPos.x);
-          tx = heroPos.x + Math.cos(ang) * 2.5;
-          tz = heroPos.z + Math.sin(ang) * 2.5;
-          followingHero = true;
-          n.mode = 'trot';
+        if (isCompanion && !isTalking && heroPos) {
+          if (distHero > 4.6) {
+            // Keep a polite 3.8m heel distance behind/beside the hero — never crowd or block commands!
+            const ang = Math.atan2(pos.z - heroPos.z, pos.x - heroPos.x);
+            tx = heroPos.x + Math.cos(ang) * 3.8;
+            tz = heroPos.z + Math.sin(ang) * 3.8;
+            followingHero = true;
+            n.mode = 'trot';
+          } else {
+            // Already within polite 3.5m-4.8m companion zone: relax calmly!
+            n.mode = 'idle';
+            n.timer = 1.2;
+          }
         }
 
-        if (isTalking || (heroPos && distHero < 2.6 && !followingHero)) {
-          n.mode = 'happy_idle';
+        if (isTalking) {
+          n.mode = 'idle';
           if (heroPos) {
-            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z), dt * 7.5);
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z), dt * 6.5);
           }
-          pos.y = Math.abs(Math.sin(elapsed * 5.2)) * 0.055;
-          n.root.rotation.z = Math.sin(elapsed * 7.5) * 0.04;
+          pos.y = 0;
+          n.root.rotation.z = Math.sin(elapsed * 4.5 + n.phase) * 0.025;
+          n.root.scale.y = 1 + Math.sin(elapsed * 3.2 + n.phase) * 0.018;
         } else if (n.mode === 'idle') {
           n.timer -= dt;
-          pos.y = Math.abs(Math.sin(elapsed * 3.8)) * 0.03;
-          n.root.rotation.z = Math.sin(elapsed * 5.5) * 0.03;
-          if (n.timer <= 0) {
+          pos.y = 0;
+          n.root.rotation.z = Math.sin(elapsed * 2.8 + n.phase) * 0.014;
+          n.root.scale.y = 1 + Math.sin(elapsed * 2.6 + n.phase) * 0.016;
+          if (isCompanion && heroPos && distHero < 3.0) {
+            // Politely face hero from a respectful distance
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z), dt * 4.0);
+          }
+          if (!isCompanion && n.timer <= 0) {
             n.wpIdx = (n.wpIdx + 1) % n.waypoints.length;
             n.mode = 'trot';
           }
@@ -1617,21 +1651,26 @@ export async function buildPourFarmWorld(scene) {
           const dx = tx - pos.x;
           const dz = tz - pos.z;
           const d = Math.hypot(dx, dz);
-          if (d < 0.35) {
+          if (d < 0.35 || (isCompanion && heroPos && distHero <= 3.7)) {
             n.mode = 'idle';
-            n.timer = 1.6 + (n.wpIdx % 3) * 0.7;
+            n.timer = 2.6 + (n.wpIdx % 3) * 1.1;
             pos.y = 0;
             n.root.rotation.z = 0;
+            n.root.scale.y = 1;
           } else {
-            const spd = followingHero ? 3.4 : n.speed;
+            const spd = followingHero ? 3.2 : n.speed;
             const step = Math.min(d, spd * dt);
-            const resolved = collision.resolve(pos.x + (dx / d) * step, pos.z + (dz / d) * step, 0.45);
-            pos.x = resolved.x;
-            pos.z = resolved.z;
-            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(dx, dz), dt * 8.5);
-            // Lively trotting stride bounce + slight side roll
-            pos.y = Math.abs(Math.sin(elapsed * 10.5)) * 0.095;
-            n.root.rotation.z = Math.sin(elapsed * 10.5) * 0.05;
+            const resolved = collision.resolve(pos.x + (dx / d) * step, pos.z + (dz / d) * step, 0.42);
+            // Never step closer than 2.8m to hero even when trotting
+            const nextDistHero = heroPos ? Math.hypot(resolved.x - heroPos.x, resolved.z - heroPos.z) : 99;
+            if (!isCompanion || nextDistHero >= 2.8 || nextDistHero > distHero) {
+              pos.x = resolved.x;
+              pos.z = resolved.z;
+            }
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(dx, dz), dt * 7.5);
+            pos.y = Math.abs(Math.sin(elapsed * 8.5 + n.phase)) * 0.045;
+            n.root.rotation.z = Math.sin(elapsed * 8.5 + n.phase) * 0.032;
+            n.root.scale.y = 1;
           }
         }
       }
@@ -1743,6 +1782,8 @@ export async function buildPourFarmWorld(scene) {
     collision,
     interactables,
     squireRingsGroup,
+    doors,
+    toggleDoor,
     getLivingStates,
     update
   };
