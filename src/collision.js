@@ -1,7 +1,13 @@
-// 2D Circle-vs-AABB, Circle-vs-OrientedBox, and Circle-vs-Circle collision solver for Pour Farm
+// 2D Circle-vs-AABB, Circle-vs-OrientedBox, and Circle-vs-Circle collision solver for Pour Farm & Overland
 export class CollisionWorld {
-  constructor(playHalf = 36) {
-    this.playHalf = playHalf;
+  constructor(bounds = 36) {
+    if (typeof bounds === 'number') {
+      this.minX = -bounds; this.maxX = bounds;
+      this.minZ = -bounds; this.maxZ = bounds;
+    } else {
+      this.minX = bounds.minX; this.maxX = bounds.maxX;
+      this.minZ = bounds.minZ; this.maxZ = bounds.maxZ;
+    }
     this.boxes = [];
     this.orientedBoxes = [];
     this.circles = [];
@@ -33,12 +39,11 @@ export class CollisionWorld {
   }
 
   resolve(x, z, radius = 0.52) {
-    let rx = Math.max(-this.playHalf, Math.min(this.playHalf, x));
-    let rz = Math.max(-this.playHalf, Math.min(this.playHalf, z));
+    let rx = Math.max(this.minX, Math.min(this.maxX, x));
+    let rz = Math.max(this.minZ, Math.min(this.maxZ, z));
     let hitTag = null;
 
     for (let iter = 0; iter < 3; iter++) {
-      // Circles
       for (const c of this.circles) {
         if (!c.enabled) continue;
         const dx = rx - c.x;
@@ -52,7 +57,6 @@ export class CollisionWorld {
           rz = c.z + (dz / d) * minDist;
         }
       }
-      // Axis-aligned boxes
       for (const b of this.boxes) {
         if (!b.enabled) continue;
         const cx = Math.max(b.minX, Math.min(b.maxX, rx));
@@ -79,12 +83,10 @@ export class CollisionWorld {
           }
         }
       }
-      // Oriented boxes (local +Y rotation matching Three.js Object3D.rotation.y)
       for (const b of this.orientedBoxes) {
         if (!b.enabled) continue;
         const wx = rx - b.cx;
         const wz = rz - b.cz;
-        // World -> Local
         let lx =  wx * b.cos - wz * b.sin;
         let lz =  wx * b.sin + wz * b.cos;
         const clx = Math.max(-b.hw, Math.min(b.hw, lx));
@@ -109,7 +111,6 @@ export class CollisionWorld {
             else if (m === dt) lz = -b.hd - radius;
             else lz = b.hd + radius;
           }
-          // Local -> World
           rx = b.cx + lx * b.cos + lz * b.sin;
           rz = b.cz - lx * b.sin + lz * b.cos;
         }

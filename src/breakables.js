@@ -1,6 +1,6 @@
 // Destructible Breakable Props (Wooden Crates, Barrels, Terracotta Clay Pots)
-// Placed inside Pour Farm yard AND outside the fences along perimeter trails!
-// Built with 3 vertex-colored InstancedMeshes + 1 pooled splinter/shard/spark InstancedMesh = 4 draw calls total!
+// Placed inside Pour Farm yard, outside fences, Pour Farm Cove beach, Hogback Woods trail, and Aaron's Training Yard!
+// 3 vertex-colored InstancedMeshes + 1 pooled splinter/shard/spark InstancedMesh = 4 draw calls total!
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 
@@ -34,9 +34,8 @@ function makeColoredGeo(parts) {
   return merged;
 }
 
-// 18 breakables: 7 inside Pour Farm yard + 11 OUTSIDE the fence along perimeter trails!
 const BREAKABLE_DEFS = [
-  // ---- INSIDE POUR FARM YARD (7 props) ----
+  // ---- INSIDE POUR FARM YARD (7) ----
   { type: 'crate',  x: -3.2,  z: -4.8,  ry: 0.28, area: 'yard' },
   { type: 'pot',    x: -13.4, z: -4.4,  ry: 0.90, area: 'yard' },
   { type: 'crate',  x: 7.4,   z: 2.2,   ry: -0.35, area: 'yard' },
@@ -45,22 +44,32 @@ const BREAKABLE_DEFS = [
   { type: 'crate',  x: 14.3,  z: -4.4,  ry: 0.65, area: 'yard' },
   { type: 'pot',    x: 9.0,   z: -5.6,  ry: 0.15, area: 'yard' },
 
-  // ---- OUTSIDE SOUTH FENCE (z > 27.5, south of fence at z=26.5) ----
+  // ---- OUTSIDE POUR FARM FENCES (11) ----
   { type: 'crate',  x: -10.4, z: 28.6,  ry: 0.22, area: 'outside_south' },
   { type: 'barrel', x: -9.1,  z: 29.2,  ry: 1.10, area: 'outside_south' },
   { type: 'pot',    x: -4.4,  z: 28.5,  ry: 0.50, area: 'outside_south' },
   { type: 'crate',  x: -2.8,  z: 29.1,  ry: -0.42, area: 'outside_south' },
-
-  // ---- OUTSIDE EAST YARD FENCE (east perimeter trail x=16..23) ----
   { type: 'barrel', x: 16.8,  z: 4.4,   ry: 0.30, area: 'outside_east' },
   { type: 'crate',  x: 18.1,  z: 5.2,   ry: -0.20, area: 'outside_east' },
   { type: 'pot',    x: 21.4,  z: 1.9,   ry: 0.80, area: 'outside_east' },
   { type: 'barrel', x: 22.6,  z: 10.2,  ry: 1.40, area: 'outside_east' },
-
-  // ---- OUTSIDE WEST PASTURE FENCE (south-west & north-west perimeter trails) ----
   { type: 'barrel', x: -19.4, z: 12.1,  ry: 0.55, area: 'outside_west' },
   { type: 'pot',    x: -20.8, z: 12.7,  ry: 2.10, area: 'outside_west' },
-  { type: 'crate',  x: -21.6, z: -5.2,  ry: 0.35, area: 'outside_west' }
+  { type: 'crate',  x: -21.6, z: -5.2,  ry: 0.35, area: 'outside_west' },
+
+  // ---- POUR FARM COVE / OCEAN SHORE (4 washed-up props) ----
+  { type: 'crate',  x: -55.5, z: 18.2,  ry: 0.45, area: 'cove' },
+  { type: 'barrel', x: -57.2, z: 19.4,  ry: 1.15, area: 'cove' },
+  { type: 'barrel', x: -54.8, z: 31.5,  ry: 0.20, area: 'cove' },
+  { type: 'pot',    x: -52.5, z: 29.8,  ry: 0.85, area: 'cove' },
+
+  // ---- HOGBACK WOODS OVERLAND TRAIL (6 roadside props) ----
+  { type: 'crate',  x: 14.5,  z: 41.0,  ry: 0.30, area: 'hogback' },
+  { type: 'pot',    x: 22.4,  z: 54.5,  ry: 1.05, area: 'hogback' },
+  { type: 'barrel', x: 31.5,  z: 66.2,  ry: -0.25, area: 'hogback' },
+  { type: 'crate',  x: 24.8,  z: 81.5,  ry: 0.62, area: 'hogback' },
+  { type: 'pot',    x: 12.2,  z: 98.4,  ry: 0.40, area: 'hogback' },
+  { type: 'barrel', x: 11.4,  z: 105.5, ry: 1.30, area: 'hogback' }
 ];
 
 const REWARDS = [
@@ -72,7 +81,7 @@ const REWARDS = [
   null
 ];
 
-export function createBreakablesSystem(scene, collision) {
+export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.06 });
 
   const crateGeo = makeColoredGeo([
@@ -102,12 +111,14 @@ export function createBreakablesSystem(scene, collision) {
 
   for (let i = 0; i < BREAKABLE_DEFS.length; i++) {
     const def = BREAKABLE_DEFS[i];
+    const y = getHeight(def.x, def.z);
     const radius = def.type === 'pot' ? 0.38 : 0.50;
     const collider = collision.addCircle(def.x, def.z, radius, 'breakable_' + def.type);
     const entry = {
       id: 'brk_' + i,
       type: def.type,
       x: def.x,
+      y,
       z: def.z,
       ry: def.ry,
       area: def.area,
@@ -125,7 +136,7 @@ export function createBreakablesSystem(scene, collision) {
     inst.castShadow = true;
     inst.receiveShadow = true;
     for (let i = 0; i < list.length; i++) {
-      dummy.position.set(list[i].x, 0, list[i].z);
+      dummy.position.set(list[i].x, list[i].y, list[i].z);
       dummy.rotation.set(0, list[i].ry, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -142,7 +153,6 @@ export function createBreakablesSystem(scene, collision) {
     pot:    makeInst(potGeo, byType.pot)
   };
 
-  // ---- POOLED SHATTER SPLINTERS / CLAY SHARDS / CLEAVE IMPACT SPARKS (1 DRAW CALL!) ----
   const POOL = 56;
   const shardGeo = new THREE.BoxGeometry(0.18, 0.08, 0.10);
   const shardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.05 });
@@ -155,7 +165,7 @@ export function createBreakablesSystem(scene, collision) {
   for (let i = 0; i < POOL; i++) {
     shardInst.setMatrixAt(i, zeroMat);
     shardInst.setColorAt(i, cTmp.setHex(0x9c6b3c));
-    particles.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, sx: 1, sy: 1, sz: 1, life: 0, maxLife: 0.65 });
+    particles.push({ active: false, x: 0, y: 0, z: 0, floorY: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, vrx: 0, vry: 0, sx: 1, sy: 1, sz: 1, life: 0, maxLife: 0.65 });
   }
   shardInst.instanceMatrix.needsUpdate = true;
   if (shardInst.instanceColor) shardInst.instanceColor.needsUpdate = true;
@@ -169,27 +179,33 @@ export function createBreakablesSystem(scene, collision) {
       ? [0xc8643c, 0xa84b2a, 0xd97d54, 0x873a20]
       : kind === 'spark'
         ? [0xffe894, 0xffb84a, 0xd9c298, 0xfff5cc]
-        : [0xa6743f, 0x7a4e26, 0xc29258, 0x4e3218];
+        : kind === 'straw'
+          ? [0xe4be5a, 0xd4a442, 0xc28f34, 0xf2d478]
+          : kind === 'hit'
+            ? [0xff8c42, 0xffe484, 0xff5a36, 0xffffff]
+            : [0xa6743f, 0x7a4e26, 0xc29258, 0x4e3218];
 
+    const floorY = getHeight(x, z);
     for (let k = 0; k < count; k++) {
       const idx = poolCursor;
       poolCursor = (poolCursor + 1) % POOL;
       const p = particles[idx];
       const ang = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
-      const spd = kind === 'spark' ? (2.2 + Math.random() * 2.8) : (2.4 + Math.random() * 3.4);
+      const spd = (kind === 'spark' || kind === 'hit') ? (2.2 + Math.random() * 2.8) : (2.4 + Math.random() * 3.4);
       p.active = true;
       p.x = x + Math.cos(ang) * 0.16;
       p.y = y + Math.random() * 0.35;
       p.z = z + Math.sin(ang) * 0.16;
+      p.floorY = floorY;
       p.vx = Math.cos(ang) * spd;
-      p.vy = (kind === 'spark' ? 2.4 : 3.2) + Math.random() * 2.6;
+      p.vy = (kind === 'spark' || kind === 'hit' ? 2.4 : 3.2) + Math.random() * 2.6;
       p.vz = Math.sin(ang) * spd;
       p.rx = Math.random() * Math.PI;
       p.ry = Math.random() * Math.PI;
       p.rz = Math.random() * Math.PI;
       p.vrx = (Math.random() - 0.5) * 14;
       p.vry = (Math.random() - 0.5) * 14;
-      if (kind === 'wood') {
+      if (kind === 'wood' || kind === 'straw') {
         p.sx = 1.1 + Math.random() * 0.8;
         p.sy = 0.55 + Math.random() * 0.35;
         p.sz = 0.55 + Math.random() * 0.35;
@@ -202,7 +218,7 @@ export function createBreakablesSystem(scene, collision) {
         p.sy = 0.65 + Math.random() * 0.45;
         p.sz = 0.65 + Math.random() * 0.45;
       }
-      p.maxLife = kind === 'spark' ? 0.48 : 0.78;
+      p.maxLife = (kind === 'spark' || kind === 'hit') ? 0.48 : 0.78;
       p.life = p.maxLife;
       cTmp.setHex(palette[k % palette.length]);
       shardInst.setColorAt(idx, cTmp);
@@ -213,7 +229,6 @@ export function createBreakablesSystem(scene, collision) {
 
   let rewardIdx = 0;
 
-  // Check if Hero's sword arc hits any unbroken breakables within reach + facing cone!
   function checkSwordHit(heroX, heroZ, heroYaw, comboStep = 0) {
     const reach = comboStep === 2 ? 2.65 : 2.35;
     const fwdX = Math.sin(heroYaw);
@@ -226,7 +241,6 @@ export function createBreakablesSystem(scene, collision) {
       const dz = item.z - heroZ;
       const dist = Math.hypot(dx, dz);
       if (dist > reach) continue;
-      // Generous front slash cone (dot > -0.15 so wide side-to-side slashes feel super responsive!)
       const dot = dist > 0.05 ? (dx * fwdX + dz * fwdZ) / dist : 1;
       if (dot < -0.15) continue;
 
@@ -236,7 +250,7 @@ export function createBreakablesSystem(scene, collision) {
       inst.setMatrixAt(item.instIndex, zeroMat);
       inst.instanceMatrix.needsUpdate = true;
 
-      spawnBurst(item.x, 0.45, item.z, item.type === 'pot' ? 'pot' : 'wood', 13);
+      spawnBurst(item.x, item.y + 0.45, item.z, item.type === 'pot' ? 'pot' : 'wood', 13);
       const reward = REWARDS[rewardIdx++ % REWARDS.length];
       smashed.push({ id: item.id, type: item.type, x: item.x, z: item.z, reward });
     }
@@ -260,8 +274,8 @@ export function createBreakablesSystem(scene, collision) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if (p.y < 0.05) {
-        p.y = 0.05;
+      if (p.y < p.floorY + 0.05) {
+        p.y = p.floorY + 0.05;
         p.vy *= -0.35;
         p.vx *= 0.68;
         p.vz *= 0.68;

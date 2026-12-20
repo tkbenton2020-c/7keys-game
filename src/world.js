@@ -2,11 +2,13 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220d';
-import { CollisionWorld } from './collision.js?v=20261220d';
-import { setupHumanoidAnimation } from './anim.js?v=20261220d';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220d';
-import { createBreakablesSystem } from './breakables.js?v=20261220d';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220e';
+import { CollisionWorld } from './collision.js?v=20261220e';
+import { setupHumanoidAnimation } from './anim.js?v=20261220e';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220e';
+import { createBreakablesSystem } from './breakables.js?v=20261220e';
+import { buildOverlandZones } from './overland.js?v=20261220e';
+import { createEnemySystem } from './enemies.js?v=20261220e';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -59,7 +61,19 @@ function mulberry32(seed) {
   };
 }
 
-// Sculpted height function: flat across playable yard/paths/buildings, rolling wooded berms outside!
+// Road centerline X for winding Hogback Road from Pour Farm (z=30) to Aaron's Training Yard (z=110)
+export function hogbackRoadX(z) {
+  if (z <= 30) return 8.5;
+  if (z >= 110) return 4.0;
+  const u = (z - 30) / 80;
+  return 8.5 * (1 - u) + 4.0 * u + Math.sin(u * Math.PI) * 21.5;
+}
+
+// Sculpted continuous overland height function:
+// - Pour Farm core ([-32..32, -30..30]): 100% flat at y=0 (except Pond basin)
+// - Pour Farm Cove (west x < -34): gentle coastal slope down to golden ocean beach & seabed
+// - Hogback Woods (south z = 30..108): real rolling wooded hills & elevated trail ridge
+// - Aaron's Training Yard (x in [-10..18], z in [108..134]): clean flat militia plateau at y=0.6
 export function getTerrainHeight(x, z) {
   // Pond basin depression
   const pdx = x - LANDMARKS.pond.x;
@@ -70,16 +84,59 @@ export function getTerrainHeight(x, z) {
     return -0.55 * t * t;
   }
 
-  // Rolling wooded berms outside the 72x72m playable homestead
-  const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge > 34.5) {
-    const t = Math.min(1, (edge - 34.5) / 20.0);
-    const smooth = t * t * (3 - 2 * t);
-    const hills = 2.4 + Math.sin(x * 0.13 + 0.8) * 1.15 + Math.cos(z * 0.11 - 0.5) * 1.1 + Math.sin((x + z) * 0.08) * 0.7;
-    return smooth * Math.max(0.8, hills);
+  // Keep Pour Farm homestead strictly flat at y=0
+  if (x >= -33 && x <= 33 && z >= -30 && z <= 30) return 0;
+
+  // West coastal slope down to Pour Farm Cove & Ocean (x < -33, z in [-14..56])
+  if (x < -33 && z > -18 && z < 60) {
+    const tShore = Math.min(1, (-33 - x) / 24);
+    const sShore = tShore * tShore * (3 - 2 * tShore);
+    const coveMaskZ = Math.max(0, 1 - Math.max(0, Math.abs(z - 24) - 18) / 20);
+    let h = -0.34 * sShore * coveMaskZ;
+    if (x < -65) {
+      const tSea = Math.min(1, (-65 - x) / 14);
+      h -= 1.05 * tSea;
+    }
+    // Coastal headlands framing north & south of the cove
+    if (coveMaskZ < 0.99) {
+      const ridge = (1 - coveMaskZ) * sShore * (2.6 + Math.sin(x * 0.1 + z * 0.08) * 0.8);
+      h += ridge;
+    }
+    return h;
   }
 
-  return 0;
+  // Aaron's Training Yard plateau (x in [-12..20], z in [106..136])
+  if (z >= 104 && z <= 138 && x >= -14 && x <= 22) {
+    const dx = Math.max(0, Math.abs(x - 4) - 11);
+    const dz = Math.max(0, Math.abs(z - 120) - 11);
+    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7);
+    const smoothB = blend * blend * (3 - 2 * blend);
+    if (smoothB >= 0.99) return 0.6;
+    const baseHill = 1.6 + Math.sin(x * 0.09) * 0.9 + Math.cos(z * 0.08) * 0.8;
+    return 0.6 * smoothB + baseHill * (1 - smoothB);
+  }
+
+  // Hogback Woods & Overland Trail (z in [30..112])
+  if (z > 30 && z < 114 && x > -34 && x < 62) {
+    const rx = hogbackRoadX(z);
+    const distRoad = Math.abs(x - rx);
+    const u = Math.max(0, Math.min(1, (z - 30) / 80));
+    // Gentle scenic climb over Hogback crest along the road itself (0 -> 2.1m -> 0.6m)
+    const roadH = Math.sin(u * Math.PI) * 1.95 + u * 0.6;
+    // Rolling wooded hills flanking both sides of Hogback Road
+    const sideT = Math.min(1, Math.max(0, (distRoad - 4.8) / 14.0));
+    const sideSmooth = sideT * sideT * (3 - 2 * sideT);
+    const sideHill = (2.8 + Math.sin(x * 0.11 + 0.4) * 1.3 + Math.cos(z * 0.09 - 0.6) * 1.2) * sideSmooth;
+    const startFade = Math.min(1, (z - 30) / 8.0);
+    return (roadH + sideHill) * startFade;
+  }
+
+  // Outer valley wooded berms framing north, east, and far south
+  const dOut = Math.max(0, -30 - z, x - 33, z - 134, -68 - x);
+  const t = Math.min(1, dOut / 20.0);
+  const smooth = t * t * (3 - 2 * t);
+  const hills = 2.6 + Math.sin(x * 0.11 + 0.8) * 1.25 + Math.cos(z * 0.10 - 0.5) * 1.15;
+  return smooth * Math.max(0.9, hills);
 }
 
 // Normalize any GLB into a grounded Group of exact targetHeight (meters)
@@ -261,7 +318,7 @@ function createCobblestoneTexture() {
 }
 
 // Splat Map (512x512 linear): R = Packed Dirt Trail, G = Weathered Cobblestone, B = Forest Floor / Pond Bank
-function createSplatMap(worldSpan) {
+function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = size; c.height = size;
@@ -271,8 +328,8 @@ function createSplatMap(worldSpan) {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, size, size);
 
-  const wx = (x) => ((x + worldSpan * 0.5) / worldSpan) * size;
-  const wz = (z) => ((z + worldSpan * 0.5) / worldSpan) * size;
+  const wx = (x) => ((x - originX + worldSpan * 0.5) / worldSpan) * size;
+  const wz = (z) => ((z - originZ + worldSpan * 0.5) / worldSpan) * size;
   const ws = (m) => (m / worldSpan) * size;
 
   // Use additive screen blending so R, G, B channels compose cleanly
@@ -327,6 +384,16 @@ function createSplatMap(worldSpan) {
   paintDirtTrail([[0, 2.5], [-2.8, 9.0], [-6.2, 16.5], [-7.6, 24.5]], 2.9);
   // Courtyard -> West Pasture Gate
   paintDirtTrail([[-2.5, 2.2], [-9.0, 3.0], [-14.8, 3.5]], 2.8);
+  // Pour Farm Pond -> West Coastal Path -> Pour Farm Cove Beach!
+  paintDirtTrail([[-18, 22], [-32, 23], [-46, 24], [-60, 24]], 4.0);
+  // Golden sandy beach strip along Pour Farm Cove (x = -52..-78, z = -4..+52)
+  ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
+  ctx.fillRect(wx(-78), wz(-4), ws(26), ws(56));
+  // South Gate -> Winding Hogback Road through Hogback Woods -> Aaron's Training Yard!
+  paintDirtTrail([
+    [2.0, 4.0], [6.5, 16.0], [8.5, 29.0], [16.5, 44.0],
+    [26.0, 60.0], [29.0, 74.0], [19.5, 92.0], [9.0, 108.0], [4.0, 120.0], [4.0, 136.0]
+  ], 4.6);
   // Barn forecourt dirt apron
   const paintDirtSpot = (x, z, r) => {
     const g = ctx.createRadialGradient(wx(x), wz(z), ws(r * 0.3), wx(x), wz(z), ws(r));
@@ -633,8 +700,8 @@ function createGlowSpriteTex(innerHex, outerRgba) {
 }
 
 export async function buildPourFarmWorld(scene) {
-  const collision = new CollisionWorld(LANDMARKS.playHalf);
-  const breakables = createBreakablesSystem(scene, collision);
+  const collision = new CollisionWorld(LANDMARKS.playBounds);
+  const breakables = createBreakablesSystem(scene, collision, getTerrainHeight);
   const interactables = [];
   const animatedMixers = [];
   const npcObjects = [];
@@ -642,16 +709,19 @@ export async function buildPourFarmWorld(scene) {
   const shaderUniforms = { uTime: { value: 0 } };
 
   // 1. SCULPTED MULTI-TEXTURE SPLAT TERRAIN (1 draw call, crisp tiled grass/dirt/cobblestone!)
-  const worldSpan = 120;
+  const worldSpan = 260;
+  const terrainOriginX = -10;
+  const terrainOriginZ = 42;
   const [grassTex, dirtTex] = await Promise.all([
     loadTex('./assets/tex/leafy_grass_diff.webp'),
     loadTex('./assets/tex/rocky_trail_diff.jpg')
   ]);
   const cobbleTex = createCobblestoneTexture();
-  const splatTex = createSplatMap(worldSpan);
+  const splatTex = createSplatMap(worldSpan, terrainOriginX, terrainOriginZ);
 
-  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 52, 52);
+  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 64, 64);
   terrainGeo.rotateX(-Math.PI / 2);
+  terrainGeo.translate(terrainOriginX, 0, terrainOriginZ);
   const posAttr = terrainGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
@@ -680,9 +750,9 @@ export async function buildPourFarmWorld(scene) {
       .replace('#include <map_fragment>', `
         #ifdef USE_MAP
           vec4 splat = texture2D( map, vMapUv );
-          vec3 grassCol  = texture2D( uGrassTex,  vMapUv * 26.0 ).rgb;
-          vec3 dirtCol   = texture2D( uDirtTex,   vMapUv * 24.0 ).rgb;
-          vec3 cobbleCol = texture2D( uCobbleTex, vMapUv * 30.0 ).rgb;
+          vec3 grassCol  = texture2D( uGrassTex,  vMapUv * 56.0 ).rgb;
+          vec3 dirtCol   = texture2D( uDirtTex,   vMapUv * 52.0 ).rgb;
+          vec3 cobbleCol = texture2D( uCobbleTex, vMapUv * 65.0 ).rgb;
 
           // Macro sunlit meadow mottling so grass feels lush & hand-painted
           float m1 = sin(vMapUv.x * 29.0) * cos(vMapUv.y * 23.0) * 0.5 + 0.5;
@@ -951,11 +1021,15 @@ export async function buildPourFarmWorld(scene) {
     // North treeline (framing behind farmhouse & barn!)
     addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15);
     addTree(pineTransforms, i + 5.0, -42.5, 1.3);
-    // South treeline
-    addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15);
+    // South treeline (OPEN wide gate at x in [2..16] for Hogback Road!)
+    if (i < 2 || i > 16) {
+      addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15);
+    }
     if (Math.abs(i) < 32) {
-      // West treeline
-      addTree(pineTransforms, -36.5, i, 1.18);
+      // West treeline (OPEN coastal trail at z in [14..30] to Pour Farm Cove!)
+      if (i < 14 || i > 30) {
+        addTree(pineTransforms, -36.5, i, 1.18);
+      }
       // East treeline
       addTree(oakTransforms, 36.5, i, 1.18);
     }
@@ -975,6 +1049,30 @@ export async function buildPourFarmWorld(scene) {
     [16.0, -22.5, 1.25], [27.0, -6.5, 1.15], [-28.5, 15.5, 1.18]
   ];
   for (const [x, z, sc] of heroPines) addTree(pineTransforms, x, z, sc);
+
+  // Wooded Hogback Road corridor, Coastal Cove headlands & Aaron's Training Yard framing (reuses existing InstancedMeshes = 0 extra draw calls!)
+  const overlandOakTransforms = [];
+  const overlandPineTransforms = [];
+  const addOverlandTree = (arr, x, z, sc = 1.12) => {
+    arr.push({ x, z, rotY: ((x * 17 + z * 11) % 628) / 100, scale: sc });
+    collision.addCircle(x, z, 0.72 * sc, 'tree_trunk');
+  };
+  const hogbackTrees = [
+    // Flanking Hogback Road north-to-south (winding woods & rolling hills!)
+    [1.5, 42, 1.18], [26.5, 41, 1.15], [4.5, 52, 1.22], [32.5, 52, 1.16],
+    [10.0, 62, 1.14], [39.5, 62, 1.20], [13.5, 73, 1.18], [41.5, 74, 1.15],
+    [6.5, 84, 1.22], [33.0, 86, 1.16], [1.0, 96, 1.15], [27.5, 98, 1.20],
+    [-2.5, 105, 1.18], [22.0, 107, 1.14], [36.0, 46, 1.28], [44.0, 68, 1.25],
+    [-6.0, 64, 1.25], [-4.0, 82, 1.22], [38.0, 92, 1.24],
+    // Framing Aaron's Training Yard plateau
+    [-12.5, 112, 1.18], [-12.0, 126, 1.22], [21.5, 114, 1.20], [21.0, 127, 1.16],
+    [-6.0, 134, 1.22], [15.0, 134, 1.20],
+    // Coastal Cove headlands (framing beach north & south)
+    [-44.0, 8.0, 1.15], [-52.0, 5.0, 1.20], [-45.0, 39.0, 1.18], [-53.0, 42.0, 1.22]
+  ];
+  hogbackTrees.forEach(([x, z, sc], idx) => {
+    addOverlandTree(idx % 2 === 0 ? overlandPineTransforms : overlandOakTransforms, x, z, sc);
+  });
 
   // Timber Fences (Farmhouse garden accent + West Pasture enclosure + South Pond Fence)
   const fenceTransforms = [];
@@ -1019,6 +1117,15 @@ export async function buildPourFarmWorld(scene) {
     { x: -6.8,  z: 6.2,  rotY: 1.5, scale: 0.72 },
     { x: 6.2,   z: 6.8,  rotY: 0.3, scale: 0.78 }
   ];
+  const overlandBoulders = [
+    { x: 11.2, z: 48.0, rotY: 0.7, scale: 1.1 },
+    { x: 24.0, z: 65.5, rotY: 1.9, scale: 1.15 },
+    { x: 34.5, z: 78.0, rotY: 0.4, scale: 1.2 },
+    { x: 9.5,  z: 91.5, rotY: 2.3, scale: 1.05 },
+    { x: -42.0, z: 16.5, rotY: 1.1, scale: 1.15 },
+    { x: -48.5, z: 33.0, rotY: 2.4, scale: 1.1 }
+  ];
+  for (const ob of overlandBoulders) boulderTransforms.push(ob);
   for (const b of boulderTransforms) collision.addCircle(b.x, b.z, 0.9 * b.scale, 'boulder');
 
   // Natural Bushes (framing farmhouse, well, courtyard, pond & fences!)
@@ -1087,6 +1194,8 @@ export async function buildPourFarmWorld(scene) {
   const instResults = await Promise.all([
     buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, oakTransforms, true, oakTints),
     buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, pineTransforms, true, pineTints),
+    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, overlandOakTransforms, true, oakTints),
+    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, overlandPineTransforms, true, pineTints),
     buildInstancedScenery('./assets/models/scenery/q_autumn_1.glb', 7.4, [
       { x: -16.0, z: -12.8, rotY: 0.5, scale: 1.05 },
       { x: 1.5,   z: -14.8, rotY: 1.7, scale: 0.98 },
@@ -1103,7 +1212,14 @@ export async function buildPourFarmWorld(scene) {
     buildInstancedScenery('./assets/models/scenery/lantern_post.glb', 3.15, lanternTransforms, true),
     buildInstancedScenery('./assets/models/scenery/mossy_rock_cluster.glb', 1.25, rockClusterTransforms, true)
   ]);
-  for (const inst of instResults) if (inst) scene.add(inst);
+  const overlandTreeGroup = new THREE.Group();
+  overlandTreeGroup.visible = false;
+  scene.add(overlandTreeGroup);
+  instResults.forEach((inst, idx) => {
+    if (!inst) return;
+    if (idx === 2 || idx === 3) overlandTreeGroup.add(inst);
+    else scene.add(inst);
+  });
 
   // Warm lantern glow halos (sprites)
   const glowTex = createGlowSpriteTex('rgba(255, 240, 185, 0.95)', 'rgba(255, 175, 70, 0.42)');
@@ -1351,13 +1467,17 @@ export async function buildPourFarmWorld(scene) {
     entity.activeClip = clipName;
   }
 
+  // Build Pour Farm Cove, Hogback Trailhead & Aaron's Training Yard + Canon Chapter 1 Trail Enemies
+  const overland = buildOverlandZones(scene, collision, getTerrainHeight, breakables);
+  const enemies = await createEnemySystem(scene, collision, getTerrainHeight, loadGLTF, normalizeModel, breakables);
+
   const npcGltfs = await Promise.all(POUR_FARM_NPCS.map(n => loadGLTF(n.model)));
   for (let i = 0; i < POUR_FARM_NPCS.length; i++) {
     const def = POUR_FARM_NPCS[i];
     const gltf = npcGltfs[i];
     const cloned = SkeletonUtils.clone(gltf.scene);
     const wrapped = normalizeModel(cloned, def.height);
-    wrapped.position.set(def.x, 0, def.z);
+    wrapped.position.set(def.x, getTerrainHeight(def.x, def.z), def.z);
     wrapped.rotation.y = def.yaw;
     scene.add(wrapped);
 
@@ -1550,7 +1670,12 @@ export async function buildPourFarmWorld(scene) {
     return out;
   }
 
-  function update(dt, elapsed, questState, isSquire, heroPos = null, talkingNpcId = null, npcPosOut = null, companionId = null) {
+  function update(dt, elapsed, questState, isSquire, heroPos = null, talkingNpcId = null, npcPosOut = null, companionId = null, onHeroHit = null) {
+    if (heroPos) {
+      overlandTreeGroup.visible = heroPos.z > 14 || heroPos.x < -22;
+    }
+    overland.update(dt, elapsed, heroPos);
+    enemies.update(dt, elapsed, heroPos, isSquire, onHeroHit);
     // 0. Openable doors + automatic roof cutaway
     farmhouseDoor.update(dt, elapsed, heroPos);
     barnDoor.update(dt, elapsed, heroPos, questState.barnSaved);
@@ -1789,6 +1914,9 @@ export async function buildPourFarmWorld(scene) {
     doors,
     toggleDoor,
     breakables,
+    overland,
+    enemies,
+    getTerrainHeight,
     getLivingStates,
     update
   };

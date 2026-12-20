@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220d';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220d';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220d';
-import { sfx } from './audio.js?v=20261220d';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220d';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220e';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220e';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220e';
+import { sfx } from './audio.js?v=20261220e';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220e';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -61,7 +61,8 @@ const state = {
   backpack: { healing_potion: 2 },
   chest: {},
   collected: { bucket: false, rope: false },
-  quest: { barnSaved: false },
+  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false },
+  discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false },
   combineFirst: null,
   companionId: null,
   dialogue: null,
@@ -83,6 +84,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.16;
 
 const scene = new THREE.Scene();
+let world = null;
+let heroInvulnTimer = 0;
 scene.background = new THREE.Color(0xc9d7cf);
 scene.fog = new THREE.Fog(0xd8c79e, 34, 78);
 
@@ -139,6 +142,7 @@ let attackBuffered = false;
 let attackHitApplied = false;
 let hitStopTimer = 0;
 let camShake = 0;
+
 
 function makeSlashArcTexture(isHeavy = false) {
   const c = document.createElement('canvas');
@@ -364,7 +368,8 @@ function applySwordImpact() {
   if (attackComboStep === 2) {
     const impX = state.hero.x + fwdX * 1.55;
     const impZ = state.hero.z + fwdZ * 1.55;
-    if (world.breakables) world.breakables.spawnBurst(impX, 0.12, impZ, 'spark', 12);
+    const impY = world.getTerrainHeight ? world.getTerrainHeight(impX, impZ) : 0;
+    if (world.breakables) world.breakables.spawnBurst(impX, impY + 0.12, impZ, 'spark', 12);
     sfx.heavyImpact();
     camShake = 0.24;
     hitStopTimer = 0.045;
@@ -386,6 +391,48 @@ function applySwordImpact() {
       if (woodHit) sfx.breakWood();
       camShake = Math.max(camShake, 0.12);
       hitStopTimer = Math.max(hitStopTimer, 0.032);
+    }
+  }
+
+  // Check Aaron's interactive straw training dummies!
+  if (world.overland) {
+    const dh = world.overland.checkDummyHit(state.hero.x, state.hero.z, state.hero.yaw, attackComboStep);
+    if (dh > 0) {
+      sfx.breakWood();
+      camShake = Math.max(camShake, 0.10);
+      if (!state.quest.dummyTrialDone) {
+        state.quest.dummyHits += dh;
+        if (state.quest.dummyHits >= 5) {
+          state.quest.dummyTrialDone = true;
+          state.xp += 50;
+          state.gold += 15;
+          updateHud();
+          sfx.combine();
+          showToast('🎯 Dummy Trial I Passed! +50 XP · +15 Gold — Aaron: "By the book, you passed."', 3600);
+        } else {
+          showToast('🎯 Training Dummy hit! (' + state.quest.dummyHits + '/5)', 1400);
+        }
+      }
+    }
+  }
+
+  // Check hostile overland trail enemies (Goblin Scavengers & Timberfang Wolves)!
+  if (world.enemies) {
+    const hits = world.enemies.checkPlayerSwordHit(state.hero.x, state.hero.z, state.hero.yaw, attackComboStep);
+    if (hits.length > 0) {
+      sfx.breakWood();
+      camShake = Math.max(camShake, attackComboStep === 2 ? 0.22 : 0.13);
+      hitStopTimer = Math.max(hitStopTimer, attackComboStep === 2 ? 0.048 : 0.028);
+      for (const h of hits) {
+        if (h.killed) {
+          state.xp += h.xp;
+          state.gold += h.gold;
+          if (state.xp >= state.level * 200) state.level++;
+          updateHud();
+          sfx.pickup();
+          showToast('⚔️ Defeated ' + h.name + '! +' + h.xp + ' XP · +' + h.gold + ' Gold', 2400);
+        }
+      }
     }
   }
 }
@@ -425,13 +472,22 @@ function getQuestStage() {
 }
 
 function getObjectiveText() {
-  if (state.quest.barnSaved) return 'Pour Farm Barn saved! Explore the homestead or chat with family.';
+  if (state.quest.barnSaved) return state.quest.dummyTrialDone ? 'Explore Pour Farm Cove & Hogback Woods, or check Map fast-travel!' : 'Barn saved! Follow the south gate down Hogback Road to Aaron\'s Training Yard (or visit the west Ocean Cove).';
   if (hasItem('full_well_bucket')) return 'Carry the Full Well Bucket to the smoking east barn to douse the fire!';
   if (hasItem('well_bucket')) return 'Use the Well Bucket at the Stone Well (center-east) to draw water.';
   if (hasItem('wooden_bucket') && hasItem('coil_of_rope')) return 'Open your Backpack and combine Wooden Bucket + Coil of Rope.';
   if (hasItem('wooden_bucket')) return 'Find the Coil of Rope by the hay bales behind the east barn.';
   if (hasItem('coil_of_rope')) return 'Find the Wooden Bucket by the south pasture fence near the pond.';
   return 'Smoke rises from the east barn! Find a Wooden Bucket (south fence) & Coil of Rope (behind barn).';
+}
+
+function onEnemyHitHero(amount, attackerName) {
+  if (heroInvulnTimer > 0) return;
+  heroInvulnTimer = 0.90;
+  camShake = Math.max(camShake, 0.24);
+  sfx.heavyImpact();
+  showToast('💢 Hit by ' + attackerName + '!', 1200);
+  damageHero(amount);
 }
 
 function damageHero(amount) {
@@ -493,7 +549,7 @@ function openDialogue(npcId) {
   const npc = POUR_FARM_NPCS.find(n => n.id === npcId);
   if (!npc) return;
   const stage = getQuestStage();
-  const lines = npc.dialogue[stage] || npc.dialogue.start;
+  const lines = (npc.id === 'aaron' && state.quest.dummyTrialDone && npc.dialogue.trialDone) ? npc.dialogue.trialDone : (npc.dialogue[stage] || npc.dialogue.start);
   state.dialogue = { npc, lines, idx: 0 };
   renderDialogue();
 }
@@ -676,7 +732,7 @@ function openModal(which) {
 }
 
 // ---- INTERACTION ----
-let world = null;
+
 
 function interactWith(target) {
   if (!target) return;
@@ -872,19 +928,42 @@ function setMapZoom(z) {
   updateMapZoomUI();
 }
 
+function checkDiscoveryZones() {
+  for (const z of DISCOVERY_ZONES) {
+    if (state.discovered[z.id]) continue;
+    const d = Math.hypot(state.hero.x - z.x, state.hero.z - z.z);
+    if (d <= z.r) {
+      state.discovered[z.id] = true;
+      sfx.combine();
+      showToast('🗺️ Location Discovered: ' + z.name + '! (Fast Travel unlocked on Map)', 3400);
+    }
+  }
+}
+
 function travelToLandmark(id) {
   const lm = MAP_LANDMARKS.find(l => l.id === id);
   if (!lm) return false;
+  if (lm.future) {
+    sfx.ui();
+    showToast('🔒 ' + lm.label + ' opens further down the road in the next chapter!', 2800);
+    return false;
+  }
+  if (!state.discovered[lm.discoverId]) {
+    sfx.ui();
+    showToast('🔒 ' + lm.label + ' is undiscovered — travel there on foot first!', 2800);
+    return false;
+  }
   state.hero.x = lm.tx;
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
-  heroRoot.position.set(lm.tx, 0, lm.tz);
+  const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
+  heroRoot.position.set(lm.tx, ty, lm.tz);
   heroRoot.rotation.y = lm.tyaw;
   closeModals();
   updateCamera(1, true);
   renderer.render(scene, camera);
-  sfx.ui();
-  showToast('🧭 Traveled to ' + lm.label);
+  sfx.pickup();
+  showToast('✨ Fast traveled to ' + lm.label);
   return true;
 }
 
@@ -1053,7 +1132,9 @@ const camTarget = new THREE.Vector3(state.hero.x, 1.05, state.hero.z);
 function updateCamera(dt, instant = false) {
   const z = state.zoomDist;
   const lerp = instant ? 1 : Math.min(1, dt * 8.0);
+  const heroY = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
   camTarget.x += (state.hero.x - camTarget.x) * lerp;
+  camTarget.y += (heroY - camTarget.y) * lerp;
   camTarget.z += (state.hero.z - camTarget.z) * lerp;
   const horiz = z * Math.cos(state.camPitch);
   const vert  = z * Math.sin(state.camPitch);
@@ -1065,10 +1146,10 @@ function updateCamera(dt, instant = false) {
     sy = (Math.random() - 0.5) * camShake * 0.85;
     camShake = Math.max(0, camShake - dt * 1.45);
   }
-  camera.position.set(camTarget.x + sinY * horiz + sx, 0.85 + vert + sy, camTarget.z + cosY * horiz);
-  camera.lookAt(camTarget.x - sinY * 0.65, 1.36 + sy * 0.4, camTarget.z - cosY * 0.65);
-  sunLight.position.set(camTarget.x + 20, 24, camTarget.z + 14);
-  sunLight.target.position.set(camTarget.x, 0, camTarget.z);
+  camera.position.set(camTarget.x + sinY * horiz + sx, camTarget.y + 0.85 + vert + sy, camTarget.z + cosY * horiz);
+  camera.lookAt(camTarget.x - sinY * 0.65, camTarget.y + 1.36 + sy * 0.4, camTarget.z - cosY * 0.65);
+  sunLight.position.set(camTarget.x + 20, camTarget.y + 24, camTarget.z + 14);
+  sunLight.target.position.set(camTarget.x, camTarget.y, camTarget.z);
   sunLight.target.updateMatrixWorld();
 }
 
@@ -1155,8 +1236,11 @@ function animate() {
     if (!isAttacking) setHeroAnim('idle');
   }
 
-  heroRoot.position.set(state.hero.x, 0, state.hero.z);
+  const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
+  heroRoot.position.set(state.hero.x, hy, state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
+  if (heroInvulnTimer > 0) heroInvulnTimer = Math.max(0, heroInvulnTimer - dt);
+  if (state.started) checkDiscoveryZones();
 
   if (comboWindowTimer > 0 && attackTimer <= 0) {
     comboWindowTimer = Math.max(0, comboWindowTimer - dt);
@@ -1214,7 +1298,7 @@ function animate() {
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
 
   const talkingId = state.dialogue ? state.dialogue.npcId : null;
-  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId);
+  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId, onEnemyHitHero);
 
   state.nearest = uiLocked ? null : findNearestInteractable();
   if (state.nearest) {
@@ -1291,9 +1375,14 @@ async function boot() {
     setDifficulty,
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
-      heroRoot.position.set(x, 0, z); heroRoot.rotation.y = yaw;
+      const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
+      heroRoot.position.set(x, ty, z); heroRoot.rotation.y = yaw;
+      checkDiscoveryZones();
+      if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
       updateCamera(1, true); renderer.render(scene, camera);
     },
+    getEnemies: () => (world && world.enemies ? world.enemies.getStatus() : []),
+    getDiscovered: () => ({ ...state.discovered }),
     testCollision: (x, z) => world.collision.resolve(x, z, 0.55),
     interactNearest: () => { const n = findNearestInteractable(); if (n) { interactWith(n); return n.id; } return null; },
     combineItems,

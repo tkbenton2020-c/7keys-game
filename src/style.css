@@ -837,7 +837,7 @@ html, body {
 .dlg-btn-alt { background: linear-gradient(180deg, #3c6e47, #274b30); border-color: #79c987; color: #f4ffea; }
 .dlg-btn-alt:active { transform: scale(0.97); }
 
-/* ===== BIG CONVERSATION BLOCK (v20261220d) ===== */
+/* ===== BIG CONVERSATION BLOCK (v20261220e) ===== */
 .dialogue-box {
   bottom: max(12px, env(safe-area-inset-bottom));
   width: min(760px, 95vw);

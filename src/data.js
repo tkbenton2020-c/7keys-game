@@ -1,7 +1,9 @@
-// 7 Keys: The Broken Crown — Chapter 1 (Pour Farm) Canon Data
-// Story Bible & Broken Crown verified: Ed & Leslie (farmhouse), Mel (villager),
-// Lucy (German Wirehaired Pointer, stays by porch/yard) & Maggie (Aussiedoodle, optional companion).
-// Rowdy belongs at Marla Brindle's farm later in 7 Keys, NOT Pour Farm.
+// 7 Keys: The Broken Crown — Chapter 1 (Pour Farm -> Pour Farm Cove -> Hogback Woods -> Aaron's Training Yard)
+// Canon verified against STORY_BIBLE.md:
+// - Pour Farm sits right on the ocean shore (Pour Farm Cove to the west).
+// - Hogback Road winds south through wooded hills to Aaron's Training Yard (old valley militia yard).
+// - Lucy (German Wirehaired Pointer) stays calmly by Ed & Leslie's porch.
+// - Maggie (Aussiedoodle), Murphy (spotted horse), and the Hawk are earned later via rescue quests for Shanlee.
 
 export const DIFFICULTIES = {
   squire: {
@@ -110,7 +112,8 @@ export const POUR_FARM_NPCS = [
         "That's cold well water—hurry over to the smoking east barn and douse those embers!"
       ],
       saved: [
-        "You saved the barn! Quick thinking, kid. Keep that bucket and rope in your pack—and feel free to head inside the farmhouse or check the barn stalls."
+        "You saved the barn! Quick thinking, kid. When you're ready to stretch your legs, follow the south trail down Hogback Road to Aaron's Training Yard—watch for goblins and wolves in the woods.",
+        "And if you head further south later, Shanlee's animal sanctuary is down that way—she's been looking for someone brave enough to help rescue Maggie and the other animals."
       ]
     }
   },
@@ -120,35 +123,35 @@ export const POUR_FARM_NPCS = [
     role: 'Homestead Keeper · Farmhouse Porch',
     portrait: './assets/portraits/leslie.webp',
     model: './assets/models/leslie.glb',
-    x: -11.2,
-    z: -3.3,
-    yaw: 0.85,
-    height: 1.65,
+    x: -8.6,
+    z: -2.2,
+    yaw: 0.35,
+    height: 1.70,
     dialogue: {
       start: [
         "Oh, thank goodness you're awake! I smelled smoke drifting from the east barn a minute ago.",
         "I tucked a couple of Healing Potions in your pack, and our Unlimited Storage Chest is right inside the farmhouse by the hearth whenever you want to stow extra gear."
       ],
       hasWellBucket: [
-        "Now take that Well Bucket over to the Stone Well in the yard and fill it to the brim."
+        "That bucket and rope should reach the water! Try it at the Stone Well right in the courtyard."
       ],
       hasWater: [
         "Careful not to spill! Run that Full Well Bucket straight to the east barn."
       ],
       saved: [
-        "Phew, the smoke is finally clearing! You did wonderfully. Push the farmhouse door open anytime if you want to warm up by the hearth."
+        "Phew, the smoke is finally clearing! You did wonderfully. Push the farmhouse door open anytime if you want to warm up by the hearth—or take a walk west down to the ocean cove."
       ]
     }
   },
   {
     id: 'mel',
     name: 'Mel',
-    role: 'The Heart · Steady Nerve',
+    role: 'Homestead Scout · Courtyard',
     portrait: './assets/portraits/mel.webp',
-    model: './assets/models/mel_villager.glb?v=20261220d',
-    x: -2.8,
-    z: -1.4,
-    yaw: 0.55,
+    model: './assets/models/mel_villager.glb?v=20261220e',
+    x: -2.4,
+    z: -2.1,
+    yaw: 0.15,
     height: 1.68,
     dialogue: {
       start: [
@@ -159,10 +162,11 @@ export const POUR_FARM_NPCS = [
         "Nice! That Well Bucket is ready. Fill it at the Stone Well right over there to the east, then hit the barn."
       ],
       hasWater: [
-        "You've got water! Sprint to the east barn and douse the fire before it spreads."
+        "Go, go! Splash that water on the smoking east barn!"
       ],
       saved: [
-        "Barn's safe and the air's clearing! You've got your sea legs back—and hang onto that bucket and rope, they'll come in handy later."
+        "That was close! Goblin Scavengers and Timberfang Wolves have been prowling Hogback Woods south of the fence since the mountain shook.",
+        "Take the south gate down Hogback Road to check in with Aaron at the Training Yard—once you discover a place on foot, you can fast-travel back from your Map."
       ]
     }
   },
@@ -170,8 +174,8 @@ export const POUR_FARM_NPCS = [
     id: 'lucy',
     name: 'Lucy',
     role: 'German Wirehaired Pointer · Farmhouse Yard',
-    portrait: './assets/portraits/lucy.webp?v=20261220d',
-    model: './assets/models/lucy.glb?v=20261220d',
+    portrait: './assets/portraits/lucy.webp?v=20261220e',
+    model: './assets/models/lucy.glb?v=20261220e',
     isDog: true,
     canFollow: false,
     x: -10.8,
@@ -194,48 +198,69 @@ export const POUR_FARM_NPCS = [
     }
   },
   {
-    id: 'maggie',
-    name: 'Maggie',
-    role: 'Aussiedoodle · Farm Companion',
-    portrait: './assets/portraits/maggie.webp?v=20261220d',
-    model: './assets/models/maggie.glb?v=20261220d',
-    isDog: true,
-    canFollow: true,
-    x: -4.8,
-    z: 3.8,
-    yaw: 0.72,
-    height: 0.82,
+    id: 'aaron',
+    name: 'Aaron',
+    role: 'Briarwatch Security Chief · Training Yard',
+    portrait: './assets/portraits/aaron.webp?v=20261220e',
+    model: './assets/models/aaron.glb?v=20261220e',
+    x: 9.8,
+    z: 117.2,
+    yaw: -1.1,
+    height: 1.84,
     dialogue: {
       start: [
-        "*Happy soft bark!* Maggie tilts her fluffy, curly reddish-brown head at you, tail swishing gently. She'll stay out of your way at the farm—or tag along at a polite distance if you invite her."
+        "Made it down Hogback Road in one piece? Not bad. I'm Aaron—Briarwatch's security chief, lent to this militia yard every harvest to run the practice dummies.",
+        "We start everyone on a stick. Most of them stay on it. Step up to those straw dummies and give me 5 solid hits with your 3-hit combo—let's see if you can hit something that isn't moving."
       ],
       hasWellBucket: [
-        "*Cheerful yip!* Maggie glances toward the Stone Well and waits calmly for your signal."
+        "Look at you hauling buckets while goblins are chewing up Hogback Woods. Give those straw dummies 5 solid hits whenever you want to earn your Threat Log."
       ],
       hasWater: [
-        "*Encouraging woof!* Maggie watches you carry the water bucket, keeping plenty of room so she never trips you up."
+        "Water's sloshing everywhere, kid—get that back to Pour Farm's barn, then come back and show me 5 clean hits on the dummies."
       ],
       saved: [
-        "*Fluffy tail wag!* Maggie trots in a happy little circle by the courtyard cobblestones, ready to explore Pour Farm whenever you call her."
+        "Heard you saved Ed's barn and fought your way down Hogback Road. Step up to the straw dummies for Dummy Trial I—5 hits and I'll sign off on your form.",
+        "South past this yard is the road to Shanlee's Animal Sanctuary and Home Hollows Village. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
+      ],
+      trialDone: [
+        "By the book, you passed. The book is very forgiving. Keep your blade sharp—Hogback Woods stays busy, and Shanlee's Sanctuary and Home Hollows Village lie just south down the road."
       ]
     }
   }
 ];
 
-// Farmhouse: center (-9.2, -8.8), rotY = 0.24; local front doorway (0, +3.4) -> world (-8.39, -5.50)
-// Barn: center (12.2, -7.8), rotY = -0.26; local front doorway (0, +3.7) -> world (11.25, -4.22)
-// Storage Chest sits neatly inside Farmhouse at local (+2.75, -2.25) -> world (-7.06, -11.64)
+// World layout:
+// - Pour Farm centered at (0, 0) (untouched baseline!)
+// - Pour Farm Cove / Ocean Shore to the west around (-60, 24)
+// - Hogback Woods overland trail curving south-southeast from (8, 30) -> (28, 68) -> (8, 108)
+// - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
-  worldHalf: 42,
+  worldHalf: 110,
+  playBounds: { minX: -70, maxX: 54, minZ: -32, maxZ: 136 },
   playHalf: 35.5,
-  spawn:     { x: 0.0, z: 2.0 },
-  farmhouse: { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
-  chest:     { x: -7.06, z: -11.64, localX: 2.75, localZ: -2.25 },
-  well:      { x: 5.4, z: -1.6, r: 1.75 },
-  barn:      { x: 12.2, z: -7.8, w: 9.8, d: 7.4, rotY: -0.26, doorX: 11.25, doorZ: -4.22, interactX: 10.6, interactZ: -3.2 },
-  hayBales:  { x: 20.5, z: -12.2 },
-  rope:      { x: 19.8, z: -10.0 },
-  pond:      { x: -15.5, z: 18.5, r: 6.8 },
-  bucket:    { x: -7.6, z: 24.5 },
-  pasture:   { x: -22.0, z: 3.5, w: 15.0, d: 13.0 }
+  spawn:        { x: 0.0, z: 2.0 },
+  farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
+  chest:        { x: -7.06, z: -11.64, localX: 2.75, localZ: -2.25 },
+  well:         { x: 5.4, z: -1.6, r: 1.75 },
+  barn:         { x: 12.2, z: -7.8, w: 9.8, d: 7.4, rotY: -0.26, doorX: 11.25, doorZ: -4.22, interactX: 10.6, interactZ: -3.2 },
+  hayBales:     { x: 20.5, z: -12.2 },
+  rope:         { x: 19.8, z: -10.0 },
+  pond:         { x: -15.5, z: 18.5, r: 6.8 },
+  bucket:       { x: -7.6, z: 24.5 },
+  pasture:      { x: -22.0, z: 3.5, w: 15.0, d: 13.0 },
+  // New Overland Destinations
+  cove:         { x: -60.0, z: 24.0, r: 18.0 },
+  hogbackWoods: { x: 22.0,  z: 68.0, r: 24.0 },
+  trainingYard: { x: 4.0,   z: 120.0, r: 18.0 },
+  // Future Locked Preview Landmarks (shown on World Map)
+  shanleeSanctuary: { x: -38.0, z: 136.0 },
+  homeHollows:      { x: 38.0,  z: 142.0 }
 };
+
+// Discovery regions checked continuously as the player travels on foot!
+export const DISCOVERY_ZONES = [
+  { id: 'pourFarm',     name: 'Pour Farm',             x: 0.0,   z: 2.0,   r: 28.0, startDiscovered: true },
+  { id: 'cove',         name: 'Pour Farm Cove',        x: -58.0, z: 24.0,  r: 18.0, startDiscovered: false },
+  { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
+  { id: 'trainingYard', name: "Aaron's Training Yard", x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false }
+];
