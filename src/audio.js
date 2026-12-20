@@ -95,6 +95,10 @@ class SoundFX {
     this.tone(420, 0.08, 'triangle', 0.09, 640);
     setTimeout(() => this.tone(480, 0.09, 'triangle', 0.08, 360), 95);
   }
+  horseWhinny() {
+    this.tone(540, 0.14, 'sawtooth', 0.05, 780);
+    setTimeout(() => this.tone(720, 0.18, 'triangle', 0.06, 380), 110);
+  }
 }
 
 export const sfx = new SoundFX();

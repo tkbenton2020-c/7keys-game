@@ -49,11 +49,20 @@ export const HEROES = [
 ];
 
 export const ITEMS = {
+  farm_apple: {
+    id: 'farm_apple',
+    name: 'Farm Apple',
+    icon: '🍎',
+    price: 4,
+    desc: 'Crisp valley orchard apple. Restores 2 Hearts (4 HP).',
+    usable: true
+  },
   healing_potion: {
     id: 'healing_potion',
     name: 'Healing Potion',
     icon: '🧪',
     desc: 'Restores full health. Automatically triggers if your HP ever drops to 0.',
+    price: 8,
     usable: true,
     keepable: false
   },
@@ -109,6 +118,28 @@ export const ITEMS = {
     def: 0,
     desc: 'Long fuller steel sword with gold crossguard — Ed\'s reward for saving the barn.'
   },
+  knights_steel_greatsword: {
+    id: 'knights_steel_greatsword',
+    name: "Knight's Steel Greatsword",
+    icon: '🗡️',
+    slot: 'weapon',
+    gear: true,
+    atk: 6,
+    def: 0,
+    price: 35,
+    desc: "Ben's master-forged broad-fuller steel greatsword with gilded pommel."
+  },
+  gilded_plate_pauldrons: {
+    id: 'gilded_plate_pauldrons',
+    name: 'Gilded Plate Pauldrons',
+    icon: '🛡️',
+    slot: 'armor',
+    gear: true,
+    atk: 0,
+    def: 3,
+    price: 30,
+    desc: 'Layered gilded steel shoulder plates and breastplate forged at Home Hollows Smithy.'
+  },
   goblin_cleaver: {
     id: 'goblin_cleaver',
     name: 'Goblin Cleaver',
@@ -159,6 +190,7 @@ export const ITEMS = {
     gear: true,
     atk: 1,
     def: 2,
+    price: 25,
     desc: 'Buried valley scout hood trimmed with dark leather (+2 DEF, +1 ATK).'
   },
   reinforced_brigandine: {
@@ -203,6 +235,8 @@ export const EQUIPMENT_SLOTS = [
 ];
 
 export const AARON_SHOP_ITEMS = ['reinforced_brigandine', 'ironbound_heater_shield'];
+export const LUCAS_SHOP_ITEMS = ['healing_potion', 'farm_apple', 'ranger_hooded_cap'];
+export const BEN_SHOP_ITEMS = ['knights_steel_greatsword', 'gilded_plate_pauldrons'];
 
 export const POUR_FARM_NPCS = [
   {
@@ -358,8 +392,42 @@ export const POUR_FARM_NPCS = [
         "Clear out the ambush in Bracken Hollow and break her cage open! Once she's safe, you can pick her from my Companion Store—one animal companion at a time, and Maggie will fight beside you and sniff out buried secrets."
       ],
       maggieRescued: [
-        "You brought Maggie back safe! Look at that tail going—she trusts you completely. Open my Companion Store anytime to call Maggie to your side or let her rest in the paddock.",
-        "Soon we'll head out to rescue Murphy, the blueish-white spotted horse—she's the only way up the steep mountain path to reach the Hawk caught in a snare high on the ridge."
+        "You brought Maggie back safe! Look at that tail going—she trusts you completely. Open my Companion Store anytime to call Maggie or Murphy to your side (one animal at a time).",
+        "Word from Home Hollows Village is that goblins cornered Murphy, the blueish-white spotted horse, east of town in Ridgeback Ravine—she's the only way up steep Eagle Ridge Pass to reach the snared Hawk!"
+      ]
+    }
+  },
+  {
+    id: 'lucas',
+    name: 'Lucas',
+    role: 'General Store & Apothecary · Home Hollows',
+    portrait: './assets/portraits/lucas.webp',
+    model: './assets/models/eddie.glb',
+    x: 29.8,
+    z: 195.8,
+    yaw: 0.65,
+    height: 1.78,
+    dialogue: {
+      start: [
+        "Welcome to Home Hollows Village! Step right inside my General Store—shelves are stocked with potions, crisp orchard apples, and a ranger hood if you've got the coin.",
+        "Careful heading east to Ridgeback Ravine—goblins and a wolf pinned down a blueish-white spotted horse behind a fallen log barricade."
+      ]
+    }
+  },
+  {
+    id: 'ben',
+    name: 'Ben',
+    role: 'Master Blacksmith · Home Hollows Smithy',
+    portrait: './assets/portraits/ben.webp',
+    model: './assets/models/aaron.glb',
+    x: 42.0,
+    z: 196.2,
+    yaw: -0.65,
+    height: 1.82,
+    dialogue: {
+      start: [
+        "Somebody's got to fix whatever you break—and forge you real steel when the road gets rough. Step inside the Smithy anytime.",
+        "I've got a Knight's Steel Greatsword and Gilded Plate Pauldrons ready on the rack if you're heading up Ridgeback Ravine and Eagle Ridge Pass."
       ]
     }
   }
@@ -372,7 +440,7 @@ export const POUR_FARM_NPCS = [
 // - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
   worldHalf: 110,
-  playBounds: { minX: -72, maxX: 56, minZ: -32, maxZ: 214 },
+  playBounds: { minX: -72, maxX: 94, minZ: -32, maxZ: 224 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
   farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
@@ -391,8 +459,13 @@ export const LANDMARKS = {
   brackenHollow:    { x: -18.0, z: 162.0, r: 16.0 },
   maggieCage:       { x: -18.5, z: 164.5 },
   shanleeSanctuary: { x: -36.0, z: 198.0, r: 18.0 },
-  // Next Future Locked Preview Landmark (shown on World Map)
-  homeHollows:      { x: 38.0,  z: 214.0 }
+  homeHollows:      { x: 36.0,  z: 198.0, r: 20.0 },
+  villageStore:     { x: 26.5,  z: 193.5, w: 8.6, d: 6.4, rotY: 0.20 },
+  villageSmithy:    { x: 45.5,  z: 194.0, w: 8.8, d: 6.6, rotY: -0.22 },
+  ridgebackRavine:  { x: 66.0,  z: 212.0, r: 16.0 },
+  murphyBarricade:  { x: 70.5,  z: 212.5 },
+  eagleRidgePass:   { x: 76.5,  z: 212.0 },
+  eagleRidgePeak:   { x: 92.0,  z: 212.0 }
 };
 
 // Discovery regions checked continuously as the player travels on foot!
@@ -402,7 +475,9 @@ export const DISCOVERY_ZONES = [
   { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
   { id: 'trainingYard',     name: "Aaron's Training Yard",    x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false },
   { id: 'brackenHollow',    name: 'Bracken Hollow',           x: -18.0, z: 162.0, r: 16.0, startDiscovered: false },
-  { id: 'shanleeSanctuary', name: "Shanlee's Sanctuary",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false }
+  { id: 'shanleeSanctuary', name: "Shanlee's Sanctuary",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false },
+  { id: 'homeHollows',      name: 'Home Hollows Village',     x: 36.0,  z: 198.0, r: 19.5, startDiscovered: false },
+  { id: 'ridgebackRavine',  name: 'Ridgeback Ravine',         x: 66.0,  z: 212.0, r: 15.5, startDiscovered: false }
 ];
 
 export const COMPANIONS = [
@@ -420,9 +495,9 @@ export const COMPANIONS = [
     name: 'Murphy',
     species: 'Blueish-White Spotted Horse · Mounted Combat & Mountain Path',
     icon: '🐎',
-    portrait: null,
+    portrait: './assets/portraits/murphy.webp',
     desc: 'Rideable for faster overland travel & mounted fighting. The only way up the steep mountain path to reach the snared Hawk.',
-    unlockHint: 'Next Rescue Quest (coming up the mountain trail past Home Hollows).'
+    unlockHint: 'Rescue Murphy from the Goblin & Wolf barricade in Ridgeback Ravine (east of Home Hollows Village).'
   },
   {
     id: 'hawk',

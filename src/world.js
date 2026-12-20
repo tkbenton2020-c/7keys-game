@@ -1,15 +1,17 @@
-import { createCompanionSystem } from './companions.js?v=20261220g';
+import { buildVillageAndRavine } from './village.js?v=20261220h';
+import { createMurphySystem } from './murphy.js?v=20261220h';
+import { createCompanionSystem } from './companions.js?v=20261220h';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220g';
-import { CollisionWorld } from './collision.js?v=20261220g';
-import { setupHumanoidAnimation } from './anim.js?v=20261220g';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220g';
-import { createBreakablesSystem } from './breakables.js?v=20261220g';
-import { buildOverlandZones } from './overland.js?v=20261220g';
-import { createEnemySystem } from './enemies.js?v=20261220g';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220h';
+import { CollisionWorld } from './collision.js?v=20261220h';
+import { setupHumanoidAnimation } from './anim.js?v=20261220h';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220h';
+import { createBreakablesSystem } from './breakables.js?v=20261220h';
+import { buildOverlandZones } from './overland.js?v=20261220h';
+import { createEnemySystem } from './enemies.js?v=20261220h';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -164,8 +166,44 @@ export function getTerrainHeight(x, z) {
     return 0.75 + Math.sin(u * Math.PI) * 0.75 + (2.1 + Math.sin(x * 0.11) * 0.9 + Math.cos(z * 0.09) * 0.8) * sideS;
   }
 
+  // Home Hollows Village plateau (36, 198) — flat cobblestone town square at y=0.80
+  if (z >= 178 && z <= 218 && x >= 16 && x <= 56) {
+    const dx = Math.max(0, Math.abs(x - 36) - 14.5);
+    const dz = Math.max(0, Math.abs(z - 198) - 13.5);
+    const b = Math.max(0, 1 - Math.hypot(dx, dz) / 7.0);
+    const sb = b * b * (3 - 2 * b);
+    if (sb >= 0.99) return 0.80;
+    const baseH = 1.5 + Math.sin(x * 0.08) * 0.6 + Math.cos(z * 0.08) * 0.6;
+    return 0.80 * sb + baseH * (1 - sb);
+  }
+  // Eagle Ridge Pass steep mountain scree climb (x > 75, z in [200..224]) — requires Murphy!
+  if (x > 75 && z >= 200 && z <= 224) {
+    const u = Math.min(1, (x - 75) / 14.0);
+    const su = u * u * (3 - 2 * u);
+    const ridgeH = 1.10 + su * 4.25;
+    const edgeZ = Math.max(0, Math.abs(z - 212) - 6.5);
+    return ridgeH + edgeZ * 0.25;
+  }
+  // Ridgeback Ravine floor (50..76, 198..224)
+  if (x >= 50 && x <= 76 && z >= 198 && z <= 224) {
+    const dx = Math.max(0, Math.abs(x - 64) - 10.0);
+    const dz = Math.max(0, Math.abs(z - 212) - 7.5);
+    const b = Math.max(0, 1 - Math.hypot(dx, dz) / 6.0);
+    const sb = b * b * (3 - 2 * b);
+    if (sb >= 0.99) return 1.10;
+    return 1.10 * sb + (2.4 + Math.sin(x * 0.12) * 0.8) * (1 - sb);
+  }
+  // Millstone Woods Road (Aaron's Yard (4,132) -> Home Hollows Village (36,198))
+  if (z > 132 && z < 200 && x >= 0 && x <= 54) {
+    const u = Math.max(0, Math.min(1, (z - 132) / 66));
+    const rx = 4.0 * (1 - u) + 36.0 * u;
+    const distR = Math.abs(x - rx);
+    const sideT = Math.min(1, Math.max(0, (distR - 5.0) / 12.0));
+    const sideS = sideT * sideT * (3 - 2 * sideT);
+    return 0.72 + Math.sin(u * Math.PI) * 0.85 + (2.0 + Math.sin(x * 0.11) * 0.85) * sideS;
+  }
   // Outer valley wooded berms framing north, east, and far south
-  const dOut = Math.max(0, -30 - z, x - 33, z - 214, -72 - x);
+  const dOut = Math.max(0, -30 - z, x - 94, z - 224, -72 - x);
   const t = Math.min(1, dOut / 20.0);
   const smooth = t * t * (3 - 2 * t);
   const hills = 2.6 + Math.sin(x * 0.11 + 0.8) * 1.25 + Math.cos(z * 0.10 - 0.5) * 1.15;
@@ -428,8 +466,8 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
     [26.0, 60.0], [29.0, 74.0], [19.5, 92.0], [9.0, 108.0], [4.0, 120.0],
     [4.0, 134.0], [-7.0, 148.0], [-18.0, 162.0], [-28.0, 178.0], [-36.0, 192.0]
   ], 4.6);
-  // Fork southeast from Aaron's Yard toward future Home Hollows Village
-  paintDirtTrail([[4.0, 132.0], [20.0, 164.0], [34.0, 198.0]], 3.6);
+  // Millstone Woods Road -> Home Hollows Village -> Ridgeback Ravine -> Eagle Ridge Pass!
+  paintDirtTrail([[4.0, 132.0], [18.0, 152.0], [28.0, 176.0], [36.0, 198.0], [50.0, 208.0], [66.0, 212.0], [89.0, 212.0]], 4.6);
   // Barn forecourt dirt apron
   const paintDirtSpot = (x, z, r) => {
     const g = ctx.createRadialGradient(wx(x), wz(z), ws(r * 0.3), wx(x), wz(z), ws(r));
@@ -444,6 +482,7 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   paintDirtSpot(-7.6, 24.5, 3.2);
   paintDirtSpot(-18.0, 162.0, 10.5);
   paintDirtSpot(-36.0, 198.0, 13.5);
+  paintDirtSpot(66.0, 212.0, 10.5);
 
   // G CHANNEL: Crisp weathered cobblestone courtyard, well apron, and farmhouse porch walkway
   // Switch back to source-over on green so cobblestone cleanly replaces dirt under courtyard
@@ -461,6 +500,7 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   paintCobbleSpot(0.5, 1.5, 4.8);         // Spawn courtyard hub
   paintCobbleSpot(5.4, -1.6, 3.8);        // Stone Well cobble apron
   paintCobbleSpot(-7.2, -5.0, 4.8);       // Farmhouse porch & yard
+  paintCobbleSpot(36.0, 198.0, 13.5);     // Home Hollows Village cobblestone square!
   // Cobble walkway from courtyard to farmhouse porch
   ctx.save();
   ctx.strokeStyle = 'rgba(0, 240, 0, 0.85)';
@@ -747,9 +787,9 @@ export async function buildPourFarmWorld(scene) {
   const shaderUniforms = { uTime: { value: 0 } };
 
   // 1. SCULPTED MULTI-TEXTURE SPLAT TERRAIN (1 draw call, crisp tiled grass/dirt/cobblestone!)
-  const worldSpan = 340;
-  const terrainOriginX = -10;
-  const terrainOriginZ = 82;
+  const worldSpan = 380;
+  const terrainOriginX = 12;
+  const terrainOriginZ = 88;
   const [grassTex, dirtTex] = await Promise.all([
     loadTex('./assets/tex/leafy_grass_diff.webp'),
     loadTex('./assets/tex/rocky_trail_diff.jpg')
@@ -757,7 +797,7 @@ export async function buildPourFarmWorld(scene) {
   const cobbleTex = createCobblestoneTexture();
   const splatTex = createSplatMap(worldSpan, terrainOriginX, terrainOriginZ);
 
-  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 54, 54);
+  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 56, 56);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(terrainOriginX, 0, terrainOriginZ);
   const posAttr = terrainGeo.attributes.position;
@@ -1112,7 +1152,10 @@ export async function buildPourFarmWorld(scene) {
     [-31.0, 168, 1.20], [-8.0, 174, 1.18], [-20.0, 180, 1.15], [-44.0, 182, 1.22],
     // Framing Shanlee's Animal Sanctuary meadow
     [-54.0, 194, 1.22], [-53.0, 208, 1.18], [-20.0, 196, 1.16], [-21.0, 210, 1.20],
-    [-36.0, 214, 1.22]
+    [-36.0, 214, 1.22],
+    [10.0, 144, 1.18], [28.0, 146, 1.20], [16.0, 160, 1.22], [35.0, 162, 1.18],
+    [20.0, 176, 1.16], [42.0, 178, 1.20], [16.0, 196, 1.18], [55.0, 196, 1.22],
+    [24.0, 213, 1.16], [48.0, 214, 1.18], [58.0, 203, 1.20], [64.0, 222, 1.22]
   ];
   hogbackTrees.forEach(([x, z, sc], idx) => {
     addOverlandTree(idx % 2 === 0 ? overlandPineTransforms : overlandOakTransforms, x, z, sc);
@@ -1515,6 +1558,15 @@ export async function buildPourFarmWorld(scene) {
   const overland = buildOverlandZones(scene, collision, getTerrainHeight, breakables);
   const enemies = await createEnemySystem(scene, collision, getTerrainHeight, loadGLTF, normalizeModel, breakables);
   const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getTerrainHeight);
+  const village = buildVillageAndRavine(scene, collision, getTerrainHeight);
+  const murphy = createMurphySystem(scene, getTerrainHeight);
+  doors.village_store = village.doors.village_store;
+  doors.village_smithy = village.doors.village_smithy;
+  interactables.push(
+    { id: 'village_store_door', type: 'door', doorId: 'village_store', label: 'Open General Store Door', x: village.doors.village_store.doorWorld.x, z: village.doors.village_store.doorWorld.z, radius: 3.2 },
+    { id: 'village_smithy_door', type: 'door', doorId: 'village_smithy', label: 'Open Smithy Door', x: village.doors.village_smithy.doorWorld.x, z: village.doors.village_smithy.doorWorld.z, radius: 3.2 },
+    { id: 'murphy_barricade', type: 'murphy_barricade', label: 'Clear Barricade (Rescue Murphy)', x: LANDMARKS.murphyBarricade.x, z: LANDMARKS.murphyBarricade.z, radius: 4.0 }
+  );
   interactables.push({
     id: 'maggie_cage',
     type: 'maggie_cage',
@@ -1728,6 +1780,7 @@ export async function buildPourFarmWorld(scene) {
       overlandTreeGroup.visible = heroPos.z > 14 || heroPos.x < -22;
     }
     overland.update(dt, elapsed, heroPos);
+    village.update(dt, heroPos);
     enemies.update(dt, elapsed, heroPos, isSquire, onHeroHit);
     // 0. Openable doors + automatic roof cutaway
     farmhouseDoor.update(dt, elapsed, heroPos);
@@ -1963,12 +2016,14 @@ export async function buildPourFarmWorld(scene) {
   function getDoorsState() {
     return {
       farmhouse: !!(doors.farmhouse && doors.farmhouse.isOpen),
-      barn: !!(doors.barn && doors.barn.isOpen)
+      barn: !!(doors.barn && doors.barn.isOpen),
+      village_store: !!(doors.village_store && doors.village_store.isOpen),
+      village_smithy: !!(doors.village_smithy && doors.village_smithy.isOpen)
     };
   }
   function setDoorsState(saved) {
     if (!saved) return;
-    for (const id of ['farmhouse', 'barn']) {
+    for (const id of ['farmhouse', 'barn', 'village_store', 'village_smithy']) {
       const d = doors[id];
       if (d && typeof saved[id] === 'boolean' && !!d.isOpen !== saved[id]) {
         toggleDoor(id);
@@ -1997,6 +2052,8 @@ export async function buildPourFarmWorld(scene) {
     overland,
     enemies,
     companions,
+    village,
+    murphy,
     companions,
     getTerrainHeight,
     getLivingStates,

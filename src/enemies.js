@@ -3,7 +3,7 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220g';
+import { setupHumanoidAnimation } from './anim.js?v=20261220h';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -22,7 +22,17 @@ const ENEMY_SPAWNS = [
   // Encounter 4: Bracken Hollow Ambush (guarding Maggie's trap-cage!)
   { id: 'bracken_gob_1',  kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Scavenger', x: -21.5, z: 158.0, maxHp: 38, dmg: 1, xp: 24, gold: 6 },
   { id: 'bracken_gob_2',  kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Scavenger', x: -14.5, z: 159.5, maxHp: 38, dmg: 1, xp: 24, gold: 6 },
-  { id: 'bracken_wolf_1', kind: 'wolf',   group: 'bracken_ambush', name: 'Timberfang Wolf',  x: -18.0, z: 155.5, maxHp: 46, dmg: 1, xp: 28, gold: 8 }
+  { id: 'bracken_wolf_1', kind: 'wolf',   group: 'bracken_ambush', name: 'Timberfang Wolf',  x: -18.0, z: 155.5, maxHp: 46, dmg: 1, xp: 28, gold: 8 },
+
+  // Encounter 5: Millstone Woods Road (Aaron's Yard -> Home Hollows Village)
+  { id: 'mill_gob_1',  kind: 'goblin', name: 'Goblin Scavenger', x: 19.0, z: 148.0, maxHp: 42, dmg: 1, xp: 24, gold: 7 },
+  { id: 'mill_wolf_1', kind: 'wolf',   name: 'Timberfang Wolf',  x: 25.0, z: 162.0, maxHp: 50, dmg: 1, xp: 30, gold: 8 },
+  { id: 'mill_gob_2',  kind: 'goblin', name: 'Goblin Scavenger', x: 29.0, z: 174.0, maxHp: 44, dmg: 1, xp: 26, gold: 7 },
+
+  // Encounter 6: Ridgeback Ravine Ambush (guarding Murphy's fallen timber barricade!)
+  { id: 'ravine_gob_1',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 63.5, z: 209.5, maxHp: 44, dmg: 1, xp: 26, gold: 8 },
+  { id: 'ravine_gob_2',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 64.0, z: 215.5, maxHp: 44, dmg: 1, xp: 26, gold: 8 },
+  { id: 'ravine_wolf_1', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 66.5, z: 212.0, maxHp: 52, dmg: 1, xp: 32, gold: 10 }
 ];
 
 function makeHpBarSprite() {
@@ -55,8 +65,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220g'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220g')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220h'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220h')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -367,7 +377,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     if (e.hp <= 0) {
       e.hp = 0;
       e.alive = false;
-      e.respawnTimer = e.group === 'bracken_ambush' ? 180.0 : 45.0;
+      e.respawnTimer = (e.group === 'bracken_ambush' || e.group === 'ravine_ambush') ? 180.0 : 45.0;
       e.collider.enabled = false;
       e.root.visible = false;
       e.hpBar.sprite.visible = false;

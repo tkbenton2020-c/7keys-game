@@ -86,6 +86,15 @@ function getGearGeometry(itemId) {
       { geom: new THREE.BoxGeometry(0.024, 0.62, 0.022), color: 0x9aa8b8, pos: [0, 0.44, 0] },
       { geom: new THREE.ConeGeometry(0.048, 0.18, 4), color: 0xeef4fa, pos: [0, 0.92, 0], rot: [0, Math.PI / 4, 0] }
     ]);
+  } else if (itemId === 'knights_steel_greatsword') {
+    g = mergeParts([
+      { geom: new THREE.CylinderGeometry(0.022, 0.025, 0.28, 7), color: 0x2c1b12, pos: [0, -0.04, 0] },
+      { geom: new THREE.OctahedronGeometry(0.044, 0), color: 0xf2c64f, pos: [0, -0.19, 0] },
+      { geom: new THREE.BoxGeometry(0.36, 0.046, 0.056), color: 0xf2c64f, pos: [0, 0.11, 0] },
+      { geom: new THREE.BoxGeometry(0.092, 0.88, 0.020), color: 0xe6eef6, pos: [0, 0.57, 0] },
+      { geom: new THREE.BoxGeometry(0.032, 0.78, 0.026), color: 0x9aa8b8, pos: [0, 0.54, 0] },
+      { geom: new THREE.ConeGeometry(0.062, 0.22, 4), color: 0xf7fbff, pos: [0, 1.12, 0], rot: [0, Math.PI / 4, 0] }
+    ]);
   } else if (itemId === 'goblin_cleaver') {
     g = mergeParts([
       { geom: new THREE.CylinderGeometry(0.022, 0.024, 0.21, 6), color: 0x4e3722, pos: [0, -0.02, 0] },
@@ -141,6 +150,17 @@ function getGearGeometry(itemId) {
       // Studded brigandine chest harness + gold emblem plate
       { geom: new THREE.BoxGeometry(0.36, 0.24, 0.26), color: 0x6b4423, pos: [0, 0.02, 0.015] },
       { geom: new THREE.BoxGeometry(0.10, 0.10, 0.28), color: 0xd9b04c, pos: [0, 0.05, 0.02] }
+    ]);
+  } else if (itemId === 'gilded_plate_pauldrons') {
+    g = mergeParts([
+      // Layered gilded steel shoulder plates
+      { geom: new THREE.SphereGeometry(0.142, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), color: 0xd4dde6, pos: [-0.25, 0.16, 0.01], rot: [0, 0, 0.34], scale: [1.08, 0.88, 1.08] },
+      { geom: new THREE.SphereGeometry(0.142, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), color: 0xd4dde6, pos: [0.25, 0.16, 0.01], rot: [0, 0, -0.34], scale: [1.08, 0.88, 1.08] },
+      { geom: new THREE.TorusGeometry(0.136, 0.018, 5, 10), color: 0xf2c64f, pos: [-0.25, 0.14, 0.01], rot: [Math.PI / 2, 0.34, 0] },
+      { geom: new THREE.TorusGeometry(0.136, 0.018, 5, 10), color: 0xf2c64f, pos: [0.25, 0.14, 0.01], rot: [Math.PI / 2, -0.34, 0] },
+      // Steel breastplate + gilded crest
+      { geom: new THREE.BoxGeometry(0.38, 0.26, 0.27), color: 0xbac6d2, pos: [0, 0.02, 0.018] },
+      { geom: new THREE.BoxGeometry(0.12, 0.14, 0.29), color: 0xf2c64f, pos: [0, 0.05, 0.022] }
     ]);
   }
 

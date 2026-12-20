@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220g';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220h';
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
@@ -42,6 +42,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
   const moundGeo = new THREE.CylinderGeometry(0.42, 0.78, 0.24, 9);
   const ringGeo = new THREE.RingGeometry(0.62, 0.86, 16);
   ringGeo.rotateX(-Math.PI / 2);
+  const pebbleGeo = new THREE.DodecahedronGeometry(0.12, 0);
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x8b867b, roughness: 0.92 });
 
   const secretSpots = SECRET_DIG_SPOTS.map(def => {
     const y = getHeight(def.x, def.z);
@@ -51,6 +53,12 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     mound.position.y = 0.08;
     mound.receiveShadow = true;
     grp.add(mound);
+    for (const [px, pz, sc] of [[0.48, 0.22, 1.0], [-0.42, 0.34, 0.85], [0.18, -0.46, 0.9]]) {
+      const peb = new THREE.Mesh(pebbleGeo, pebbleMat);
+      peb.position.set(px, 0.07, pz);
+      peb.scale.setScalar(sc);
+      grp.add(peb);
+    }
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.06;
     ring.visible = false;
@@ -178,7 +186,7 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     if (nearSecret) {
       maggie.mode = 'secret';
       maggie.alertedSpotId = nearSecret.id;
-      nearSecret.ring.visible = true;
+      nearSecret.ring.visible = (state.difficulty === 'squire');
       nearSecret.ring.rotation.z = elapsed * 1.4;
       const pulse = 1 + Math.sin(elapsed * 5.0) * 0.10;
       nearSecret.ring.scale.setScalar(pulse);

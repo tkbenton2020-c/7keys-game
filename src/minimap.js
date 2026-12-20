@@ -1,10 +1,10 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220g';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220h';
 
 // Map projection covering the full continuous overland region (Ocean Cove -> Pour Farm -> Hogback Woods -> Aaron's Training Yard -> South Road)
 const MAP_MIN_X = -86;
-const MAP_MAX_X = 64;
+const MAP_MAX_X = 118;
 const MAP_MIN_Z = -38;
-const MAP_MAX_Z = 248;
+const MAP_MAX_Z = 250;
 const MAP_SPAN_X = MAP_MAX_X - MAP_MIN_X; // 150m
 const MAP_SPAN_Z = MAP_MAX_Z - MAP_MIN_Z; // 190m
 
@@ -88,10 +88,34 @@ export const MAP_LANDMARKS = [
     short: 'Home Hollows',
     x: LANDMARKS.homeHollows.x,
     z: LANDMARKS.homeHollows.z,
-    tx: 4.0,
-    tz: 126.0,
+    tx: 36.0,
+    tz: 202.0,
     tyaw: Math.PI,
-    color: '#e5b868',
+    color: '#f2c86b'
+  },
+  {
+    id: 'ridgebackRavine',
+    discoverId: 'ridgebackRavine',
+    label: 'Ridgeback Ravine',
+    short: 'Ravine',
+    x: LANDMARKS.ridgebackRavine.x,
+    z: LANDMARKS.ridgebackRavine.z,
+    tx: 61.0,
+    tz: 212.0,
+    tyaw: Math.PI * 0.5,
+    color: '#d48d6a'
+  },
+  {
+    id: 'eagleRidgePeak',
+    discoverId: 'eagleRidgePeak',
+    label: 'Eagle Ridge Peak (Snared Hawk)',
+    short: 'Eagle Ridge',
+    x: 96.0,
+    z: 192.0,
+    tx: 86.0,
+    tz: 212.0,
+    tyaw: Math.PI * 0.5,
+    color: '#9ec5e8',
     future: true
   }
 ];

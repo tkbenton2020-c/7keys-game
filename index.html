@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>7 Keys: The Broken Crown — Home Hollows (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261220g" />
+  <link rel="stylesheet" href="./src/style.css?v=20261220h" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -90,6 +90,7 @@
         <span class="minimap-tag">MAP</span>
       </div>
       <div class="tr-pills">
+        <button id="btn-dismount" class="pill-btn hidden" type="button">🐎 Dismount</button>
         <button id="btn-menu" class="pill-btn" type="button">☰ Menu</button>
       </div>
     </div>
@@ -229,7 +230,7 @@
   <div id="shop-modal" class="modal hidden">
     <div class="modal-card">
       <div class="modal-head">
-        <h2>🛡️ Aaron's Quartermaster Gear <small id="shop-gold-lbl">🪙 0 Gold</small></h2>
+        <h2><span id="shop-title">🛡️ Aaron's Quartermaster Gear</span> <small id="shop-gold-lbl">🪙 0 Gold</small></h2>
         <button class="close-btn" data-close="shop-modal" type="button">✕</button>
       </div>
       <div id="shop-list" class="item-list"></div>
@@ -293,6 +294,6 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261220g"></script>
+  <script type="module" src="./src/main.js?v=20261220h"></script>
 </body>
 </html>

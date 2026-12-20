@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220g';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220g';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220g';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220g';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220g';
-import { sfx } from './audio.js?v=20261220g';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220g';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220h';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220h';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220h';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220h';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220h';
+import { sfx } from './audio.js?v=20261220h';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220h';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -46,6 +46,9 @@ const heroStatsBar = document.getElementById('hero-stats-bar');
 const shopModal = document.getElementById('shop-modal');
 const shopList = document.getElementById('shop-list');
 const shopGoldLbl = document.getElementById('shop-gold-lbl');
+const shopTitle = document.getElementById('shop-title');
+const btnDismount = document.getElementById('btn-dismount');
+let activeShopVendor = 'aaron';
 
 const packModal = document.getElementById('pack-modal');
 const packList = document.getElementById('pack-list');
@@ -78,11 +81,12 @@ const state = {
   chest: {},
   equipped: { head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null },
   collected: { bucket: false, rope: false },
-  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false },
+  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false },
+  mounted: false,
   unlockedCompanions: { maggie: false, murphy: false, hawk: false },
   activeCompanion: null,
   dugSecrets: {},
-  discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, brackenHollow: false, shanleeSanctuary: false, homeHollows: false },
+  discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, brackenHollow: false, shanleeSanctuary: false, homeHollows: false, ridgebackRavine: false },
   combineFirst: null,
   companionId: null,
   dialogue: null,
@@ -552,6 +556,9 @@ function unequipSlot(slot) {
 }
 
 function getCurrentLocationLabel() {
+  if (state.hero.x > 76 && state.hero.z > 200) return 'Eagle Ridge Pass';
+  if (state.hero.x > 52 && state.hero.z > 196) return 'Ridgeback Ravine';
+  if (state.hero.x > 16 && state.hero.z > 178) return 'Home Hollows Village';
   if (state.hero.z > 180) return "Shanlee's Sanctuary";
   if (state.hero.z > 142) return 'Bracken Hollow';
   if (state.hero.x < -30 && state.hero.z < 64) return 'Pour Farm Cove';
@@ -562,7 +569,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220g',
+    version: '20261220h',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -579,6 +586,7 @@ function buildSavePayload() {
     quest: { ...state.quest },
     unlockedCompanions: { ...state.unlockedCompanions },
     activeCompanion: state.activeCompanion,
+    mounted: !!state.mounted,
     dugSecrets: { ...state.dugSecrets },
     collected: { ...state.collected },
     doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false }
@@ -619,7 +627,8 @@ async function loadGameFromSlot(slotId) {
     pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
     ...(data.discovered || {})
   };
-  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, ...(data.quest || {}) };
+  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, ...(data.quest || {}) };
+  state.mounted = !!(data.mounted && data.activeCompanion === 'murphy');
   state.unlockedCompanions = { maggie: false, murphy: false, hawk: false, ...(data.unlockedCompanions || {}) };
   state.activeCompanion = data.activeCompanion || null;
   state.dugSecrets = { ...(data.dugSecrets || {}) };
@@ -639,13 +648,15 @@ async function loadGameFromSlot(slotId) {
   state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
   state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, ty, state.hero.z);
+  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.96 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
   if (world) {
     if (world.syncPickups) world.syncPickups(state.collected);
     if (world.setDoorsState && data.doors) world.setDoorsState(data.doors);
     if (world.overland && world.overland.setMaggieCageBroken) world.overland.setMaggieCageBroken(!!state.quest.maggieRescued);
+    if (world.village && world.village.setMurphyBarricadeBroken) world.village.setMurphyBarricadeBroken(!!state.quest.murphyRescued);
+    if (world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero(state.hero);
     if (world.companions) {
       world.companions.syncDugSecrets(state.dugSecrets);
       if (state.activeCompanion === 'maggie') world.companions.teleportToHero(state.hero);
@@ -734,12 +745,28 @@ function renderPauseModal() {
   }
 }
 
+function setMounted(on) {
+  if (on && state.activeCompanion !== 'murphy') return false;
+  state.mounted = !!on;
+  if (btnDismount) btnDismount.classList.toggle('hidden', !state.mounted);
+  if (state.mounted) {
+    sfx.horseWhinny();
+    showToast('🐎 Mounted Murphy! 1.7× speed · Mounted Sword Combat & Steep Mountain Climbing!', 2600);
+  } else {
+    sfx.ui();
+    showToast('Dismounted Murphy.', 1500);
+  }
+  return true;
+}
+
 function setActiveCompanion(compId) {
   if (compId && !state.unlockedCompanions[compId]) {
     showToast('Complete the rescue quest first to unlock this companion!');
     return false;
   }
+  if (compId !== 'murphy' && state.mounted) setMounted(false);
   state.activeCompanion = compId || null;
+  if (compId === 'murphy' && world && world.murphy) { world.murphy.teleportToHero(state.hero); sfx.horseWhinny(); showToast('🐎 Murphy is now your active companion! Walk up & tap Use to Mount!', 2800); }
   if (compId === 'maggie' && world && world.companions) {
     world.companions.teleportToHero(state.hero);
     sfx.dogBark();
@@ -807,10 +834,12 @@ function renderShopModal() {
   if (!shopList) return;
   if (shopGoldLbl) shopGoldLbl.textContent = '🪙 ' + state.gold + ' Gold';
   shopList.innerHTML = '';
-  for (const id of AARON_SHOP_ITEMS) {
+  const itemsList = activeShopVendor === 'lucas' ? LUCAS_SHOP_ITEMS : (activeShopVendor === 'ben' ? BEN_SHOP_ITEMS : AARON_SHOP_ITEMS);
+  if (shopTitle) shopTitle.textContent = activeShopVendor === 'lucas' ? '🛒 Lucas\'s General Store' : (activeShopVendor === 'ben' ? '⚒️ Ben\'s Village Smithy' : '🛡️ Aaron\'s Quartermaster Gear');
+  for (const id of itemsList) {
     const def = ITEMS[id];
     if (!def) continue;
-    const owned = hasGearOwned(id);
+    const owned = def.gear ? hasGearOwned(id) : false;
     const tags = formatGearTags(def).map(t => '<span class="stat-tag">' + t + '</span>').join('');
     const row = document.createElement('div');
     row.className = 'item-row';
@@ -902,6 +931,7 @@ function updateHud() {
   hudXpText.textContent = 'Lv ' + state.level + ' · ' + state.xp + ' XP · 🪙 ' + state.gold + ' · 🧪 ' + (state.backpack.healing_potion || 0);
   hudObjText.textContent = getObjectiveText();
   if (btnMenu) btnMenu.textContent = '☰ Menu';
+  if (btnDismount) btnDismount.classList.toggle('hidden', !state.mounted);
   const totalItems = Object.values(state.backpack).reduce((a, b) => a + b, 0);
   packBadge.textContent = String(totalItems);
 }
@@ -937,7 +967,13 @@ function renderDialogue() {
   dlgRole.textContent = npc.role;
   dlgText.textContent = lines[idx];
   dlgNext.textContent = idx < lines.length - 1 ? 'Continue ▸' : 'Close';
-  if (dlgShop) dlgShop.classList.toggle('hidden', npc.id !== 'aaron');
+  if (dlgShop) {
+    const isShop = npc.id === 'aaron' || npc.id === 'lucas' || npc.id === 'ben';
+    dlgShop.classList.toggle('hidden', !isShop);
+    if (npc.id === 'aaron') { dlgShop.textContent = '🛡️ Quartermaster Gear'; activeShopVendor = 'aaron'; }
+    else if (npc.id === 'lucas') { dlgShop.textContent = '🛒 General Store'; activeShopVendor = 'lucas'; }
+    else if (npc.id === 'ben') { dlgShop.textContent = '⚒️ Smithy Armory'; activeShopVendor = 'ben'; }
+  }
   if (dlgCompanions) dlgCompanions.classList.toggle('hidden', npc.id !== 'shanlee');
   if (dlgCompanion) {
     if (npc.canFollow) {
@@ -1050,6 +1086,15 @@ function renderPackModal() {
       useBtn.className = 'mini-btn primary';
       useBtn.textContent = 'Use';
       useBtn.onclick = () => {
+        if (id === 'farm_apple') {
+          if (state.hp >= state.maxHp) { showToast('Health is already full!'); return; }
+          removeItem('farm_apple', 1);
+          state.hp = Math.min(state.maxHp, state.hp + 4);
+          sfx.potion();
+          showToast('🍎 Ate Farm Apple — restored 2 Hearts!');
+          renderPackModal();
+          return;
+        }
         if (id === 'healing_potion') {
           if (state.hp >= state.maxHp) { showToast('Health is already full!'); return; }
           removeItem('healing_potion', 1);
@@ -1147,6 +1192,26 @@ function interactWith(target) {
   sfx.unlock();
   if (target.type === 'npc') { openDialogue(target.npcId); return; }
   if (target.type === 'secret_dig' && target.spot) { digSecretSpot(target.spot); return; }
+  if (target.type === 'mount_murphy') { setMounted(true); return; }
+  if (target.type === 'murphy_barricade') {
+    if (state.quest.murphyRescued) { showToast('Murphy is already rescued!'); return; }
+    const rem = world && world.enemies ? world.enemies.countAliveInGroup('ravine_ambush') : 0;
+    if (rem > 0) { showToast('⚔️ Defeat the ' + rem + ' ambush enemies in Ridgeback Ravine first!', 2400); return; }
+    state.quest.murphyRescued = true;
+    state.unlockedCompanions.murphy = true;
+    state.activeCompanion = 'murphy';
+    state.xp += 100;
+    if (state.xp >= state.level * 200) state.level++;
+    if (world && world.village) world.village.setMurphyBarricadeBroken(true);
+    if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.murphyBarricade.x, 1.8, LANDMARKS.murphyBarricade.z, 'wood', 16);
+    if (world && world.murphy) world.murphy.teleportToHero(state.hero);
+    sfx.horseWhinny();
+    sfx.combine();
+    updateHud();
+    autoSaveGame();
+    showToast('🐎 Murphy rescued! Unlocked at Shanlee\'s Store — tap Use beside Murphy to Mount!', 4400);
+    return;
+  }
   if (target.type === 'maggie_cage') {
     if (state.quest.maggieRescued) { showToast('Maggie is already free!'); return; }
     const rem = world && world.enemies ? world.enemies.countAliveInGroup('bracken_ambush') : 0;
@@ -1182,7 +1247,7 @@ function interactWith(target) {
   if (target.type === 'door') {
     const opened = world.toggleDoor(target.doorId);
     sfx.door(opened);
-    const name = target.doorId === 'barn' ? 'Barn doors' : 'Farmhouse door';
+    const name = target.doorId === 'barn' ? 'Barn doors' : (target.doorId === 'village_store' ? 'General Store door' : (target.doorId === 'village_smithy' ? 'Smithy door' : 'Farmhouse door'));
     showToast(opened ? (name + ' opened — step right inside!') : (name + ' closed.'), 2200);
     return;
   }
@@ -1395,7 +1460,7 @@ function travelToLandmark(id) {
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
-  heroRoot.position.set(lm.tx, ty, lm.tz);
+  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.96 : 0), lm.tz);
   heroRoot.rotation.y = lm.tyaw;
   closeModals();
   updateCamera(1, true);
@@ -1517,6 +1582,7 @@ if (btnToggleObj && hudObjective) {
   });
 }
 btnMenu.addEventListener('click', () => openModal('pause'));
+if (btnDismount) btnDismount.addEventListener('click', () => setMounted(false));
 
 if (btnContinue) {
   btnContinue.addEventListener('click', () => {
@@ -1674,6 +1740,14 @@ function findNearestInteractable() {
       }
     }
   }
+  if (world && world.murphy && state.activeCompanion === 'murphy' && !state.mounted) {
+    const mp = world.murphy.getPosition();
+    const dm = Math.hypot(state.hero.x - mp.x, state.hero.z - mp.z);
+    if (dm < 4.2 && dm < bestD) {
+      bestD = dm;
+      best = { id: 'mount_murphy', type: 'mount_murphy', label: '🐎 Mount Murphy', x: mp.x, z: mp.z };
+    }
+  }
   if (world && world.companions) {
     const sp = world.companions.getAlertedSecretSpot(state.hero);
     if (sp) {
@@ -1742,7 +1816,7 @@ function animate() {
   }
 
   const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, hy, state.hero.z);
+  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.96 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
   if (heroInvulnTimer > 0) heroInvulnTimer = Math.max(0, heroInvulnTimer - dt);
   if (state.started) checkDiscoveryZones();
@@ -1880,11 +1954,24 @@ async function boot() {
       discovered: { ...state.discovered },
       unlockedCompanions: { ...state.unlockedCompanions },
       activeCompanion: state.activeCompanion,
+      mounted: !!state.mounted,
       dugSecrets: { ...state.dugSecrets },
       quest: { ...state.quest }
     }),
     getCompanionStatus: () => (world && world.companions ? world.companions.getStatus() : null),
     setActiveCompanion,
+    setMounted,
+    getMurphyStatus: () => (world && world.murphy ? world.murphy.getStatus() : null),
+    clearRavineAmbush: () => {
+      if (!world || !world.enemies) return;
+      for (const id of ['ravine_gob_1', 'ravine_gob_2', 'ravine_wolf_1']) world.enemies.damageEnemyById(id, 999);
+    },
+    tickMurphy: (secs = 0.5) => {
+      if (!world || !world.murphy) return;
+      const steps = Math.max(1, Math.round(secs / 0.05));
+      for (let i = 0; i < steps; i++) world.murphy.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
+      renderer.render(scene, camera);
+    },
     clearBrackenAmbush: () => {
       if (!world || !world.enemies) return;
       for (const id of ['bracken_gob_1', 'bracken_gob_2', 'bracken_wolf_1']) world.enemies.damageEnemyById(id, 999);
@@ -1909,7 +1996,7 @@ async function boot() {
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
       const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
-      heroRoot.position.set(x, ty, z); heroRoot.rotation.y = yaw;
+      heroRoot.position.set(x, ty + (state.mounted ? 0.96 : 0), z); heroRoot.rotation.y = yaw;
       checkDiscoveryZones();
       if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
       updateCamera(1, true); renderer.render(scene, camera);
