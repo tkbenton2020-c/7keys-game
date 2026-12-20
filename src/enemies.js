@@ -3,7 +3,7 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220h';
+import { setupHumanoidAnimation } from './anim.js?v=20261220i';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -33,6 +33,11 @@ const ENEMY_SPAWNS = [
   { id: 'ravine_gob_1',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 63.5, z: 209.5, maxHp: 44, dmg: 1, xp: 26, gold: 8 },
   { id: 'ravine_gob_2',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 64.0, z: 215.5, maxHp: 44, dmg: 1, xp: 26, gold: 8 },
   { id: 'ravine_wolf_1', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 66.5, z: 212.0, maxHp: 52, dmg: 1, xp: 32, gold: 10 }
+,
+  // Encounter 7: Eagle Ridge Peak Mountain Ambush (guarding the snared Hawk!)
+  { id: 'eagle_gob_1',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',  x: 101.0, z: 206.5, maxHp: 46, dmg: 1, xp: 28, gold: 8 },
+  { id: 'eagle_gob_2',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',  x: 103.5, z: 200.5, maxHp: 46, dmg: 1, xp: 28, gold: 8 },
+  { id: 'eagle_wolf_1', kind: 'wolf',   group: 'eagle_ambush', name: 'Alpine Timberfang', x: 108.0, z: 208.5, maxHp: 54, dmg: 1, xp: 34, gold: 10 }
 ];
 
 function makeHpBarSprite() {
@@ -65,8 +70,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220h'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220h')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220i'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220i')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -377,7 +382,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     if (e.hp <= 0) {
       e.hp = 0;
       e.alive = false;
-      e.respawnTimer = (e.group === 'bracken_ambush' || e.group === 'ravine_ambush') ? 180.0 : 45.0;
+      e.respawnTimer = (e.group === 'bracken_ambush' || (e.group === 'ravine_ambush' || e.group === 'eagle_ambush')) ? 180.0 : 45.0;
       e.collider.enabled = false;
       e.root.visible = false;
       e.hpBar.sprite.visible = false;

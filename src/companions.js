@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220h';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220i';
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {

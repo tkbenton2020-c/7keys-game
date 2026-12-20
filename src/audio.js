@@ -95,7 +95,21 @@ class SoundFX {
     this.tone(420, 0.08, 'triangle', 0.09, 640);
     setTimeout(() => this.tone(480, 0.09, 'triangle', 0.08, 360), 95);
   }
-  horseWhinny() {
+  hawkScreech() {
+      if (!this.ctx) return; const ac = this.ctx;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator(), gain = ac.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1650, now);
+      osc.frequency.exponentialRampToValueAtTime(2150, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.36);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(now); osc.stop(now + 0.40);
+    }
+    horseWhinny() {
     this.tone(540, 0.14, 'sawtooth', 0.05, 780);
     setTimeout(() => this.tone(720, 0.18, 'triangle', 0.06, 380), 110);
   }

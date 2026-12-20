@@ -113,6 +113,16 @@ function getGearGeometry(itemId) {
       { geom: new THREE.SphereGeometry(0.075, 8, 6), color: 0x9aa4b0, pos: [0, 0, 0.024], scale: [1, 1, 0.55] },
       { geom: new THREE.BoxGeometry(0.50, 0.045, 0.042), color: 0x5e6670, pos: [0, 0, 0.005] }
     ]);
+  } else if (itemId === 'sunforged_kite_shield') {
+    g = mergeParts([
+      { geom: new THREE.BoxGeometry(0.46, 0.56, 0.045), color: 0x3a4d66, pos: [0, -0.02, 0] },
+      { geom: new THREE.ConeGeometry(0.32, 0.28, 4), color: 0x3a4d66, pos: [0, -0.40, 0], rot: [Math.PI, Math.PI * 0.25, 0] },
+      { geom: new THREE.BoxGeometry(0.50, 0.055, 0.058), color: 0xe6be4c, pos: [0, 0.25, 0] },
+      { geom: new THREE.BoxGeometry(0.055, 0.56, 0.058), color: 0xe6be4c, pos: [-0.22, -0.02, 0] },
+      { geom: new THREE.BoxGeometry(0.055, 0.56, 0.058), color: 0xe6be4c, pos: [0.22, -0.02, 0] },
+      { geom: new THREE.OctahedronGeometry(0.11, 0), color: 0xffe27a, pos: [0, 0.02, 0.045] },
+      { geom: new THREE.BoxGeometry(0.05, 0.40, 0.055), color: 0xe6be4c, pos: [0, -0.04, 0.02] }
+    ]);
   } else if (itemId === 'ironbound_heater_shield') {
     g = mergeParts([
       { geom: new THREE.BoxGeometry(0.46, 0.40, 0.042), color: 0x2a4b7c, pos: [0, 0.10, 0] },

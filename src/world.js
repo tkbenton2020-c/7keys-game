@@ -1,17 +1,18 @@
-import { buildVillageAndRavine } from './village.js?v=20261220h';
-import { createMurphySystem } from './murphy.js?v=20261220h';
-import { createCompanionSystem } from './companions.js?v=20261220h';
+import { createHawkSystem } from './hawk.js?v=20261220i';
+import { buildVillageAndRavine } from './village.js?v=20261220i';
+import { createMurphySystem } from './murphy.js?v=20261220i';
+import { createCompanionSystem } from './companions.js?v=20261220i';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220h';
-import { CollisionWorld } from './collision.js?v=20261220h';
-import { setupHumanoidAnimation } from './anim.js?v=20261220h';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220h';
-import { createBreakablesSystem } from './breakables.js?v=20261220h';
-import { buildOverlandZones } from './overland.js?v=20261220h';
-import { createEnemySystem } from './enemies.js?v=20261220h';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220i';
+import { CollisionWorld } from './collision.js?v=20261220i';
+import { setupHumanoidAnimation } from './anim.js?v=20261220i';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220i';
+import { createBreakablesSystem } from './breakables.js?v=20261220i';
+import { buildOverlandZones } from './overland.js?v=20261220i';
+import { createEnemySystem } from './enemies.js?v=20261220i';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -183,6 +184,14 @@ export function getTerrainHeight(x, z) {
     const ridgeH = 1.10 + su * 4.25;
     const edgeZ = Math.max(0, Math.abs(z - 212) - 6.5);
     return ridgeH + edgeZ * 0.25;
+  }
+  // Eagle Ridge Peak alpine overlook plateau (x in [90..130], z in [184..224])
+  if (x >= 90 && x <= 130 && z >= 184 && z <= 224) {
+    const climb = Math.max(0, Math.min(1, (x - 86) / 14));
+    const sc = climb * climb * (3 - 2 * climb);
+    const platY = 6.8 + Math.sin(x * 0.14) * 0.25 + Math.cos(z * 0.14) * 0.22;
+    const baseRav = 2.6 + Math.max(0, (x - 76) * 0.28);
+    return baseRav * (1 - sc) + platY * sc;
   }
   // Ridgeback Ravine floor (50..76, 198..224)
   if (x >= 50 && x <= 76 && z >= 198 && z <= 224) {
@@ -1559,13 +1568,16 @@ export async function buildPourFarmWorld(scene) {
   const enemies = await createEnemySystem(scene, collision, getTerrainHeight, loadGLTF, normalizeModel, breakables);
   const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getTerrainHeight);
   const village = buildVillageAndRavine(scene, collision, getTerrainHeight);
-  const murphy = createMurphySystem(scene, getTerrainHeight);
+  const murphy = createMurphySystem(scene, getTerrainHeight, loadGLTF);
+  const hawk = createHawkSystem(scene, getTerrainHeight);
   doors.village_store = village.doors.village_store;
   doors.village_smithy = village.doors.village_smithy;
   interactables.push(
     { id: 'village_store_door', type: 'door', doorId: 'village_store', label: 'Open General Store Door', x: village.doors.village_store.doorWorld.x, z: village.doors.village_store.doorWorld.z, radius: 3.2 },
     { id: 'village_smithy_door', type: 'door', doorId: 'village_smithy', label: 'Open Smithy Door', x: village.doors.village_smithy.doorWorld.x, z: village.doors.village_smithy.doorWorld.z, radius: 3.2 },
-    { id: 'murphy_barricade', type: 'murphy_barricade', label: 'Clear Barricade (Rescue Murphy)', x: LANDMARKS.murphyBarricade.x, z: LANDMARKS.murphyBarricade.z, radius: 4.0 }
+    { id: 'murphy_barricade', type: 'murphy_barricade', label: 'Clear Barricade (Rescue Murphy)', x: LANDMARKS.murphyBarricade.x, z: LANDMARKS.murphyBarricade.z, radius: 4.0 },
+    { id: 'hawk_snare', type: 'hawk_snare', label: '🦅 Cut Snare (Rescue The Hawk)', x: LANDMARKS.eagleRidgePeak.x, z: LANDMARKS.eagleRidgePeak.z, radius: 4.0 },
+    ...HAWK_SECRETS.map(sec => ({ id: 'secret_' + sec.id, type: 'hawk_secret', secret: sec, label: 'Open ' + sec.name, x: sec.x, z: sec.z, radius: 3.4 }))
   );
   interactables.push({
     id: 'maggie_cage',
@@ -2054,6 +2066,7 @@ export async function buildPourFarmWorld(scene) {
     companions,
     village,
     murphy,
+    hawk,
     companions,
     getTerrainHeight,
     getLivingStates,

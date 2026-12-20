@@ -1,31 +1,39 @@
+// Murphy — Blueish-White Appaloosa Spotted Horse (Real sculpted 3D GLB + CanvasTexture spotted coat + Animations)
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS } from './data.js?v=20261220h';
+import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
+import { LANDMARKS } from './data.js?v=20261220i';
 
-// Paint a crisp blueish-white Appaloosa / dapple-spotted horse coat CanvasTexture
-function makeSpottedCoatTex() {
+function makeAppaloosaCoatTex() {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
+  c.width = 512; c.height = 512;
   const ctx = c.getContext('2d');
-  // Silvery blueish-white base coat
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#e3eef8');
-  grad.addColorStop(0.55, '#d2e2f2');
-  grad.addColorStop(1, '#bccfe4');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#eef4fb');
+  grad.addColorStop(0.5, '#d9e7f5');
+  grad.addColorStop(1, '#c3d6ea');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Slate-blue Appaloosa dapple spots across barrel & flanks
-  let seed = 4209;
+  let seed = 7731;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  for (let i = 0; i < 42; i++) {
-    const sx = rnd() * 256;
-    const sy = rnd() * 256;
-    const rx = 7 + rnd() * 14;
-    const ry = rx * (0.72 + rnd() * 0.4);
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(92, 122, 156, 0.72)' : 'rgba(118, 148, 180, 0.58)';
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+  for (let i = 0; i < 65; i++) {
+    const x = rnd() * 512, y = rnd() * 512;
+    const r = 14 + rnd() * 28;
+    const rg = ctx.createRadialGradient(x, y, 2, x, y, r);
+    rg.addColorStop(0, 'rgba(130, 160, 192, 0.24)');
+    rg.addColorStop(1, 'rgba(130, 160, 192, 0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 130; i++) {
+    const sx = rnd() * 512, sy = rnd() * 512;
+    const rx = 5 + rnd() * 14, ry = rx * (0.68 + rnd() * 0.45);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(rnd() * Math.PI);
+    ctx.fillStyle = 'rgba(95, 125, 158, 0.32)';
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * 1.25, ry * 1.25, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(54, 78, 106, 0.85)' : 'rgba(78, 106, 138, 0.78)';
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -34,222 +42,218 @@ function makeSpottedCoatTex() {
   return tex;
 }
 
-export function createMurphySystem(scene, getHeight) {
-  const coatMat = new THREE.MeshStandardMaterial({ map: makeSpottedCoatTex(), roughness: 0.74, metalness: 0.06 });
-  const maneMat = new THREE.MeshStandardMaterial({ color: 0x7f9ab8, roughness: 0.85 });
-  const saddleMat = new THREE.MeshStandardMaterial({ color: 0x6b3f20, roughness: 0.78 });
-  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.70 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xdcb34e, roughness: 0.38, metalness: 0.55 });
+function buildSaddleMesh() {
+  const parts = [];
+  const add = (geom, hex, pos, rot) => {
+    const g = geom.index ? geom.toNonIndexed() : geom.clone();
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    if (rot) q.setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2]));
+    m.compose(new THREE.Vector3(...(pos || [0, 0, 0])), q, new THREE.Vector3(1, 1, 1));
+    g.applyMatrix4(m);
+    const cnt = g.attributes.position.count;
+    const col = new THREE.Color(hex);
+    const arr = new Float32Array(cnt * 3);
+    for (let i = 0; i < cnt; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    g.computeVertexNormals();
+    parts.push(g);
+  };
+  add(new THREE.CylinderGeometry(0.33, 0.35, 0.58, 12, 1, true, -Math.PI * 0.42, Math.PI * 0.84), 0x2c4a6b, [0, 1.04, 0.02], [Math.PI * 0.5, 0, 0]);
+  add(new THREE.CylinderGeometry(0.345, 0.355, 0.46, 12, 1, true, -Math.PI * 0.36, Math.PI * 0.72), 0x6b3d1e, [0, 1.05, 0.02], [Math.PI * 0.5, 0, 0]);
+  add(new THREE.TorusGeometry(0.17, 0.042, 6, 10, Math.PI), 0x542e15, [0, 1.34, 0.22], [0.22, 0, 0]);
+  add(new THREE.TorusGeometry(0.19, 0.045, 6, 10, Math.PI), 0x542e15, [0, 1.35, -0.20], [-0.26, 0, 0]);
+  add(new THREE.SphereGeometry(0.030, 6, 5), 0xdcb34e, [0.31, 1.21, 0.12]);
+  add(new THREE.SphereGeometry(0.030, 6, 5), 0xdcb34e, [-0.31, 1.21, 0.12]);
 
+  let total = 0;
+  for (const g of parts) total += g.attributes.position.count;
+  const pA = new Float32Array(total * 3), nA = new Float32Array(total * 3), cA = new Float32Array(total * 3);
+  let off = 0;
+  for (const g of parts) {
+    pA.set(g.attributes.position.array, off);
+    nA.set(g.attributes.normal.array, off);
+    cA.set(g.attributes.color.array, off);
+    off += g.attributes.position.array.length;
+    g.dispose();
+  }
+  const mg = new THREE.BufferGeometry();
+  mg.setAttribute('position', new THREE.BufferAttribute(pA, 3));
+  mg.setAttribute('normal', new THREE.BufferAttribute(nA, 3));
+  mg.setAttribute('color', new THREE.BufferAttribute(cA, 3));
+  const mesh = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide }));
+  mesh.castShadow = true;
+  return mesh;
+}
+
+export function createMurphySystem(scene, getHeight, loadGLTF) {
   const root = new THREE.Group();
-  const bodyGrp = new THREE.Group();
-  root.add(bodyGrp);
+  const modelHolder = new THREE.Group();
+  root.add(modelHolder);
+  const saddleMesh = buildSaddleMesh();
+  root.add(saddleMesh);
 
-  // Barrel torso & muscular chest/rump
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 1.56), coatMat);
-  torso.position.set(0, 1.18, 0); torso.castShadow = true; bodyGrp.add(torso);
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.40, 9, 7), coatMat);
-  chest.position.set(0, 1.18, 0.64); chest.scale.set(0.92, 0.92, 1.0); chest.castShadow = true; bodyGrp.add(chest);
-  const rump = new THREE.Mesh(new THREE.SphereGeometry(0.40, 9, 7), coatMat);
-  rump.position.set(0, 1.20, -0.64); rump.scale.set(0.94, 0.94, 1.02); rump.castShadow = true; bodyGrp.add(rump);
-
-  // Arched neck & sculpted head
-  const neckPivot = new THREE.Group();
-  neckPivot.position.set(0, 1.38, 0.68);
-  bodyGrp.add(neckPivot);
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.72, 0.36), coatMat);
-  neck.position.set(0, 0.28, 0.16); neck.rotation.x = 0.48; neck.castShadow = true; neckPivot.add(neck);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.70, 0.18), maneMat);
-  mane.position.set(0, 0.34, 0.02); mane.rotation.x = 0.48; neckPivot.add(mane);
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.56), coatMat);
-  head.position.set(0, 0.58, 0.44); head.rotation.x = 0.28; head.castShadow = true; neckPivot.add(head);
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.26), maneMat);
-  muzzle.position.set(0, 0.48, 0.72); muzzle.rotation.x = 0.28; neckPivot.add(muzzle);
-  for (const ex of [-0.09, 0.09]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.18, 4), coatMat);
-    ear.position.set(ex, 0.78, 0.28); ear.rotation.x = 0.15; neckPivot.add(ear);
-  }
-  const bridle = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.06, 0.38), saddleMat);
-  bridle.position.set(0, 0.54, 0.56); bridle.rotation.x = 0.28; neckPivot.add(bridle);
-
-  // Leather saddle + brass stirrup accents
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.62), saddleMat);
-  saddle.position.set(0, 1.54, -0.02); saddle.castShadow = true; bodyGrp.add(saddle);
-  const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.14), saddleMat);
-  pommel.position.set(0, 1.64, 0.24); bodyGrp.add(pommel);
-  const cantle = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.15, 0.12), saddleMat);
-  cantle.position.set(0, 1.64, -0.28); bodyGrp.add(cantle);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.10), goldMat);
-  buckle.position.set(0, 1.50, 0.04); bodyGrp.add(buckle);
-
-  // Flowing silver-blue tail
-  const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 1.32, -0.96);
-  bodyGrp.add(tailPivot);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.78, 0.16), maneMat);
-  tail.position.set(0, -0.34, -0.10); tail.rotation.x = -0.24; tailPivot.add(tail);
-
-  // 4 Articulated Legs (FL, FR, BL, BR)
-  const legs = [];
-  const legSpecs = [
-    { x: -0.24, z:  0.56, phase: 0 },
-    { x:  0.24, z:  0.56, phase: Math.PI },
-    { x: -0.24, z: -0.58, phase: Math.PI * 0.85 },
-    { x:  0.24, z: -0.58, phase: Math.PI * 1.85 }
-  ];
-  for (const ls of legSpecs) {
-    const piv = new THREE.Group();
-    piv.position.set(ls.x, 0.94, ls.z);
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.18), coatMat);
-    upper.position.y = -0.24; upper.castShadow = true; piv.add(upper);
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.14), coatMat);
-    lower.position.y = -0.68; lower.castShadow = true; piv.add(lower);
-    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.17), hoofMat);
-    hoof.position.y = -0.90; piv.add(hoof);
-    bodyGrp.add(piv);
-    legs.push({ piv, phase: ls.phase });
+  let mixer = null;
+  const actions = {};
+  let activeAction = null;
+  function playClip(name, timeScale = 1.0) {
+    const next = actions[name] || actions.Idle;
+    if (!next) return;
+    next.timeScale = timeScale;
+    if (activeAction === next) return;
+    if (activeAction) activeAction.fadeOut(0.18);
+    next.reset().fadeIn(0.18).play();
+    activeAction = next;
   }
 
+  const coatMat = new THREE.MeshStandardMaterial({ map: makeAppaloosaCoatTex(), roughness: 0.78, metalness: 0.04 });
+
+  if (loadGLTF) {
+    loadGLTF('./assets/models/murphy.glb?v=20261220i').then((gltf) => {
+      const model = SkeletonUtils.clone(gltf.scene);
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const s = 2.08 / Math.max(0.01, size.y);
+      model.scale.setScalar(s);
+      model.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      box2.getCenter(center);
+      model.position.set(-center.x, -box2.min.y, -center.z);
+      model.traverse((obj) => {
+        if (obj.isMesh || obj.isSkinnedMesh) {
+          const g = obj.geometry;
+          if (g && g.attributes && g.attributes.position) {
+            g.computeBoundingBox();
+            const bb = g.boundingBox, pos = g.attributes.position;
+            const uvArr = new Float32Array(pos.count * 2);
+            const sx = Math.max(1e-5, bb.max.x - bb.min.x), sy = Math.max(1e-5, bb.max.y - bb.min.y), sz = Math.max(1e-5, bb.max.z - bb.min.z);
+            for (let i = 0; i < pos.count; i++) {
+              const px = (pos.getX(i) - bb.min.x) / sx, py = (pos.getY(i) - bb.min.y) / sy, pz = (pos.getZ(i) - bb.min.z) / sz;
+              uvArr[i * 2] = pz * 1.45 + px * 0.35; uvArr[i * 2 + 1] = py * 1.25;
+            }
+            g.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+          }
+          obj.material = coatMat;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.frustumCulled = false;
+        }
+      });
+      modelHolder.add(model);
+      if (gltf.animations && gltf.animations.length) {
+        mixer = new THREE.AnimationMixer(model);
+        for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
+        playClip('Idle', 1.0);
+      }
+    }).catch((err) => console.warn('Failed to load murphy.glb:', err));
+  }
+
+  root.visible = false;
   scene.add(root);
-
   const murphy = {
-    x: LANDMARKS.murphyBarricade.x + 2.4,
+    x: LANDMARKS.murphyBarricade.x + 2.6,
     z: LANDMARKS.murphyBarricade.z,
     yaw: -Math.PI * 0.5,
-    gaitPhase: 0,
     attackCooldown: 0,
     kickTimer: 0,
     mode: 'trapped'
   };
   root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
-
-  function animateGait(dt, speed, elapsed) {
-    if (speed > 0.25) {
-      murphy.gaitPhase += dt * (4.8 + speed * 0.72);
-      const amp = Math.min(0.68, 0.28 + speed * 0.036);
-      for (const l of legs) l.piv.rotation.x = Math.sin(murphy.gaitPhase + l.phase) * amp;
-      bodyGrp.position.y = Math.abs(Math.sin(murphy.gaitPhase * 2)) * 0.09;
-      neckPivot.rotation.x = Math.sin(murphy.gaitPhase * 2) * 0.08;
-      tailPivot.rotation.x = 0.25 + Math.sin(murphy.gaitPhase * 2) * 0.18;
-    } else {
-      for (const l of legs) l.piv.rotation.x *= Math.max(0, 1 - dt * 10);
-      bodyGrp.position.y *= Math.max(0, 1 - dt * 10);
-      neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.04;
-      tailPivot.rotation.z = Math.sin(elapsed * 2.1) * 0.14;
-    }
-  }
+  root.rotation.y = murphy.yaw;
 
   function teleportToHero(heroPos) {
-    if (!heroPos) return;
-    murphy.x = heroPos.x - Math.sin(heroPos.yaw || 0) * 3.4 - 1.2;
-    murphy.z = heroPos.z - Math.cos(heroPos.yaw || 0) * 3.4;
-    murphy.yaw = heroPos.yaw || 0;
+    murphy.x = heroPos.x - 1.9;
+    murphy.z = heroPos.z - 1.4;
     root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
-    root.rotation.y = murphy.yaw;
   }
 
   function update(dt, elapsed, heroPos, state, enemies, breakables, onCompanionKill, onHorseSound) {
-    murphy.attackCooldown = Math.max(0, murphy.attackCooldown - dt);
-    murphy.kickTimer = Math.max(0, murphy.kickTimer - dt);
-
-    // 1. Trapped behind Ridgeback Ravine barricade before rescue
-    if (!state.quest.murphyRescued) {
+    if (mixer) mixer.update(dt);
+    const rescued = !!(state.quest && state.quest.murphyRescued);
+    if (!rescued) {
       murphy.mode = 'trapped';
-      murphy.x = LANDMARKS.murphyBarricade.x + 2.4;
+      murphy.x = LANDMARKS.murphyBarricade.x + 2.6;
       murphy.z = LANDMARKS.murphyBarricade.z;
-      const dHero = heroPos ? Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) : 99;
-      root.visible = dHero < 64;
-      if (root.visible) {
-        root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
-        root.rotation.y = -Math.PI * 0.5 + Math.sin(elapsed * 1.6) * 0.14;
-        animateGait(dt, 0, elapsed);
-      }
-      return;
-    }
-
-    // 2. Resting at Shanlee's Sanctuary paddock when not active
-    if (state.activeCompanion !== 'murphy') {
-      murphy.mode = 'sanctuary';
-      murphy.x = -44.2;
-      murphy.z = 197.5;
-      const dHero = heroPos ? Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) : 99;
-      root.visible = dHero < 64;
-      if (root.visible) {
-        root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
-        root.rotation.y = 0.8 + Math.sin(elapsed * 0.6) * 0.12;
-        animateGait(dt, 0, elapsed);
-      }
-      return;
-    }
-
-    // 3. Mounted by Hero!
-    root.visible = true;
-    if (state.mounted && heroPos) {
-      murphy.mode = 'mounted';
-      murphy.x = heroPos.x;
-      murphy.z = heroPos.z;
-      murphy.yaw = heroPos.yaw;
+      murphy.yaw = -Math.PI * 0.5 + Math.sin(elapsed * 1.6) * 0.16;
       root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
       root.rotation.y = murphy.yaw;
-      animateGait(dt, heroPos.moving ? 12.0 : 0, elapsed);
+      root.visible = Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) < 68;
+      playClip('Idle', 1.0);
       return;
     }
-
-    // 4. Active Companion (Dismounted): Follow + Combat Charge/Kick!
-    if (!heroPos) return;
-    if (Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) > 28) teleportToHero(heroPos);
-
-    const target = enemies && enemies.findNearestAlive ? enemies.findNearestAlive(heroPos.x, heroPos.z, 12.0) : null;
-    if (target) {
-      murphy.mode = 'combat';
-      const dx = target.x - murphy.x, dz = target.z - murphy.z;
-      const d = Math.hypot(dx, dz);
-      murphy.yaw = Math.atan2(dx, dz);
-      if (d > 2.0) {
-        const sp = 6.8;
-        murphy.x += (dx / d) * sp * dt;
-        murphy.z += (dz / d) * sp * dt;
-        animateGait(dt, sp, elapsed);
-      } else {
-        animateGait(dt, 0, elapsed);
-        if (murphy.attackCooldown <= 0) {
-          murphy.attackCooldown = 1.75;
-          murphy.kickTimer = 0.28;
-          const hit = enemies.damageEnemyById(target.id, 14, { x: murphy.x, z: murphy.z });
-          if (breakables) breakables.spawnBurst(target.x, target.y + 0.85, target.z, 'hit', 8);
-          if (onHorseSound) onHorseSound();
-          if (hit && hit.killed && onCompanionKill) onCompanionKill(hit);
+    if (state.activeCompanion !== 'murphy') {
+      murphy.mode = 'sanctuary';
+      const sx = LANDMARKS.shanleeSanctuary.x + 5.6;
+      const sz = LANDMARKS.shanleeSanctuary.z - 2.6;
+      murphy.x = sx; murphy.z = sz;
+      root.position.set(sx, getHeight(sx, sz), sz);
+      root.rotation.y = -0.8 + Math.sin(elapsed * 0.5) * 0.1;
+      root.visible = Math.hypot(heroPos.x - sx, heroPos.z - sz) < 55;
+      playClip('Eating', 0.85);
+      return;
+    }
+    root.visible = true;
+    if (state.mounted) {
+      murphy.mode = 'mounted';
+      const dx = heroPos.x - murphy.x, dz = heroPos.z - murphy.z;
+      const moveSpeed = Math.hypot(dx, dz) / Math.max(dt, 0.016);
+      murphy.x = heroPos.x; murphy.z = heroPos.z; murphy.yaw = state.hero.yaw;
+      root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
+      root.rotation.y = murphy.yaw;
+      if (moveSpeed > 5.0) playClip('Gallop', 1.2);
+      else if (moveSpeed > 0.6) playClip('Walk', 1.15);
+      else playClip('Idle', 1.0);
+      return;
+    }
+    murphy.mode = 'following';
+    if (murphy.attackCooldown > 0) murphy.attackCooldown -= dt;
+    if (murphy.kickTimer > 0) murphy.kickTimer -= dt;
+    let targetEnemy = null, bestD = 12.0;
+    if (enemies && enemies.getAliveEnemies) {
+      for (const e of enemies.getAliveEnemies()) {
+        if (Math.hypot(e.x - heroPos.x, e.z - heroPos.z) < 14.0) {
+          const dM = Math.hypot(e.x - murphy.x, e.z - murphy.z);
+          if (dM < bestD) { bestD = dM; targetEnemy = e; }
         }
       }
-      root.position.set(murphy.x, getHeight(murphy.x, murphy.z) + (murphy.kickTimer > 0 ? 0.18 : 0), murphy.z);
-      root.rotation.y = murphy.yaw;
-      return;
     }
-
-    // Polite follow behind hero
-    murphy.mode = 'follow';
-    const hy = heroPos.yaw || 0;
-    const gx = heroPos.x - Math.sin(hy) * 4.2 - Math.cos(hy) * 1.4;
-    const gz = heroPos.z - Math.cos(hy) * 4.2 + Math.sin(hy) * 1.4;
-    const dx = gx - murphy.x, dz = gz - murphy.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 1.0) {
-      const sp = d > 6 ? 7.2 : 4.8;
-      murphy.x += (dx / d) * Math.min(d, sp * dt);
-      murphy.z += (dz / d) * Math.min(d, sp * dt);
+    if (targetEnemy) {
+      murphy.mode = 'combat';
+      const dx = targetEnemy.x - murphy.x, dz = targetEnemy.z - murphy.z;
+      const dist = Math.hypot(dx, dz);
       murphy.yaw = Math.atan2(dx, dz);
-      animateGait(dt, sp, elapsed);
+      if (dist > 2.0) {
+        murphy.x += (dx / dist) * 8.4 * dt;
+        murphy.z += (dz / dist) * 8.4 * dt;
+        playClip('Gallop', 1.15);
+      } else if (murphy.attackCooldown <= 0) {
+        murphy.attackCooldown = 1.35; murphy.kickTimer = 0.45;
+        playClip('Gallop', 1.5);
+        if (onHorseSound) onHorseSound();
+        const res = enemies.damageEnemy ? enemies.damageEnemy(targetEnemy, 15, murphy.x, murphy.z) : null;
+        if (res && res.killed && onCompanionKill) onCompanionKill(targetEnemy, res);
+      }
     } else {
-      animateGait(dt, 0, elapsed);
+      const fx = heroPos.x - Math.sin(state.hero.yaw) * 2.8 - Math.cos(state.hero.yaw) * 1.4;
+      const fz = heroPos.z - Math.cos(state.hero.yaw) * 2.8 + Math.sin(state.hero.yaw) * 1.4;
+      const dx = fx - murphy.x, dz = fz - murphy.z, dist = Math.hypot(dx, dz);
+      if (dist > 22) teleportToHero(heroPos);
+      else if (dist > 1.4) {
+        const spd = Math.min(8.8, dist * 3.1);
+        murphy.x += (dx / dist) * spd * dt; murphy.z += (dz / dist) * spd * dt;
+        murphy.yaw = Math.atan2(dx, dz);
+        playClip(spd > 4.5 ? 'Gallop' : 'Walk', 1.1);
+      } else playClip('Idle', 1.0);
     }
     root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
     root.rotation.y = murphy.yaw;
   }
 
   return {
-    update,
-    teleportToHero,
+    update, teleportToHero,
     getPosition: () => ({ x: murphy.x, z: murphy.z }),
     getStatus: () => ({ x: +murphy.x.toFixed(2), z: +murphy.z.toFixed(2), mode: murphy.mode, visible: root.visible })
   };

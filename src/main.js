@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220h';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220h';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220h';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220h';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220h';
-import { sfx } from './audio.js?v=20261220h';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220h';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220i';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220i';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220i';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220i';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220i';
+import { sfx } from './audio.js?v=20261220i';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220i';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -81,7 +81,9 @@ const state = {
   chest: {},
   equipped: { head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null },
   collected: { bucket: false, rope: false },
-  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false },
+  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, hawkRescued: false },
+  secretsRevealed: {},
+  secretsOpened: {},
   mounted: false,
   unlockedCompanions: { maggie: false, murphy: false, hawk: false },
   activeCompanion: null,
@@ -556,6 +558,7 @@ function unequipSlot(slot) {
 }
 
 function getCurrentLocationLabel() {
+  if (state.hero.x > 94 && state.hero.z > 186) return 'Eagle Ridge Peak';
   if (state.hero.x > 76 && state.hero.z > 200) return 'Eagle Ridge Pass';
   if (state.hero.x > 52 && state.hero.z > 196) return 'Ridgeback Ravine';
   if (state.hero.x > 16 && state.hero.z > 178) return 'Home Hollows Village';
@@ -569,7 +572,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220h',
+    version: '20261220i',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -627,7 +630,7 @@ async function loadGameFromSlot(slotId) {
     pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
     ...(data.discovered || {})
   };
-  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, ...(data.quest || {}) };
+  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, hawkRescued: false, ...(data.quest || {}) };
   state.mounted = !!(data.mounted && data.activeCompanion === 'murphy');
   state.unlockedCompanions = { maggie: false, murphy: false, hawk: false, ...(data.unlockedCompanions || {}) };
   state.activeCompanion = data.activeCompanion || null;
@@ -648,7 +651,7 @@ async function loadGameFromSlot(slotId) {
   state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
   state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.96 : 0), state.hero.z);
+  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.86 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
   if (world) {
@@ -1193,6 +1196,35 @@ function interactWith(target) {
   if (target.type === 'npc') { openDialogue(target.npcId); return; }
   if (target.type === 'secret_dig' && target.spot) { digSecretSpot(target.spot); return; }
   if (target.type === 'mount_murphy') { setMounted(true); return; }
+  if (target.type === 'hawk_snare') {
+    if (state.quest.hawkRescued) { showToast('The Hawk is already free!'); return; }
+    const rem = world && world.enemies ? world.enemies.countAliveInGroup('eagle_ambush') : 0;
+    if (rem > 0) { showToast('⚔️ Defeat the ' + rem + ' mountain ambush guards on Eagle Ridge Peak first!', 2400); return; }
+    state.quest.hawkRescued = true;
+    state.unlockedCompanions.hawk = true;
+    if (state.mounted) setMounted(false);
+    state.activeCompanion = 'hawk';
+    state.xp += 120;
+    sfx.hawkScreech();
+    showToast('🦅 You cut the snare and freed The Hawk! (+120 XP) Soars overhead & reveals secret locations!', 3800);
+    saveGameToSlot('auto', true);
+    updateHud();
+    return;
+  }
+  if (target.type === 'hawk_secret' && target.secret) {
+    const sec = target.secret;
+    if (!state.secretsOpened) state.secretsOpened = {};
+    if (state.secretsOpened[sec.id]) return;
+    state.secretsOpened[sec.id] = true;
+    if (sec.rewardItem) addItem(sec.rewardItem);
+    if (sec.rewardGold) state.gold += sec.rewardGold;
+    if (sec.rewardPotions) state.potions += sec.rewardPotions;
+    sfx.pickup();
+    showToast('✨ ' + sec.desc, 3800);
+    saveGameToSlot('auto', true);
+    updateHud();
+    return;
+  }
   if (target.type === 'murphy_barricade') {
     if (state.quest.murphyRescued) { showToast('Murphy is already rescued!'); return; }
     const rem = world && world.enemies ? world.enemies.countAliveInGroup('ravine_ambush') : 0;
@@ -1460,7 +1492,7 @@ function travelToLandmark(id) {
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
-  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.96 : 0), lm.tz);
+  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.86 : 0), lm.tz);
   heroRoot.rotation.y = lm.tyaw;
   closeModals();
   updateCamera(1, true);
@@ -1816,7 +1848,7 @@ function animate() {
   }
 
   const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.96 : 0), state.hero.z);
+  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.86 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
   if (heroInvulnTimer > 0) heroInvulnTimer = Math.max(0, heroInvulnTimer - dt);
   if (state.started) checkDiscoveryZones();
@@ -1961,6 +1993,15 @@ async function boot() {
     getCompanionStatus: () => (world && world.companions ? world.companions.getStatus() : null),
     setActiveCompanion,
     setMounted,
+    getHawkStatus: () => (world && world.hawk ? world.hawk.getStatus() : null),
+    clearEagleAmbush: () => {
+      if (!world || !world.enemies) return;
+      for (const id of ['eagle_gob_1', 'eagle_gob_2', 'eagle_wolf_1']) world.enemies.damageEnemyById(id, 999);
+    },
+    tickHawk: (dt = 0.05) => {
+      if (world && world.hawk) world.hawk.update(dt, performance.now() / 1000, state.hero, state, world.enemies, null, null, (sec) => showToast('🦅 The Hawk screeches & reveals: ' + sec.name + '!', 3400));
+    },
+    equipItem,
     getMurphyStatus: () => (world && world.murphy ? world.murphy.getStatus() : null),
     clearRavineAmbush: () => {
       if (!world || !world.enemies) return;
@@ -1969,7 +2010,9 @@ async function boot() {
     tickMurphy: (secs = 0.5) => {
       if (!world || !world.murphy) return;
       const steps = Math.max(1, Math.round(secs / 0.05));
-      for (let i = 0; i < steps; i++) world.murphy.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
+      for (let i = 0; i < steps; i++) {
+        world.murphy.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
+      }
       renderer.render(scene, camera);
     },
     clearBrackenAmbush: () => {
@@ -1996,7 +2039,8 @@ async function boot() {
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
       const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
-      heroRoot.position.set(x, ty + (state.mounted ? 0.96 : 0), z); heroRoot.rotation.y = yaw;
+      heroRoot.position.set(x, ty + (state.mounted ? 0.86 : 0), z); heroRoot.rotation.y = yaw;
+      checkDiscoveryZones();
       checkDiscoveryZones();
       if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
       updateCamera(1, true); renderer.render(scene, camera);

@@ -129,6 +129,16 @@ export const ITEMS = {
     price: 35,
     desc: "Ben's master-forged broad-fuller steel greatsword with gilded pommel."
   },
+  sunforged_kite_shield: {
+    id: 'sunforged_kite_shield',
+    name: 'Sunforged Kite Shield',
+    icon: '🛡️',
+    slot: 'shield',
+    gear: true,
+    atk: 0,
+    def: 4,
+    desc: "Ornate gold-trimmed steel kite shield hidden in Eagle's Eyrie Cliff Cache."
+  },
   gilded_plate_pauldrons: {
     id: 'gilded_plate_pauldrons',
     name: 'Gilded Plate Pauldrons',
@@ -440,7 +450,7 @@ export const POUR_FARM_NPCS = [
 // - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
   worldHalf: 110,
-  playBounds: { minX: -72, maxX: 94, minZ: -32, maxZ: 224 },
+  playBounds: { minX: -72, maxX: 124, minZ: -32, maxZ: 230 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
   farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
@@ -465,11 +475,12 @@ export const LANDMARKS = {
   ridgebackRavine:  { x: 66.0,  z: 212.0, r: 16.0 },
   murphyBarricade:  { x: 70.5,  z: 212.5 },
   eagleRidgePass:   { x: 76.5,  z: 212.0 },
-  eagleRidgePeak:   { x: 92.0,  z: 212.0 }
+  eagleRidgePeak: { x: 106.0, z: 204.0 }
 };
 
 // Discovery regions checked continuously as the player travels on foot!
 export const DISCOVERY_ZONES = [
+  { id: 'eagleRidge', label: 'Eagle Ridge Peak', x: 106.0, z: 204.0, r: 16.0 },
   { id: 'pourFarm',     name: 'Pour Farm',             x: 0.0,   z: 2.0,   r: 28.0, startDiscovered: true },
   { id: 'cove',         name: 'Pour Farm Cove',        x: -58.0, z: 24.0,  r: 18.0, startDiscovered: false },
   { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
@@ -504,7 +515,7 @@ export const COMPANIONS = [
     name: 'The Hawk',
     species: 'Snared Mountain Bird · Aerial Combat & Secret Locations',
     icon: '🦅',
-    portrait: null,
+    portrait: './assets/portraits/hawk.webp',
     desc: 'Caught in a snare high on the mountain ridge. Fights beside you from above and reveals access to hidden secret locations.',
     unlockHint: 'Requires Murphy to climb the steep mountain path first.'
   }
@@ -537,5 +548,28 @@ export const SECRET_DIG_SPOTS = [
     gold: 30,
     itemId: 'healing_potion',
     rewardText: '30 Gold & 🧪 Healing Potion'
+  }
+];
+
+export const HAWK_SECRETS = [
+  {
+    id: 'eyrie_cache',
+    name: "Eagle's Eyrie Cliff Cache",
+    x: 115.0,
+    z: 198.0,
+    rewardItem: 'sunforged_kite_shield',
+    rewardGold: 20,
+    rewardPotions: 0,
+    desc: "The Hawk revealed a hidden cliffside cache containing the Sunforged Kite Shield (+4 DEF)!"
+  },
+  {
+    id: 'smuggler_cove_shrine',
+    name: "Hidden Smuggler's Cove Shrine",
+    x: -54.0,
+    z: 18.0,
+    rewardItem: null,
+    rewardGold: 45,
+    rewardPotions: 2,
+    desc: "The Hawk revealed a hidden smuggler's sea-shrine (+45 Gold, +2 Healing Potions)!"
   }
 ];

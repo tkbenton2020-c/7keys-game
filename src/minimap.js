@@ -1,8 +1,8 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220h';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220i';
 
 // Map projection covering the full continuous overland region (Ocean Cove -> Pour Farm -> Hogback Woods -> Aaron's Training Yard -> South Road)
 const MAP_MIN_X = -86;
-const MAP_MAX_X = 118;
+const MAP_MAX_X = 132;
 const MAP_MIN_Z = -38;
 const MAP_MAX_Z = 250;
 const MAP_SPAN_X = MAP_MAX_X - MAP_MIN_X; // 150m
@@ -107,16 +107,15 @@ export const MAP_LANDMARKS = [
   },
   {
     id: 'eagleRidgePeak',
-    discoverId: 'eagleRidgePeak',
+    discoverId: 'eagleRidge',
     label: 'Eagle Ridge Peak (Snared Hawk)',
     short: 'Eagle Ridge',
-    x: 96.0,
-    z: 192.0,
-    tx: 86.0,
-    tz: 212.0,
+    x: 106.0,
+    z: 204.0,
+    tx: 100.0,
+    tz: 205.0,
     tyaw: Math.PI * 0.5,
-    color: '#9ec5e8',
-    future: true
+    color: '#9ec5e8'
   }
 ];
 
