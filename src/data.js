@@ -158,8 +158,8 @@ export const ITEMS = {
     slot: 'head',
     gear: true,
     atk: 1,
-    def: 1,
-    desc: 'Forest-green scout hood trimmed with dark leather.'
+    def: 2,
+    desc: 'Buried valley scout hood trimmed with dark leather (+2 DEF, +1 ATK).'
   },
   reinforced_brigandine: {
     id: 'reinforced_brigandine',
@@ -338,7 +338,28 @@ export const POUR_FARM_NPCS = [
         "South past this yard is the road to Shanlee's Animal Sanctuary and Home Hollows Village. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
       ],
       trialDone: [
-        "By the book, you passed. The book is very forgiving. Keep your blade sharp—Hogback Woods stays busy, and Shanlee's Sanctuary and Home Hollows Village lie just south down the road."
+        "By the book, you passed. The book is very forgiving. Keep your blade sharp—follow Bracken Trail southwest past this yard to Bracken Hollow and Shanlee's Animal Sanctuary."
+      ]
+    }
+  },
+  {
+    id: 'shanlee',
+    name: 'Shanlee',
+    role: 'Animal Talker · Sanctuary Keeper',
+    portrait: './assets/portraits/shanlee.webp',
+    model: './assets/models/shanlee.glb',
+    x: -32.5,
+    z: 195.5,
+    yaw: 0.35,
+    height: 1.70,
+    dialogue: {
+      start: [
+        "Thank goodness someone finally made it down Bracken Trail! Goblins and a Timberfang wolf cornered Maggie in Bracken Hollow just northeast of here and locked her in a wooden trap-cage.",
+        "Clear out the ambush in Bracken Hollow and break her cage open! Once she's safe, you can pick her from my Companion Store—one animal companion at a time, and Maggie will fight beside you and sniff out buried secrets."
+      ],
+      maggieRescued: [
+        "You brought Maggie back safe! Look at that tail going—she trusts you completely. Open my Companion Store anytime to call Maggie to your side or let her rest in the paddock.",
+        "Soon we'll head out to rescue Murphy, the blueish-white spotted horse—she's the only way up the steep mountain path to reach the Hawk caught in a snare high on the ridge."
       ]
     }
   }
@@ -351,7 +372,7 @@ export const POUR_FARM_NPCS = [
 // - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
   worldHalf: 110,
-  playBounds: { minX: -70, maxX: 54, minZ: -32, maxZ: 136 },
+  playBounds: { minX: -72, maxX: 56, minZ: -32, maxZ: 214 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
   farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
@@ -367,9 +388,11 @@ export const LANDMARKS = {
   cove:         { x: -60.0, z: 24.0, r: 18.0 },
   hogbackWoods: { x: 22.0,  z: 68.0, r: 24.0 },
   trainingYard: { x: 4.0,   z: 120.0, r: 18.0 },
-  // Future Locked Preview Landmarks (shown on World Map)
-  shanleeSanctuary: { x: -38.0, z: 136.0 },
-  homeHollows:      { x: 38.0,  z: 142.0 }
+  brackenHollow:    { x: -18.0, z: 162.0, r: 16.0 },
+  maggieCage:       { x: -18.5, z: 164.5 },
+  shanleeSanctuary: { x: -36.0, z: 198.0, r: 18.0 },
+  // Next Future Locked Preview Landmark (shown on World Map)
+  homeHollows:      { x: 38.0,  z: 214.0 }
 };
 
 // Discovery regions checked continuously as the player travels on foot!
@@ -377,5 +400,67 @@ export const DISCOVERY_ZONES = [
   { id: 'pourFarm',     name: 'Pour Farm',             x: 0.0,   z: 2.0,   r: 28.0, startDiscovered: true },
   { id: 'cove',         name: 'Pour Farm Cove',        x: -58.0, z: 24.0,  r: 18.0, startDiscovered: false },
   { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
-  { id: 'trainingYard', name: "Aaron's Training Yard", x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false }
+  { id: 'trainingYard',     name: "Aaron's Training Yard",    x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false },
+  { id: 'brackenHollow',    name: 'Bracken Hollow',           x: -18.0, z: 162.0, r: 16.0, startDiscovered: false },
+  { id: 'shanleeSanctuary', name: "Shanlee's Sanctuary",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false }
+];
+
+export const COMPANIONS = [
+  {
+    id: 'maggie',
+    name: 'Maggie',
+    species: 'Aussiedoodle · Combat & Buried Secrets',
+    icon: '🐕',
+    portrait: './assets/portraits/maggie.webp',
+    desc: 'Fights beside you in combat and barks to uncover buried secret dig spots across Home Hollows.',
+    unlockHint: 'Rescue Maggie from the Goblin & Wolf ambush in Bracken Hollow (southwest of Aaron\'s Yard).'
+  },
+  {
+    id: 'murphy',
+    name: 'Murphy',
+    species: 'Blueish-White Spotted Horse · Mounted Combat & Mountain Path',
+    icon: '🐎',
+    portrait: null,
+    desc: 'Rideable for faster overland travel & mounted fighting. The only way up the steep mountain path to reach the snared Hawk.',
+    unlockHint: 'Next Rescue Quest (coming up the mountain trail past Home Hollows).'
+  },
+  {
+    id: 'hawk',
+    name: 'The Hawk',
+    species: 'Snared Mountain Bird · Aerial Combat & Secret Locations',
+    icon: '🦅',
+    portrait: null,
+    desc: 'Caught in a snare high on the mountain ridge. Fights beside you from above and reveals access to hidden secret locations.',
+    unlockHint: 'Requires Murphy to climb the steep mountain path first.'
+  }
+];
+
+export const SECRET_DIG_SPOTS = [
+  {
+    id: 'cove_driftwood_cache',
+    name: 'Cove Driftwood Cache',
+    x: -51.5,
+    z: 17.5,
+    gold: 25,
+    itemId: 'healing_potion',
+    rewardText: '25 Gold & 🧪 Healing Potion'
+  },
+  {
+    id: 'hogback_moss_stash',
+    name: 'Hogback Mossy Stash',
+    x: 27.5,
+    z: 58.0,
+    gold: 15,
+    itemId: 'ranger_hooded_cap',
+    rewardText: '🧢 Ranger Hooded Cap (+2 DEF) & 15 Gold'
+  },
+  {
+    id: 'bracken_root_burrow',
+    name: 'Bracken Root Burrow',
+    x: -10.5,
+    z: 171.5,
+    gold: 30,
+    itemId: 'healing_potion',
+    rewardText: '30 Gold & 🧪 Healing Potion'
+  }
 ];

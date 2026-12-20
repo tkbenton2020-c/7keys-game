@@ -1,14 +1,15 @@
+import { createCompanionSystem } from './companions.js?v=20261220g';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220f';
-import { CollisionWorld } from './collision.js?v=20261220f';
-import { setupHumanoidAnimation } from './anim.js?v=20261220f';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220f';
-import { createBreakablesSystem } from './breakables.js?v=20261220f';
-import { buildOverlandZones } from './overland.js?v=20261220f';
-import { createEnemySystem } from './enemies.js?v=20261220f';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220g';
+import { CollisionWorld } from './collision.js?v=20261220g';
+import { setupHumanoidAnimation } from './anim.js?v=20261220g';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220g';
+import { createBreakablesSystem } from './breakables.js?v=20261220g';
+import { buildOverlandZones } from './overland.js?v=20261220g';
+import { createEnemySystem } from './enemies.js?v=20261220g';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -131,8 +132,40 @@ export function getTerrainHeight(x, z) {
     return (roadH + sideHill) * startFade;
   }
 
+  // Bracken Hollow clearing (-18, 162) — flat ambush clearing at y=0.85
+  if (z >= 148 && z <= 178 && x >= -34 && x <= 0) {
+    const dx = Math.max(0, Math.abs(x - (-18)) - 9.5);
+    const dz = Math.max(0, Math.abs(z - 162) - 9.5);
+    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7.5);
+    const sb = blend * blend * (3 - 2 * blend);
+    if (sb >= 0.99) return 0.85;
+    const baseH = 1.4 + Math.sin(x * 0.09) * 0.7 + Math.cos(z * 0.08) * 0.7;
+    return 0.85 * sb + baseH * (1 - sb);
+  }
+
+  // Shanlee's Animal Sanctuary plateau (-36, 198) — cozy flat meadow at y=0.75
+  if (z >= 180 && z <= 216 && x >= -56 && x <= -16) {
+    const dx = Math.max(0, Math.abs(x - (-36)) - 14);
+    const dz = Math.max(0, Math.abs(z - 198) - 12);
+    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7.5);
+    const sb = blend * blend * (3 - 2 * blend);
+    if (sb >= 0.99) return 0.75;
+    const baseH = 1.5 + Math.sin(x * 0.08) * 0.6 + Math.cos(z * 0.08) * 0.6;
+    return 0.75 * sb + baseH * (1 - sb);
+  }
+
+  // Bracken Trail corridor (z in [132..198]) winding southwest from Aaron's Yard -> Bracken Hollow -> Shanlee's Sanctuary
+  if (z > 132 && z < 204 && x > -56 && x < 24) {
+    const u = Math.max(0, Math.min(1, (z - 132) / 66));
+    const rx = 4.0 * (1 - u) + (-36.0) * u - Math.sin(u * Math.PI) * 5.0;
+    const distR = Math.abs(x - rx);
+    const sideT = Math.min(1, Math.max(0, (distR - 5.0) / 13.0));
+    const sideS = sideT * sideT * (3 - 2 * sideT);
+    return 0.75 + Math.sin(u * Math.PI) * 0.75 + (2.1 + Math.sin(x * 0.11) * 0.9 + Math.cos(z * 0.09) * 0.8) * sideS;
+  }
+
   // Outer valley wooded berms framing north, east, and far south
-  const dOut = Math.max(0, -30 - z, x - 33, z - 134, -68 - x);
+  const dOut = Math.max(0, -30 - z, x - 33, z - 214, -72 - x);
   const t = Math.min(1, dOut / 20.0);
   const smooth = t * t * (3 - 2 * t);
   const hills = 2.6 + Math.sin(x * 0.11 + 0.8) * 1.25 + Math.cos(z * 0.10 - 0.5) * 1.15;
@@ -389,11 +422,14 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   // Golden sandy beach strip along Pour Farm Cove (x = -52..-78, z = -4..+52)
   ctx.fillStyle = 'rgba(255, 0, 0, 0.85)';
   ctx.fillRect(wx(-78), wz(-4), ws(26), ws(56));
-  // South Gate -> Winding Hogback Road through Hogback Woods -> Aaron's Training Yard!
+  // South Gate -> Hogback Woods -> Aaron's Yard -> Bracken Hollow -> Shanlee's Animal Sanctuary!
   paintDirtTrail([
     [2.0, 4.0], [6.5, 16.0], [8.5, 29.0], [16.5, 44.0],
-    [26.0, 60.0], [29.0, 74.0], [19.5, 92.0], [9.0, 108.0], [4.0, 120.0], [4.0, 136.0]
+    [26.0, 60.0], [29.0, 74.0], [19.5, 92.0], [9.0, 108.0], [4.0, 120.0],
+    [4.0, 134.0], [-7.0, 148.0], [-18.0, 162.0], [-28.0, 178.0], [-36.0, 192.0]
   ], 4.6);
+  // Fork southeast from Aaron's Yard toward future Home Hollows Village
+  paintDirtTrail([[4.0, 132.0], [20.0, 164.0], [34.0, 198.0]], 3.6);
   // Barn forecourt dirt apron
   const paintDirtSpot = (x, z, r) => {
     const g = ctx.createRadialGradient(wx(x), wz(z), ws(r * 0.3), wx(x), wz(z), ws(r));
@@ -406,6 +442,8 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   };
   paintDirtSpot(12.0, -7.2, 6.2);
   paintDirtSpot(-7.6, 24.5, 3.2);
+  paintDirtSpot(-18.0, 162.0, 10.5);
+  paintDirtSpot(-36.0, 198.0, 13.5);
 
   // G CHANNEL: Crisp weathered cobblestone courtyard, well apron, and farmhouse porch walkway
   // Switch back to source-over on green so cobblestone cleanly replaces dirt under courtyard
@@ -709,9 +747,9 @@ export async function buildPourFarmWorld(scene) {
   const shaderUniforms = { uTime: { value: 0 } };
 
   // 1. SCULPTED MULTI-TEXTURE SPLAT TERRAIN (1 draw call, crisp tiled grass/dirt/cobblestone!)
-  const worldSpan = 260;
+  const worldSpan = 340;
   const terrainOriginX = -10;
-  const terrainOriginZ = 42;
+  const terrainOriginZ = 82;
   const [grassTex, dirtTex] = await Promise.all([
     loadTex('./assets/tex/leafy_grass_diff.webp'),
     loadTex('./assets/tex/rocky_trail_diff.jpg')
@@ -719,7 +757,7 @@ export async function buildPourFarmWorld(scene) {
   const cobbleTex = createCobblestoneTexture();
   const splatTex = createSplatMap(worldSpan, terrainOriginX, terrainOriginZ);
 
-  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 64, 64);
+  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 54, 54);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(terrainOriginX, 0, terrainOriginZ);
   const posAttr = terrainGeo.attributes.position;
@@ -1068,7 +1106,13 @@ export async function buildPourFarmWorld(scene) {
     [-12.5, 112, 1.18], [-12.0, 126, 1.22], [21.5, 114, 1.20], [21.0, 127, 1.16],
     [-6.0, 134, 1.22], [15.0, 134, 1.20],
     // Coastal Cove headlands (framing beach north & south)
-    [-44.0, 8.0, 1.15], [-52.0, 5.0, 1.20], [-45.0, 39.0, 1.18], [-53.0, 42.0, 1.22]
+    [-44.0, 8.0, 1.15], [-52.0, 5.0, 1.20], [-45.0, 39.0, 1.18], [-53.0, 42.0, 1.22],
+    // Bracken Trail & Bracken Hollow woods (southwest past Aaron's Yard)
+    [-12.0, 142, 1.20], [8.0, 145, 1.18], [-28.0, 154, 1.22], [-4.0, 158, 1.16],
+    [-31.0, 168, 1.20], [-8.0, 174, 1.18], [-20.0, 180, 1.15], [-44.0, 182, 1.22],
+    // Framing Shanlee's Animal Sanctuary meadow
+    [-54.0, 194, 1.22], [-53.0, 208, 1.18], [-20.0, 196, 1.16], [-21.0, 210, 1.20],
+    [-36.0, 214, 1.22]
   ];
   hogbackTrees.forEach(([x, z, sc], idx) => {
     addOverlandTree(idx % 2 === 0 ? overlandPineTransforms : overlandOakTransforms, x, z, sc);
@@ -1470,6 +1514,15 @@ export async function buildPourFarmWorld(scene) {
   // Build Pour Farm Cove, Hogback Trailhead & Aaron's Training Yard + Canon Chapter 1 Trail Enemies
   const overland = buildOverlandZones(scene, collision, getTerrainHeight, breakables);
   const enemies = await createEnemySystem(scene, collision, getTerrainHeight, loadGLTF, normalizeModel, breakables);
+  const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getTerrainHeight);
+  interactables.push({
+    id: 'maggie_cage',
+    type: 'maggie_cage',
+    label: 'Open Trap-Cage (Rescue Maggie)',
+    x: LANDMARKS.maggieCage.x,
+    z: LANDMARKS.maggieCage.z,
+    radius: 3.6
+  });
 
   const npcGltfs = await Promise.all(POUR_FARM_NPCS.map(n => loadGLTF(n.model)));
   for (let i = 0; i < POUR_FARM_NPCS.length; i++) {
@@ -1943,6 +1996,8 @@ export async function buildPourFarmWorld(scene) {
     breakables,
     overland,
     enemies,
+    companions,
+    companions,
     getTerrainHeight,
     getLivingStates,
     update

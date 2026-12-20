@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>7 Keys: The Broken Crown — Home Hollows (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261220f" />
+  <link rel="stylesheet" href="./src/style.css?v=20261220g" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -140,6 +140,7 @@
       <p id="dlg-text"></p>
       <div class="dlg-actions">
         <button id="dlg-shop" class="dlg-btn dlg-btn-alt hidden" type="button">🛡️ Quartermaster Gear</button>
+        <button id="dlg-companions" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Companion Store</button>
         <button id="dlg-companion" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Come along</button>
         <button id="dlg-next" class="dlg-btn" type="button">Continue ▸</button>
       </div>
@@ -213,6 +214,17 @@
     </div>
   </div>
 
+  <!-- SHANLEE'S ANIMAL COMPANION STORE MODAL -->
+  <div id="companion-modal" class="modal hidden">
+    <div class="modal-card comp-modal-card">
+      <div class="modal-head">
+        <h2>🐾 Shanlee's Companion Store <small>(Choose 1 Active Animal)</small></h2>
+        <button class="close-btn" data-close="companion-modal" type="button">✕</button>
+      </div>
+      <div id="companion-list" class="item-list"></div>
+    </div>
+  </div>
+
   <!-- AARON'S QUARTERMASTER GEAR MODAL -->
   <div id="shop-modal" class="modal hidden">
     <div class="modal-card">
@@ -281,6 +293,6 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261220f"></script>
+  <script type="module" src="./src/main.js?v=20261220g"></script>
 </body>
 </html>

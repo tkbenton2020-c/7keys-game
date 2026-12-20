@@ -91,6 +91,10 @@ class SoundFX {
       this.tone(opening ? 165 : 220, 0.22, 'sawtooth', 0.032, opening ? 245 : 135);
     }, 45);
   }
+  dogBark() {
+    this.tone(420, 0.08, 'triangle', 0.09, 640);
+    setTimeout(() => this.tone(480, 0.09, 'triangle', 0.08, 360), 95);
+  }
 }
 
 export const sfx = new SoundFX();

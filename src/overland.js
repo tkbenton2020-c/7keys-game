@@ -1,3 +1,4 @@
+import { LANDMARKS } from './data.js?v=20261220g';
 // Overland Destinations & Landmarks:
 // 1. Pour Farm Cove / Ocean Shore (west of Pour Farm: shimmering ocean, white foam, wooden fishing dock, bobbing rowboat, driftwood)
 // 2. Hogback Road Trailhead Archway & Roadside Mileposts
@@ -303,6 +304,121 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
     return hits;
   }
 
+
+  // =========================================================================
+  // 4. BRACKEN HOLLOW — MAGGIE'S WOODEN TRAP-CAGE (-18.5, 164.5)
+  // =========================================================================
+  const brackenGroup = new THREE.Group();
+  scene.add(brackenGroup);
+  const cagePos = LANDMARKS.maggieCage || { x: -18.5, z: 164.5 };
+  const cageY = getHeight(cagePos.x, cagePos.z);
+  const cageGroup = new THREE.Group();
+  cageGroup.position.set(cagePos.x, cageY, cagePos.z);
+  const cageWoodMat = new THREE.MeshStandardMaterial({ color: 0x6c4827, roughness: 0.88 });
+  const cageIronMat = new THREE.MeshStandardMaterial({ color: 0x454c54, roughness: 0.55, metalness: 0.45 });
+  // Base + top frame + corner posts + slatted bars
+  const cBase = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 1.75), cageWoodMat);
+  cBase.position.y = 0.05; cageGroup.add(cBase);
+  const cTop = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.12, 1.82), cageWoodMat);
+  cTop.position.y = 1.38; cTop.castShadow = true; cageGroup.add(cTop);
+  for (const [px, pz] of [[-0.80, -0.80], [0.80, -0.80], [-0.80, 0.80], [0.80, 0.80]]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.38, 0.14), cageWoodMat);
+    post.position.set(px, 0.69, pz); post.castShadow = true; cageGroup.add(post);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.30, 5), cageIronMat);
+    b1.position.set(i * 0.28, 0.69, 0.80); cageGroup.add(b1);
+    const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.30, 5), cageIronMat);
+    b2.position.set(i * 0.28, 0.69, -0.80); cageGroup.add(b2);
+  }
+  brackenGroup.add(cageGroup);
+  const cageCollider = collision.addCircle(cagePos.x, cagePos.z, 1.05, 'maggie_cage');
+
+  // =========================================================================
+  // 5. SHANLEE'S ANIMAL SANCTUARY & COMPANION STORE (-36, 198)
+  // =========================================================================
+  const sanctuaryGroup = new THREE.Group();
+  scene.add(sanctuaryGroup);
+  const sc = LANDMARKS.shanleeSanctuary || { x: -36.0, z: 198.0 };
+  const scY = getHeight(sc.x, sc.z);
+
+  const sanctWoodMat = new THREE.MeshStandardMaterial({ color: 0x77512e, roughness: 0.88 });
+  const sanctRoofMat = new THREE.MeshStandardMaterial({ color: 0x456847, roughness: 0.82 });
+  const sanctHayMat = new THREE.MeshStandardMaterial({ color: 0xc9a84f, roughness: 0.94 });
+  const sanctWaterMat = new THREE.MeshStandardMaterial({ color: 0x3b8fb8, roughness: 0.2, metalness: 0.1 });
+  const sanctGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+
+  // Timber paddock fence around Shanlee's Sanctuary (-48..-24, 188..209) with open north entrance (-39..-33)
+  const addFenceRun = (x1, z1, x2, z2) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+    const my = getHeight(mx, mz);
+    const ang = Math.atan2(x2 - x1, z2 - z1);
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, len), sanctWoodMat);
+    rail1.position.set(mx, my + 0.92, mz); rail1.rotation.y = ang; rail1.castShadow = true;
+    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, len), sanctWoodMat);
+    rail2.position.set(mx, my + 0.48, mz); rail2.rotation.y = ang;
+    sanctuaryGroup.add(rail1, rail2);
+    const steps = Math.max(2, Math.round(len / 3.2));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t, pz = z1 + (z2 - z1) * t;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.28, 0.22), sanctWoodMat);
+      p.position.set(px, getHeight(px, pz) + 0.64, pz); p.castShadow = true;
+      sanctuaryGroup.add(p);
+    }
+  };
+  addFenceRun(-48, 188, -39.5, 188);
+  addFenceRun(-32.5, 188, -24, 188);
+  addFenceRun(-48, 188, -48, 208);
+  addFenceRun(-24, 188, -24, 208);
+  addFenceRun(-48, 208, -24, 208);
+  collision.addBox(-48, 198, 0.8, 20, 'sanctuary_fence_w');
+  collision.addBox(-24, 198, 0.8, 20, 'sanctuary_fence_e');
+  collision.addBox(-36, 208, 24, 0.8, 'sanctuary_fence_s');
+
+  // Entrance archway ("SHANLEE'S SANCTUARY")
+  const archL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.2, 0.32), sanctWoodMat);
+  archL.position.set(-39.5, scY + 1.6, 188); archL.castShadow = true;
+  const archR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.2, 0.32), sanctWoodMat);
+  archR.position.set(-32.5, scY + 1.6, 188); archR.castShadow = true;
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.36, 0.38), sanctWoodMat);
+  archBeam.position.set(-36.0, scY + 3.15, 188); archBeam.castShadow = true;
+  sanctuaryGroup.add(archL, archR, archBeam);
+
+  // Covered Companion Store Stall (-30.5, 200.5)
+  const stall = new THREE.Group();
+  stall.position.set(-30.5, getHeight(-30.5, 200.5), 200.5);
+  for (const [px, pz] of [[-2.6, -1.8], [2.6, -1.8], [-2.6, 1.8], [2.6, 1.8]]) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.1, 0.24), sanctWoodMat);
+    sp.position.set(px, 1.55, pz); sp.castShadow = true; stall.add(sp);
+  }
+  const sRoof = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.28, 4.6), sanctRoofMat);
+  sRoof.position.set(0, 3.25, 0); sRoof.rotation.x = 0.09; sRoof.castShadow = true; stall.add(sRoof);
+  const sCounter = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.05, 0.85), sanctWoodMat);
+  sCounter.position.set(0, 0.52, -1.35); sCounter.castShadow = true; stall.add(sCounter);
+  const sLantern = new THREE.Mesh(new THREE.SphereGeometry(0.20, 7, 6), sanctGlowMat);
+  sLantern.position.set(-2.1, 2.55, -1.75); stall.add(sLantern);
+  sanctuaryGroup.add(stall);
+  collision.addBox(-30.5, 200.5, 5.4, 3.8, 'shanlee_stall');
+
+  // Cozy animal paddock hay bales & water trough (-43, 202)
+  for (const [hx, hz, ry] of [[-43.5, 203.0, 0.2], [-41.8, 204.2, -0.3], [-44.5, 200.8, 0.6]]) {
+    const bale = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 1.05), sanctHayMat);
+    bale.position.set(hx, getHeight(hx, hz) + 0.47, hz); bale.rotation.y = ry; bale.castShadow = true;
+    sanctuaryGroup.add(bale);
+  }
+  const sTrough = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.58, 0.95), sanctWoodMat);
+  sTrough.position.set(-42.5, getHeight(-42.5, 195.5) + 0.29, 195.5);
+  const sWater = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.12, 0.72), sanctWaterMat);
+  sWater.position.set(-42.5, getHeight(-42.5, 195.5) + 0.59, 195.5);
+  sanctuaryGroup.add(sTrough, sWater);
+
+  function setMaggieCageBroken(broken) {
+    cageGroup.visible = !broken;
+    if (cageCollider) cageCollider.enabled = !broken;
+  }
+
   function update(dt, elapsed, heroPos) {
     // Distance culling so distant zones cost 0 draw calls & 0 tris!
     if (heroPos) {
@@ -310,6 +426,10 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
       coveGroup.visible = dCove < 68;
       const dYard = Math.hypot(heroPos.x - yc.x, heroPos.z - yc.z);
       yardGroup.visible = dYard < 64;
+      const dBracken = Math.hypot(heroPos.x - cagePos.x, heroPos.z - cagePos.z);
+      brackenGroup.visible = dBracken < 64;
+      const dSanct = Math.hypot(heroPos.x - sc.x, heroPos.z - sc.z);
+      sanctuaryGroup.visible = dSanct < 70;
     }
 
     // Gentle ocean surf & bobbing rowboat animation
@@ -336,5 +456,5 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
     }
   }
 
-  return { checkDummyHit, update, dummies };
+  return { checkDummyHit, setMaggieCageBroken, update, dummies };
 }

@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220f';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220f';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220f';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220f';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220f';
-import { sfx } from './audio.js?v=20261220f';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220f';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220g';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220g';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220g';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220g';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220g';
+import { sfx } from './audio.js?v=20261220g';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220g';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -33,6 +33,9 @@ const dlgText = document.getElementById('dlg-text');
 const dlgNext = document.getElementById('dlg-next');
 const dlgCompanion = document.getElementById('dlg-companion');
 const dlgShop = document.getElementById('dlg-shop');
+const dlgCompanions = document.getElementById('dlg-companions');
+const companionModal = document.getElementById('companion-modal');
+const companionList = document.getElementById('companion-list');
 const pauseModal = document.getElementById('pause-modal');
 const saveSlotsList = document.getElementById('save-slots-list');
 const btnPauseResume = document.getElementById('btn-pause-resume');
@@ -75,8 +78,11 @@ const state = {
   chest: {},
   equipped: { head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null },
   collected: { bucket: false, rope: false },
-  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false },
-  discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false },
+  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false },
+  unlockedCompanions: { maggie: false, murphy: false, hawk: false },
+  activeCompanion: null,
+  dugSecrets: {},
+  discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, brackenHollow: false, shanleeSanctuary: false, homeHollows: false },
   combineFirst: null,
   companionId: null,
   dialogue: null,
@@ -546,7 +552,9 @@ function unequipSlot(slot) {
 }
 
 function getCurrentLocationLabel() {
-  if (state.hero.x < -30) return 'Pour Farm Cove';
+  if (state.hero.z > 180) return "Shanlee's Sanctuary";
+  if (state.hero.z > 142) return 'Bracken Hollow';
+  if (state.hero.x < -30 && state.hero.z < 64) return 'Pour Farm Cove';
   if (state.hero.z > 100) return "Aaron's Training Yard";
   if (state.hero.z > 34) return 'Hogback Woods';
   return 'Pour Farm';
@@ -554,7 +562,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220f',
+    version: '20261220g',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -569,6 +577,9 @@ function buildSavePayload() {
     equipped: { ...state.equipped },
     discovered: { ...state.discovered },
     quest: { ...state.quest },
+    unlockedCompanions: { ...state.unlockedCompanions },
+    activeCompanion: state.activeCompanion,
+    dugSecrets: { ...state.dugSecrets },
     collected: { ...state.collected },
     doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false }
   };
@@ -608,7 +619,10 @@ async function loadGameFromSlot(slotId) {
     pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
     ...(data.discovered || {})
   };
-  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, ...(data.quest || {}) };
+  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, ...(data.quest || {}) };
+  state.unlockedCompanions = { maggie: false, murphy: false, hawk: false, ...(data.unlockedCompanions || {}) };
+  state.activeCompanion = data.activeCompanion || null;
+  state.dugSecrets = { ...(data.dugSecrets || {}) };
   state.collected = { bucket: false, rope: false, ...(data.collected || {}) };
 
   recalcMaxHp(false);
@@ -631,6 +645,11 @@ async function loadGameFromSlot(slotId) {
   if (world) {
     if (world.syncPickups) world.syncPickups(state.collected);
     if (world.setDoorsState && data.doors) world.setDoorsState(data.doors);
+    if (world.overland && world.overland.setMaggieCageBroken) world.overland.setMaggieCageBroken(!!state.quest.maggieRescued);
+    if (world.companions) {
+      world.companions.syncDugSecrets(state.dugSecrets);
+      if (state.activeCompanion === 'maggie') world.companions.teleportToHero(state.hero);
+    }
     world.squireRingsGroup.visible = DIFFICULTIES[state.difficulty].helperRings;
     world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
   }
@@ -713,6 +732,75 @@ function renderPauseModal() {
     }
     saveSlotsList.appendChild(row);
   }
+}
+
+function setActiveCompanion(compId) {
+  if (compId && !state.unlockedCompanions[compId]) {
+    showToast('Complete the rescue quest first to unlock this companion!');
+    return false;
+  }
+  state.activeCompanion = compId || null;
+  if (compId === 'maggie' && world && world.companions) {
+    world.companions.teleportToHero(state.hero);
+    sfx.dogBark();
+    showToast('🐕 Maggie is now your active companion! (1 animal at a time)', 2600);
+  } else {
+    sfx.ui();
+    showToast('🏡 Companion is resting safely at Shanlee\'s Sanctuary.', 2200);
+  }
+  autoSaveGame();
+  if (companionModal && !companionModal.classList.contains('hidden')) renderCompanionModal();
+  return true;
+}
+
+function renderCompanionModal() {
+  if (!companionList) return;
+  companionList.innerHTML = '';
+  for (const c of COMPANIONS) {
+    const unlocked = !!state.unlockedCompanions[c.id];
+    const isActive = state.activeCompanion === c.id;
+    const row = document.createElement('div');
+    row.className = 'comp-row' + (isActive ? ' active-comp' : '') + (!unlocked ? ' locked-comp' : '');
+    const avatarHtml = c.portrait
+      ? '<img class="comp-avatar" src="' + c.portrait + '" alt="' + c.name + '" />'
+      : '<div class="comp-avatar">' + c.icon + '</div>';
+    const badge = isActive
+      ? '<span class="comp-badge active">ACTIVE</span>'
+      : (unlocked ? '<span class="comp-badge active">UNLOCKED</span>' : '<span class="comp-badge locked">🔒 LOCKED</span>');
+    const detail = unlocked ? c.desc : (c.desc + ' · ' + c.unlockHint);
+    row.innerHTML = avatarHtml +
+      '<div class="item-info"><strong>' + c.icon + ' ' + c.name + badge + '</strong><span>' + c.species + ' — ' + detail + '</span></div>' +
+      '<div class="item-btns"></div>';
+    const btns = row.querySelector('.item-btns');
+    const btn = document.createElement('button');
+    btn.className = 'mini-btn' + (unlocked && !isActive ? ' primary' : '');
+    if (!unlocked) {
+      btn.textContent = 'Locked';
+      btn.disabled = true;
+    } else if (isActive) {
+      btn.textContent = 'Rest';
+      btn.onclick = () => setActiveCompanion(null);
+    } else {
+      btn.textContent = 'Choose';
+      btn.onclick = () => setActiveCompanion(c.id);
+    }
+    btns.appendChild(btn);
+    companionList.appendChild(row);
+  }
+}
+
+function digSecretSpot(spot) {
+  if (!spot || state.dugSecrets[spot.id]) return false;
+  state.dugSecrets[spot.id] = true;
+  if (world && world.companions) world.companions.syncDugSecrets(state.dugSecrets);
+  if (world && world.breakables) world.breakables.spawnBurst(spot.x, spot.y + 0.25, spot.z, 'wood', 10);
+  if (spot.gold) state.gold += spot.gold;
+  if (spot.itemId) addItem(spot.itemId, 1);
+  sfx.combine();
+  updateHud();
+  autoSaveGame();
+  showToast('🐾 Maggie dug up ' + spot.name + '! Found ' + spot.rewardText + '!', 3800);
+  return true;
 }
 
 function renderShopModal() {
@@ -823,7 +911,9 @@ function openDialogue(npcId) {
   const npc = POUR_FARM_NPCS.find(n => n.id === npcId);
   if (!npc) return;
   const stage = getQuestStage();
-  const lines = (npc.id === 'aaron' && state.quest.dummyTrialDone && npc.dialogue.trialDone) ? npc.dialogue.trialDone : (npc.dialogue[stage] || npc.dialogue.start);
+  let lines = npc.dialogue[stage] || npc.dialogue.start;
+  if (npc.id === 'aaron' && state.quest.dummyTrialDone && npc.dialogue.trialDone) lines = npc.dialogue.trialDone;
+  if (npc.id === 'shanlee') lines = state.quest.maggieRescued ? npc.dialogue.maggieRescued : npc.dialogue.start;
   state.dialogue = { npc, lines, idx: 0 };
   renderDialogue();
 }
@@ -847,9 +937,8 @@ function renderDialogue() {
   dlgRole.textContent = npc.role;
   dlgText.textContent = lines[idx];
   dlgNext.textContent = idx < lines.length - 1 ? 'Continue ▸' : 'Close';
-  if (dlgShop) {
-    dlgShop.classList.toggle('hidden', npc.id !== 'aaron');
-  }
+  if (dlgShop) dlgShop.classList.toggle('hidden', npc.id !== 'aaron');
+  if (dlgCompanions) dlgCompanions.classList.toggle('hidden', npc.id !== 'shanlee');
   if (dlgCompanion) {
     if (npc.canFollow) {
       const following = state.companionId === npc.id;
@@ -1035,6 +1124,7 @@ function closeModals() {
   mapModal.classList.add('hidden');
   if (pauseModal) pauseModal.classList.add('hidden');
   if (shopModal) shopModal.classList.add('hidden');
+  if (companionModal) companionModal.classList.add('hidden');
   state.combineFirst = null;
 }
 
@@ -1046,6 +1136,7 @@ function openModal(which) {
   if (which === 'map') { mapModal.classList.remove('hidden'); renderMaps(miniCanvas, fullCanvas, state, true); }
   if (which === 'pause') { renderPauseModal(); pauseModal.classList.remove('hidden'); }
   if (which === 'shop') { renderShopModal(); shopModal.classList.remove('hidden'); }
+  if (which === 'companion') { renderCompanionModal(); companionModal.classList.remove('hidden'); }
 }
 
 // ---- INTERACTION ----
@@ -1055,6 +1146,28 @@ function interactWith(target) {
   if (!target) return;
   sfx.unlock();
   if (target.type === 'npc') { openDialogue(target.npcId); return; }
+  if (target.type === 'secret_dig' && target.spot) { digSecretSpot(target.spot); return; }
+  if (target.type === 'maggie_cage') {
+    if (state.quest.maggieRescued) { showToast('Maggie is already free!'); return; }
+    const rem = world && world.enemies ? world.enemies.countAliveInGroup('bracken_ambush') : 0;
+    if (rem > 0) {
+      showToast('⚔️ Defeat the ' + rem + ' ambush enemies guarding Maggie\'s cage first!', 2400);
+      return;
+    }
+    state.quest.maggieRescued = true;
+    state.unlockedCompanions.maggie = true;
+    state.activeCompanion = 'maggie';
+    state.xp += 75;
+    if (state.xp >= state.level * 200) state.level++;
+    if (world && world.overland) world.overland.setMaggieCageBroken(true);
+    if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.maggieCage.x, 1.4, LANDMARKS.maggieCage.z, 'wood', 14);
+    sfx.dogBark();
+    sfx.combine();
+    updateHud();
+    autoSaveGame();
+    showToast('🐕 Maggie rescued! She joined your side & unlocked at Shanlee\'s Companion Store! (+75 XP)', 4400);
+    return;
+  }
   if (target.type === 'pickup' && !target.collected) {
     target.collected = true;
     if (target.mesh) { target.mesh.visible = false; target.mesh.userData.collected = true; }
@@ -1458,6 +1571,12 @@ if (dlgShop) {
     openModal('shop');
   });
 }
+if (dlgCompanions) {
+  dlgCompanions.addEventListener('click', () => {
+    closeDialogue();
+    openModal('companion');
+  });
+}
 
 const btnAttack = document.getElementById('btn-attack');
 btnAttack.addEventListener('pointerdown', (e) => {
@@ -1552,6 +1671,15 @@ function findNearestInteractable() {
     if (d <= it.radius) {
       if (pri < bestPri || (pri === bestPri && d < bestD)) {
         best = it; bestPri = pri; bestD = d;
+      }
+    }
+  }
+  if (world && world.companions) {
+    const sp = world.companions.getAlertedSecretSpot(state.hero);
+    if (sp) {
+      const d = Math.hypot(state.hero.x - sp.x, state.hero.z - sp.z);
+      if (d < 5.2 && d < bestD) {
+        best = { id: 'secret_' + sp.id, type: 'secret_dig', spot: sp, label: '🐾 Dig Secret Spot (' + sp.name + ')', x: sp.x, z: sp.z };
       }
     }
   }
@@ -1750,8 +1878,25 @@ async function boot() {
       equipped: { ...state.equipped },
       stats: getHeroStats(),
       discovered: { ...state.discovered },
+      unlockedCompanions: { ...state.unlockedCompanions },
+      activeCompanion: state.activeCompanion,
+      dugSecrets: { ...state.dugSecrets },
       quest: { ...state.quest }
     }),
+    getCompanionStatus: () => (world && world.companions ? world.companions.getStatus() : null),
+    setActiveCompanion,
+    clearBrackenAmbush: () => {
+      if (!world || !world.enemies) return;
+      for (const id of ['bracken_gob_1', 'bracken_gob_2', 'bracken_wolf_1']) world.enemies.damageEnemyById(id, 999);
+    },
+    tickCompanion: (secs = 1.0) => {
+      if (!world || !world.companions) return;
+      const steps = Math.max(1, Math.round(secs / 0.05));
+      for (let i = 0; i < steps; i++) {
+        world.companions.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
+      }
+      renderer.render(scene, camera);
+    },
     equipItem,
     unequipSlot,
     grantItem: (id, qty = 1) => addItem(id, qty),

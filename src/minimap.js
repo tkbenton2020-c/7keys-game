@@ -1,10 +1,10 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220f';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220g';
 
 // Map projection covering the full continuous overland region (Ocean Cove -> Pour Farm -> Hogback Woods -> Aaron's Training Yard -> South Road)
 const MAP_MIN_X = -86;
 const MAP_MAX_X = 64;
 const MAP_MIN_Z = -38;
-const MAP_MAX_Z = 168;
+const MAP_MAX_Z = 248;
 const MAP_SPAN_X = MAP_MAX_X - MAP_MIN_X; // 150m
 const MAP_SPAN_Z = MAP_MAX_Z - MAP_MIN_Z; // 190m
 
@@ -58,17 +58,28 @@ export const MAP_LANDMARKS = [
     color: '#ff9f45'
   },
   {
+    id: 'brackenHollow',
+    discoverId: 'brackenHollow',
+    label: 'Bracken Hollow',
+    short: 'Bracken Hollow',
+    x: LANDMARKS.brackenHollow.x,
+    z: LANDMARKS.brackenHollow.z,
+    tx: -16.0,
+    tz: 158.0,
+    tyaw: 0.4,
+    color: '#d98a5f'
+  },
+  {
     id: 'shanleeSanctuary',
     discoverId: 'shanleeSanctuary',
     label: "Shanlee's Sanctuary",
     short: "Shanlee's",
     x: LANDMARKS.shanleeSanctuary.x,
     z: LANDMARKS.shanleeSanctuary.z,
-    tx: 4.0,
-    tz: 126.0,
-    tyaw: Math.PI,
-    color: '#c89cf5',
-    future: true
+    tx: -36.0,
+    tz: 192.0,
+    tyaw: 0.0,
+    color: '#c89cf5'
   },
   {
     id: 'homeHollows',

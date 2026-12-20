@@ -3,7 +3,7 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220f';
+import { setupHumanoidAnimation } from './anim.js?v=20261220g';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -17,7 +17,12 @@ const ENEMY_SPAWNS = [
   // Encounter 3: South Woods Ambush (approaching Aaron's Training Yard)
   { id: 'gob_3',  kind: 'goblin', name: 'Goblin Scavenger', x: 16.5, z: 92.5, maxHp: 42, dmg: 1, xp: 22, gold: 6 },
   { id: 'gob_4',  kind: 'goblin', name: 'Goblin Scavenger', x: 12.5, z: 95.5, maxHp: 42, dmg: 1, xp: 22, gold: 6 },
-  { id: 'wolf_3', kind: 'wolf',   name: 'Timberfang Wolf',  x: 18.5, z: 97.0, maxHp: 50, dmg: 1, xp: 28, gold: 8 }
+  { id: 'wolf_3', kind: 'wolf',   name: 'Timberfang Wolf',  x: 18.5, z: 97.0, maxHp: 50, dmg: 1, xp: 28, gold: 8 },
+
+  // Encounter 4: Bracken Hollow Ambush (guarding Maggie's trap-cage!)
+  { id: 'bracken_gob_1',  kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Scavenger', x: -21.5, z: 158.0, maxHp: 38, dmg: 1, xp: 24, gold: 6 },
+  { id: 'bracken_gob_2',  kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Scavenger', x: -14.5, z: 159.5, maxHp: 38, dmg: 1, xp: 24, gold: 6 },
+  { id: 'bracken_wolf_1', kind: 'wolf',   group: 'bracken_ambush', name: 'Timberfang Wolf',  x: -18.0, z: 155.5, maxHp: 46, dmg: 1, xp: 28, gold: 8 }
 ];
 
 function makeHpBarSprite() {
@@ -50,8 +55,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220f'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220f')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220g'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220g')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -338,5 +343,45 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     }));
   }
 
-  return { checkPlayerSwordHit, update, getStatus };
+  function findNearestAlive(x, z, maxRange = 12) {
+    let best = null, bestD = maxRange;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  }
+
+  function damageEnemyById(id, dmg, srcPos = null) {
+    const e = enemies.find(en => en.id === id && en.alive);
+    if (!e) return null;
+    e.hp -= dmg;
+    e.hitFlash = 0.22;
+    if (srcPos) {
+      const dx = e.x - srcPos.x, dz = e.z - srcPos.z;
+      const invD = 1 / Math.max(0.15, Math.hypot(dx, dz));
+      e.knockVX = dx * invD * 3.8;
+      e.knockVZ = dz * invD * 3.8;
+    }
+    if (e.hp <= 0) {
+      e.hp = 0;
+      e.alive = false;
+      e.respawnTimer = e.group === 'bracken_ambush' ? 180.0 : 45.0;
+      e.collider.enabled = false;
+      e.root.visible = false;
+      e.hpBar.sprite.visible = false;
+      e.squireRing.visible = false;
+      return { id: e.id, kind: e.kind, name: e.name, dmg, killed: true, xp: e.xp, gold: e.gold };
+    }
+    drawHpBar(e.hpBar, e.hp / e.maxHp);
+    e.hpBar.sprite.visible = true;
+    return { id: e.id, kind: e.kind, name: e.name, dmg, killed: false, hp: e.hp, maxHp: e.maxHp };
+  }
+
+  function countAliveInGroup(groupName) {
+    return enemies.filter(e => e.alive && e.group === groupName).length;
+  }
+
+  return { checkPlayerSwordHit, findNearestAlive, damageEnemyById, countAliveInGroup, update, getStatus };
 }
