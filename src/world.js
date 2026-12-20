@@ -526,7 +526,7 @@ function createInstancedGrass(uniforms, avoidZones) {
   };
 
   // Cluster ~580 lush soft grass tufts in natural clumps (3-4 tufts per clump) around meadow & edges
-  for (let i = 0; i < 380 && pts.length < 580; i++) {
+  for (let i = 0; i < 320 && pts.length < 360; i++) {
     const cx = (rand() - 0.5) * 68;
     const cz = (rand() - 0.5) * 68;
     if (isBlocked(cx, cz)) continue;
