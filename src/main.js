@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219o';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219o';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261219o';
-import { sfx } from './audio.js?v=20261219o';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261219o';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220a';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220a';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220a';
+import { sfx } from './audio.js?v=20261220a';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220a';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');

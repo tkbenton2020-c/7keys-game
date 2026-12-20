@@ -2,9 +2,9 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219o';
-import { CollisionWorld } from './collision.js?v=20261219o';
-import { setupHumanoidAnimation } from './anim.js?v=20261219o';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220a';
+import { CollisionWorld } from './collision.js?v=20261220a';
+import { setupHumanoidAnimation } from './anim.js?v=20261220a';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);

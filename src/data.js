@@ -144,7 +144,7 @@ export const POUR_FARM_NPCS = [
     name: 'Mel',
     role: 'The Heart · Steady Nerve',
     portrait: './assets/portraits/mel.webp',
-    model: './assets/models/mel_villager.glb',
+    model: './assets/models/mel_villager.glb?v=20261220a',
     x: -3.6,
     z: -1.8,
     yaw: 0.55,
