@@ -86,8 +86,123 @@ export const ITEMS = {
     icon: '💧',
     desc: 'Brimming with cold well water! Carry it to the smoking east barn to douse the fire.',
     usable: false
+  },
+
+  // ---- EQUIPABLE CANON GEAR (5 Body Slots: head, weapon, shield, armor, cloak) ----
+  iron_short_sword: {
+    id: 'iron_short_sword',
+    name: 'Iron Short Sword',
+    icon: '🗡️',
+    slot: 'weapon',
+    gear: true,
+    atk: 1,
+    def: 0,
+    desc: 'Balanced homestead iron blade. Reliable starter sword.'
+  },
+  homestead_steel_blade: {
+    id: 'homestead_steel_blade',
+    name: 'Homestead Steel Blade',
+    icon: '⚔️',
+    slot: 'weapon',
+    gear: true,
+    atk: 4,
+    def: 0,
+    desc: 'Long fuller steel sword with gold crossguard — Ed\'s reward for saving the barn.'
+  },
+  goblin_cleaver: {
+    id: 'goblin_cleaver',
+    name: 'Goblin Cleaver',
+    icon: '🪓',
+    slot: 'weapon',
+    gear: true,
+    atk: 3,
+    def: 0,
+    desc: 'Heavy notched iron blade dropped by Hogback Goblin Scavengers.'
+  },
+  militia_oak_buckler: {
+    id: 'militia_oak_buckler',
+    name: 'Militia Oak Buckler',
+    icon: '🛡️',
+    slot: 'shield',
+    gear: true,
+    atk: 0,
+    def: 2,
+    desc: 'Iron-banded oak round shield awarded by Aaron for passing Dummy Trial I.'
+  },
+  ironbound_heater_shield: {
+    id: 'ironbound_heater_shield',
+    name: 'Ironbound Heater Shield',
+    icon: '🔰',
+    slot: 'shield',
+    gear: true,
+    atk: 0,
+    def: 3,
+    price: 20,
+    desc: 'Crested valley militia heater shield with iron rim and gilded cross.'
+  },
+  eds_iron_helm: {
+    id: 'eds_iron_helm',
+    name: "Ed's Iron-Brimmed Helm",
+    icon: '⛑️',
+    slot: 'head',
+    gear: true,
+    atk: 0,
+    def: 1,
+    maxHpBonus: 2,
+    desc: 'Steel kettle helm with flared brow rim. Grants +1 DEF and +1 Heart.'
+  },
+  ranger_hooded_cap: {
+    id: 'ranger_hooded_cap',
+    name: 'Ranger Hooded Cap',
+    icon: '🧢',
+    slot: 'head',
+    gear: true,
+    atk: 1,
+    def: 1,
+    desc: 'Forest-green scout hood trimmed with dark leather.'
+  },
+  reinforced_brigandine: {
+    id: 'reinforced_brigandine',
+    name: 'Reinforced Brigandine',
+    icon: '🦺',
+    slot: 'armor',
+    gear: true,
+    atk: 0,
+    def: 2,
+    price: 15,
+    desc: 'Bronze-plated shoulder pauldrons and studded leather chest harness.'
+  },
+  valley_scout_cloak: {
+    id: 'valley_scout_cloak',
+    name: 'Valley Scout Cloak',
+    icon: '🧥',
+    slot: 'cloak',
+    gear: true,
+    atk: 0,
+    def: 1,
+    desc: 'Forest-green mantle with brass clasp awarded at Aaron\'s Training Yard.'
+  },
+  wolf_pelt_mantle: {
+    id: 'wolf_pelt_mantle',
+    name: 'Wolf-Pelt Mantle',
+    icon: '🐺',
+    slot: 'cloak',
+    gear: true,
+    atk: 0,
+    def: 2,
+    desc: 'Thick silver-grey Timberfang wolf-fur shoulder cloak.'
   }
 };
+
+export const EQUIPMENT_SLOTS = [
+  { id: 'head',   label: 'Head',   emptyIcon: '⛑️' },
+  { id: 'weapon', label: 'Weapon', emptyIcon: '⚔️' },
+  { id: 'shield', label: 'Shield', emptyIcon: '🛡️' },
+  { id: 'armor',  label: 'Armor',  emptyIcon: '🦺' },
+  { id: 'cloak',  label: 'Cloak',  emptyIcon: '🧥' }
+];
+
+export const AARON_SHOP_ITEMS = ['reinforced_brigandine', 'ironbound_heater_shield'];
 
 export const POUR_FARM_NPCS = [
   {

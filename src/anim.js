@@ -462,15 +462,26 @@ export function setupHumanoidAnimation(clonedRoot, gltfAnimations, includeCombat
     }
   }
 
+  const bm = collectBoneMap(clonedRoot);
   return {
     mixer,
     actions,
     bones: {
-      spine02: bones.Spine02 || bones.Spine2 || null,
-      rightArm: bones.RightArm || null,
-      rightForeArm: bones.RightForeArm || null,
-      rightHand: bones.RightHand || null,
-      leftHand: bones.LeftHand || null
+      hips: bm.Hips,
+      spine: bm.Spine,
+      spine1: bm.Spine1,
+      spine02: bm.Spine2 || bm.Spine1 || bm.Spine || null,
+      spine2: bm.Spine2 || bm.Spine1 || bm.Spine || null,
+      neck: bm.Neck,
+      head: bm.Head,
+      leftShoulder: bm.LeftShoulder,
+      leftArm: bm.LeftArm,
+      leftForeArm: bm.LeftForeArm,
+      leftHand: bm.LeftHand,
+      rightShoulder: bm.RightShoulder,
+      rightArm: bm.RightArm,
+      rightForeArm: bm.RightForeArm,
+      rightHand: bm.RightHand
     }
   };
 }

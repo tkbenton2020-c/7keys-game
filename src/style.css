@@ -898,11 +898,274 @@ body.dialogue-open .action-cluster {
   .dlg-head strong { font-size: 20px; }
   .dlg-head span { font-size: 13px; }
   .dlg-body p { margin: 5px 0 8px; font-size: 17px; line-height: 1.4; }
-  .dlg-btn { min-height: 44px; padding: 8px 18px; font-size: 15px; }
+
+/* ---- v=20261220f: TITLE CONTINUE + PAUSE/SAVE-LOAD + PAPER-DOLL BACKPACK ---- */
+.title-cta-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
 }
-@media (orientation: portrait) and (max-width: 600px) {
-  .dialogue-box { flex-direction: column; align-items: center; gap: 10px; }
-  #dlg-portrait { width: 132px; height: 132px; align-self: center; }
-  .dlg-body { width: 100%; }
-  .dlg-head { justify-content: center; }
+.title-cta-row .play-btn {
+  margin-top: 0;
+  flex: 1;
+}
+.continue-btn {
+  background: linear-gradient(180deg, #4b8a5a, #2c5e3a) !important;
+  color: #f6f2e2 !important;
+  border: 1px solid rgba(242, 209, 129, 0.55) !important;
+}
+
+/* Pause / Save-Load Menu */
+.pause-card {
+  width: min(720px, 94vw) !important;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+.pause-grid {
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  gap: 14px;
+  overflow-y: auto;
+  padding-top: 6px;
+}
+.pause-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pause-section-lbl {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d9b872;
+  font-weight: 700;
+  margin-top: 2px;
+}
+.pause-action-btn {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 184, 114, 0.35);
+  background: rgba(34, 27, 18, 0.9);
+  color: #f4ead2;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: center;
+}
+.pause-action-btn.primary {
+  background: linear-gradient(180deg, #e5be69, #b88835);
+  color: #1f160c;
+  border-color: #f5d88b;
+}
+.pause-action-btn.danger {
+  border-color: rgba(220, 95, 85, 0.45);
+  color: #f4b4ad;
+}
+.pause-diff-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.pause-diff-btn {
+  padding: 7px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 184, 114, 0.28);
+  background: rgba(28, 22, 14, 0.85);
+  color: #d9cbb0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pause-diff-btn.active {
+  background: rgba(229, 190, 105, 0.24);
+  border-color: #f2cf78;
+  color: #fff2cc;
+}
+.save-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 4px;
+}
+.save-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(24, 19, 13, 0.86);
+  border: 1px solid rgba(217, 184, 114, 0.24);
+}
+.save-slot-row.autosave {
+  border-color: rgba(118, 196, 142, 0.38);
+}
+.save-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+.save-slot-info strong {
+  display: block;
+  font-size: 12.5px;
+  color: #f6e7c1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.save-slot-info span {
+  display: block;
+  font-size: 11px;
+  color: #c2b293;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.save-slot-btns {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* Two-Pane Paper-Doll Character & Backpack Modal */
+.pack-card {
+  width: min(760px, 95vw) !important;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+.pack-layout {
+  display: grid;
+  grid-template-columns: 278px 1fr;
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.paperdoll-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(20, 15, 10, 0.78);
+  border: 1px solid rgba(217, 184, 114, 0.28);
+  border-radius: 12px;
+  padding: 8px;
+}
+.paperdoll-stage {
+  position: relative;
+  width: 100%;
+  height: 222px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 42%, rgba(92, 70, 42, 0.42), rgba(16, 12, 8, 0.92));
+  border: 1px solid rgba(217, 184, 114, 0.18);
+  overflow: hidden;
+}
+.hero-silhouette {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  height: 186px;
+  width: auto;
+  fill: rgba(217, 184, 114, 0.15);
+  stroke: rgba(217, 184, 114, 0.42);
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+.equip-slot {
+  position: absolute;
+  width: 82px;
+  min-height: 46px;
+  padding: 4px 5px;
+  border-radius: 9px;
+  border: 1px solid rgba(217, 184, 114, 0.34);
+  background: rgba(26, 20, 13, 0.90);
+  color: #f4e6c4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.equip-slot:active { transform: scale(0.96); }
+.equip-slot.filled {
+  border-color: #f0c96a;
+  background: rgba(54, 40, 20, 0.94);
+  box-shadow: 0 0 10px rgba(240, 201, 106, 0.22);
+}
+.equip-slot .eq-ico { font-size: 16px; line-height: 1.05; }
+.equip-slot .eq-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f5dfb0;
+  line-height: 1.1;
+  max-width: 74px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.equip-slot .eq-sub {
+  font-size: 8.5px;
+  color: #a8d89e;
+  line-height: 1;
+}
+.slot-head   { top: 7px;   left: 50%; transform: translateX(-50%); }
+.slot-weapon { top: 72px;  left: 7px; }
+.slot-armor  { top: 72px;  left: 50%; transform: translateX(-50%); }
+.slot-shield { top: 72px;  right: 7px; }
+.slot-cloak  { bottom: 8px; left: 50%; transform: translateX(-50%); }
+
+.hero-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(34, 26, 16, 0.9);
+  border: 1px solid rgba(217, 184, 114, 0.24);
+  font-size: 11px;
+  color: #decba3;
+}
+.hero-stats-bar strong { color: #ffe7a8; }
+
+.backpack-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  max-height: 270px;
+  padding-right: 2px;
+}
+.item-info .stat-tag, .stat-tag {
+  display: inline-block !important;
+  width: auto !important;
+  vertical-align: middle;
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(98, 178, 112, 0.22);
+  color: #b4f0b8;
+  border: 1px solid rgba(118, 200, 132, 0.35);
+}
+
+/* Compact fit for 844x390 landscape phone */
+@media (max-height: 440px) {
+  .pause-card, .pack-card {
+    padding: 10px 12px !important;
+    max-height: 94vh;
+  }
+  .pack-card .modal-head, .pause-card .modal-head {
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+  .paperdoll-stage { height: 204px; }
+  .hero-silhouette { height: 170px; }
+  .backpack-pane { max-height: 244px; }
+  .save-slot-row { padding: 5px 8px; }
 }

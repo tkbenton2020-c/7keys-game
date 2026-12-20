@@ -2,13 +2,13 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220e';
-import { CollisionWorld } from './collision.js?v=20261220e';
-import { setupHumanoidAnimation } from './anim.js?v=20261220e';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220e';
-import { createBreakablesSystem } from './breakables.js?v=20261220e';
-import { buildOverlandZones } from './overland.js?v=20261220e';
-import { createEnemySystem } from './enemies.js?v=20261220e';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220f';
+import { CollisionWorld } from './collision.js?v=20261220f';
+import { setupHumanoidAnimation } from './anim.js?v=20261220f';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220f';
+import { createBreakablesSystem } from './breakables.js?v=20261220f';
+import { buildOverlandZones } from './overland.js?v=20261220f';
+import { createEnemySystem } from './enemies.js?v=20261220f';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -1907,12 +1907,39 @@ export async function buildPourFarmWorld(scene) {
     }
   }
 
+  function getDoorsState() {
+    return {
+      farmhouse: !!(doors.farmhouse && doors.farmhouse.isOpen),
+      barn: !!(doors.barn && doors.barn.isOpen)
+    };
+  }
+  function setDoorsState(saved) {
+    if (!saved) return;
+    for (const id of ['farmhouse', 'barn']) {
+      const d = doors[id];
+      if (d && typeof saved[id] === 'boolean' && !!d.isOpen !== saved[id]) {
+        toggleDoor(id);
+      }
+    }
+  }
+  function syncPickups(collected) {
+    if (!collected) return;
+    for (const it of interactables) {
+      if (it.type !== 'pickup') continue;
+      const isCol = it.itemId === 'wooden_bucket' ? !!collected.bucket : (it.itemId === 'coil_of_rope' ? !!collected.rope : false);
+      it.collected = isCol;
+      if (it.mesh) {
+        it.mesh.visible = !isCol;
+        it.mesh.userData.collected = isCol;
+      }
+    }
+  }
   return {
     collision,
     interactables,
     squireRingsGroup,
     doors,
-    toggleDoor,
+    toggleDoor, getDoorsState, setDoorsState, syncPickups,
     breakables,
     overland,
     enemies,

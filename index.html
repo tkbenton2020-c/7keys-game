@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
-  <title>7 Keys: The Broken Crown — Pour Farm (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261220e" />
+  <title>7 Keys: The Broken Crown — Home Hollows (Isometric ARPG)</title>
+  <link rel="stylesheet" href="./src/style.css?v=20261220f" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -13,7 +13,7 @@
   <!-- TITLE / HERO PICKER OVERLAY -->
   <div id="title-overlay" class="overlay visible">
     <div class="title-card">
-      <div class="crest-badge">CHAPTER 1 · THE POUR FARM</div>
+      <div class="crest-badge">CHAPTER 1 · HOME HOLLOWS</div>
       <h1>7 KEYS</h1>
       <div class="subtitle">The Broken Crown · Isometric ARPG</div>
 
@@ -51,10 +51,13 @@
         </button>
       </div>
 
-      <button id="btn-play" class="play-btn" type="button">Loading Pour Farm…</button>
+      <div class="title-cta-row">
+        <button id="btn-continue" class="play-btn continue-btn hidden" type="button">▶ Continue Saved Game</button>
+        <button id="btn-play" class="play-btn" type="button">Loading Pour Farm…</button>
+      </div>
       <div id="boot-status" style="margin-top:8px;font-size:12px;color:#e8c987;min-height:16px;text-align:center;">Initializing 3D world…</div>
       <div class="controls-hint">
-        Touch: Stick Move · Swipe Turn · Pinch Zoom &nbsp;|&nbsp; Desktop: WASD · Drag / Q·E Turn · Space Attack · E Use · M Map
+        Touch: Stick Move · Swipe Turn · Pinch Zoom &nbsp;|&nbsp; Desktop: WASD · Space Attack · E Use · I Pack · M Map · Esc Menu
       </div>
     </div>
   </div>
@@ -68,30 +71,30 @@
         <div class="hero-bars">
           <div class="hearts-row" id="hud-hearts"></div>
           <div class="xp-bar"><div class="xp-fill" id="hud-xp-fill"></div></div>
-          <div class="xp-label" id="hud-xp-text">Lv 1 · 0 XP · 🧪 2</div>
+          <div class="xp-label" id="hud-xp-text">Lv 1 · 0 XP · 🪙 0 · 🧪 2</div>
         </div>
       </div>
       <div class="objective-banner" id="hud-objective">
         <div class="obj-head">
-          <span class="obj-zone">Pour Farm</span>
+          <span class="obj-zone">Home Hollows</span>
           <button id="btn-toggle-obj" class="obj-toggle" type="button" aria-label="Toggle Objective">▾</button>
         </div>
         <span class="obj-text" id="hud-obj-text">Smoke rises from the east barn! Find Bucket & Rope.</span>
       </div>
     </div>
 
-    <!-- Top-Right: Minimap + Quick Menu -->
+    <!-- Top-Right: Minimap + Pause Menu Button -->
     <div class="hud-tr">
       <div class="minimap-wrap" id="btn-open-map" title="Tap to expand Map (M)">
         <canvas id="minimap-canvas" width="144" height="144"></canvas>
         <span class="minimap-tag">MAP</span>
       </div>
       <div class="tr-pills">
-        <button id="btn-menu" class="pill-btn" type="button">Hero · Normal</button>
+        <button id="btn-menu" class="pill-btn" type="button">☰ Menu</button>
       </div>
     </div>
 
-    <!-- Context Interact Prompt Pill (center-bottom above dialogue) -->
+    <!-- Context Interact Prompt Pill -->
     <div id="context-pill" class="context-pill hidden"></div>
 
     <!-- Toast Notification -->
@@ -104,7 +107,7 @@
       </div>
     </div>
 
-    <!-- Bottom-Right: Generously Spaced Action Cluster -->
+    <!-- Bottom-Right: Action Cluster -->
     <div class="action-cluster">
       <button id="btn-map" class="act-btn act-small" type="button" aria-label="Map">
         <span class="act-ico">🗺️</span>
@@ -136,21 +139,88 @@
       </div>
       <p id="dlg-text"></p>
       <div class="dlg-actions">
-        <button id="dlg-companion" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Come along, Maggie</button>
+        <button id="dlg-shop" class="dlg-btn dlg-btn-alt hidden" type="button">🛡️ Quartermaster Gear</button>
+        <button id="dlg-companion" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Come along</button>
         <button id="dlg-next" class="dlg-btn" type="button">Continue ▸</button>
       </div>
     </div>
   </div>
 
-  <!-- BACKPACK MODAL (Unlimited + Combine) -->
-  <div id="pack-modal" class="modal hidden">
-    <div class="modal-card">
+  <!-- PAUSE / SAVE-LOAD MENU MODAL -->
+  <div id="pause-modal" class="modal hidden">
+    <div class="modal-card pause-card">
       <div class="modal-head">
-        <h2>🎒 Backpack <small>(Unlimited)</small></h2>
+        <h2>☰ Menu · Save &amp; Load</h2>
+        <button class="close-btn" data-close="pause-modal" type="button">✕</button>
+      </div>
+      <div class="pause-grid">
+        <div class="pause-left">
+          <button id="btn-pause-resume" class="pause-action-btn primary" type="button">▶ Resume Game</button>
+          <div class="pause-section-lbl">Difficulty</div>
+          <div class="pause-diff-row" id="pause-diff-row">
+            <button class="pause-diff-btn" data-diff="squire" type="button">Squire</button>
+            <button class="pause-diff-btn" data-diff="normal" type="button">Normal</button>
+            <button class="pause-diff-btn" data-diff="hero" type="button">Hero</button>
+          </div>
+          <button id="btn-pause-mute" class="pause-action-btn" type="button">🔊 Sound: ON</button>
+          <button id="btn-pause-title" class="pause-action-btn danger" type="button">🏠 Return to Title</button>
+        </div>
+        <div class="pause-right">
+          <div class="pause-section-lbl">Save &amp; Load Slots</div>
+          <div id="save-slots-list" class="save-slots-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TWO-PANE PAPER-DOLL CHARACTER & BACKPACK MODAL -->
+  <div id="pack-modal" class="modal hidden">
+    <div class="modal-card pack-card">
+      <div class="modal-head">
+        <h2>🎒 Character &amp; Backpack</h2>
         <button class="close-btn" data-close="pack-modal" type="button">✕</button>
       </div>
-      <div id="combine-banner" class="combine-banner hidden"></div>
-      <div id="pack-list" class="item-list"></div>
+      <div class="pack-layout">
+        <!-- Left Pane: Paper-Doll Character Body -->
+        <div class="paperdoll-pane">
+          <div class="paperdoll-stage" id="paperdoll-stage">
+            <svg class="hero-silhouette" viewBox="0 0 120 185" aria-hidden="true">
+              <circle cx="60" cy="26" r="14" />
+              <path d="M40 46 Q60 40 80 46 L88 94 L76 96 L73 142 L64 176 L56 176 L58 124 L54 124 L52 176 L44 176 L42 142 L40 96 L32 94 Z" />
+              <path d="M40 48 L22 86 L30 92 L43 66 Z" />
+              <path d="M80 48 L98 86 L90 92 L77 66 Z" />
+            </svg>
+            <button class="equip-slot slot-head" data-slot="head" type="button"></button>
+            <button class="equip-slot slot-weapon" data-slot="weapon" type="button"></button>
+            <button class="equip-slot slot-armor" data-slot="armor" type="button"></button>
+            <button class="equip-slot slot-shield" data-slot="shield" type="button"></button>
+            <button class="equip-slot slot-cloak" data-slot="cloak" type="button"></button>
+          </div>
+          <div class="hero-stats-bar" id="hero-stats-bar">
+            <span>⚔️ ATK <strong>1</strong></span>
+            <span>🛡️ DEF <strong>0</strong></span>
+            <span>❤️ <strong>5</strong></span>
+            <span>🪙 <strong>0</strong></span>
+          </div>
+        </div>
+
+        <!-- Right Pane: Backpack Items -->
+        <div class="backpack-pane">
+          <div id="combine-banner" class="combine-banner hidden"></div>
+          <div id="pack-list" class="item-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AARON'S QUARTERMASTER GEAR MODAL -->
+  <div id="shop-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>🛡️ Aaron's Quartermaster Gear <small id="shop-gold-lbl">🪙 0 Gold</small></h2>
+        <button class="close-btn" data-close="shop-modal" type="button">✕</button>
+      </div>
+      <div id="shop-list" class="item-list"></div>
     </div>
   </div>
 
@@ -211,6 +281,6 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261220e"></script>
+  <script type="module" src="./src/main.js?v=20261220f"></script>
 </body>
 </html>

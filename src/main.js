@@ -1,10 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220e';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220e';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220e';
-import { sfx } from './audio.js?v=20261220e';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220e';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220f';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220f';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220f';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220f';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220f';
+import { sfx } from './audio.js?v=20261220f';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220f';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -30,6 +32,17 @@ const dlgRole = document.getElementById('dlg-role');
 const dlgText = document.getElementById('dlg-text');
 const dlgNext = document.getElementById('dlg-next');
 const dlgCompanion = document.getElementById('dlg-companion');
+const dlgShop = document.getElementById('dlg-shop');
+const pauseModal = document.getElementById('pause-modal');
+const saveSlotsList = document.getElementById('save-slots-list');
+const btnPauseResume = document.getElementById('btn-pause-resume');
+const btnPauseMute = document.getElementById('btn-pause-mute');
+const btnPauseTitle = document.getElementById('btn-pause-title');
+const btnContinue = document.getElementById('btn-continue');
+const heroStatsBar = document.getElementById('hero-stats-bar');
+const shopModal = document.getElementById('shop-modal');
+const shopList = document.getElementById('shop-list');
+const shopGoldLbl = document.getElementById('shop-gold-lbl');
 
 const packModal = document.getElementById('pack-modal');
 const packList = document.getElementById('pack-list');
@@ -60,6 +73,7 @@ const state = {
   },
   backpack: { healing_potion: 2 },
   chest: {},
+  equipped: { head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null },
   collected: { bucket: false, rope: false },
   quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false },
   discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false },
@@ -129,7 +143,7 @@ let heroActions = {};
 let activeHeroAction = null;
 let heroActiveClip = 'idle';
 let heroIdleWeight = 1.0;
-let heroSwordGltf = null;
+let heroEquipMgr = null;
 let attackComboStep = 0;       // 0 = Hit 1 (R->L side), 1 = Hit 2 (L->R backhand), 2 = Hit 3 (Heavy overhead cleave)
 let nextComboStep = 0;
 const COMBO_DURATIONS = [0.42, 0.40, 0.56];
@@ -238,11 +252,7 @@ async function loadHeroModel(heroId) {
     btn.classList.toggle('selected', btn.dataset.hero === def.id);
   });
 
-  const [gltf, swordGltf] = await Promise.all([
-    loadGLTF(def.model),
-    heroSwordGltf ? Promise.resolve(heroSwordGltf) : loadGLTF('./assets/models/weapons/militia_longsword.glb').catch(() => null)
-  ]);
-  if (swordGltf) heroSwordGltf = swordGltf;
+  const gltf = await loadGLTF(def.model);
 
   if (heroMeshGroup) {
     heroRoot.remove(heroMeshGroup);
@@ -256,35 +266,9 @@ async function loadHeroModel(heroId) {
   heroMixer = animSetup.mixer;
   heroActions = animSetup.actions;
 
-  // Attach Militia Longsword cleanly to Hero's RightHand bone using true world scale (accounts for 0.01 Armature!)
-  if (heroSwordGltf && heroRig.rightHand) {
-    heroRoot.updateMatrixWorld(true);
-    const swordMesh = heroSwordGltf.scene.clone();
-    const sBox = new THREE.Box3().setFromObject(swordMesh);
-    const sSize = new THREE.Vector3();
-    sBox.getSize(sSize);
-    const maxDim = Math.max(sSize.x, sSize.y, sSize.z) || 1;
-    const bScale = new THREE.Vector3();
-    heroRig.rightHand.getWorldScale(bScale);
-    const invBone = 1 / Math.max(0.0001, (bScale.x + bScale.y + bScale.z) / 3);
-    const targetLen = 1.02 * invBone;
-    const s = targetLen / maxDim;
-    swordMesh.scale.setScalar(s);
-    const sBox2 = new THREE.Box3().setFromObject(swordMesh);
-    const sCenter = new THREE.Vector3();
-    sBox2.getCenter(sCenter);
-    // Position hilt cleanly in palm so crossguard sits at hand & blade extends forward!
-    swordMesh.rotation.x = Math.PI;
-    swordMesh.updateMatrixWorld(true);
-    const sBox3 = new THREE.Box3().setFromObject(swordMesh);
-    const sCenter3 = new THREE.Vector3();
-    sBox3.getCenter(sCenter3);
-    swordMesh.position.set(-sCenter3.x, -sBox3.min.y - 0.16 * targetLen, -sCenter3.z);
-    const grip = new THREE.Group();
-    grip.add(swordMesh);
-    grip.rotation.set(Math.PI * 0.48, 0, Math.PI * 0.05);
-    heroRig.rightHand.add(grip);
-  }
+  // Attach all equipped 3D gear (Weapon, Shield, Head, Armor, Cloak) cleanly to hero bones!
+  heroEquipMgr = createHeroEquipmentManager(heroRoot, heroRig);
+  heroEquipMgr.syncEquipment(state.equipped);
 
   const idle = heroActions.idle || Object.values(heroActions)[0];
   if (idle) {
@@ -406,9 +390,12 @@ function applySwordImpact() {
           state.quest.dummyTrialDone = true;
           state.xp += 50;
           state.gold += 15;
+          addItem('militia_oak_buckler', 1);
+          addItem('valley_scout_cloak', 1);
           updateHud();
           sfx.combine();
-          showToast('🎯 Dummy Trial I Passed! +50 XP · +15 Gold — Aaron: "By the book, you passed."', 3600);
+          autoSaveGame();
+          showToast('🎯 Dummy Trial I Passed! Earned 🛡️ Militia Oak Buckler & 🧥 Valley Scout Cloak! (+50 XP · +15g)', 4200);
         } else {
           showToast('🎯 Training Dummy hit! (' + state.quest.dummyHits + '/5)', 1400);
         }
@@ -418,7 +405,7 @@ function applySwordImpact() {
 
   // Check hostile overland trail enemies (Goblin Scavengers & Timberfang Wolves)!
   if (world.enemies) {
-    const hits = world.enemies.checkPlayerSwordHit(state.hero.x, state.hero.z, state.hero.yaw, attackComboStep);
+    const hits = world.enemies.checkPlayerSwordHit(state.hero.x, state.hero.z, state.hero.yaw, attackComboStep, getHeroStats().atk);
     if (hits.length > 0) {
       sfx.breakWood();
       camShake = Math.max(camShake, attackComboStep === 2 ? 0.22 : 0.13);
@@ -428,9 +415,17 @@ function applySwordImpact() {
           state.xp += h.xp;
           state.gold += h.gold;
           if (state.xp >= state.level * 200) state.level++;
+          let dropMsg = '';
+          if (h.kind === 'goblin' && !hasGearOwned('goblin_cleaver') && Math.random() < 0.42) {
+            addItem('goblin_cleaver', 1);
+            dropMsg = ' · Looted 🪓 Goblin Cleaver!';
+          } else if (h.kind === 'wolf' && !hasGearOwned('wolf_pelt_mantle') && Math.random() < 0.42) {
+            addItem('wolf_pelt_mantle', 1);
+            dropMsg = ' · Looted 🐺 Wolf-Pelt Mantle!';
+          }
           updateHud();
           sfx.pickup();
-          showToast('⚔️ Defeated ' + h.name + '! +' + h.xp + ' XP · +' + h.gold + ' Gold', 2400);
+          showToast('⚔️ Defeated ' + h.name + '! +' + h.xp + ' XP · +' + h.gold + ' Gold' + dropMsg, 2800);
         }
       }
     }
@@ -481,13 +476,292 @@ function getObjectiveText() {
   return 'Smoke rises from the east barn! Find a Wooden Bucket (south fence) & Coil of Rope (behind barn).';
 }
 
+
+function hasGearOwned(itemId) {
+  if ((state.backpack[itemId] || 0) > 0 || (state.chest[itemId] || 0) > 0) return true;
+  return Object.values(state.equipped).includes(itemId);
+}
+
+function getHeroStats() {
+  let atk = 0, def = 0, maxHpBonus = 0;
+  for (const slot of ['head', 'weapon', 'shield', 'armor', 'cloak']) {
+    const id = state.equipped[slot];
+    const item = id ? ITEMS[id] : null;
+    if (!item) continue;
+    atk += item.atk || 0;
+    def += item.def || 0;
+    maxHpBonus += item.maxHpBonus || 0;
+  }
+  const baseHp = (DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal).maxHp;
+  return { atk, def, maxHp: baseHp + maxHpBonus };
+}
+
+function recalcMaxHp(healGain = false) {
+  const prevMax = state.maxHp;
+  const nextMax = getHeroStats().maxHp;
+  state.maxHp = nextMax;
+  if (healGain && nextMax > prevMax) state.hp = Math.min(nextMax, state.hp + (nextMax - prevMax));
+  else if (state.hp > nextMax) state.hp = nextMax;
+}
+
+function formatGearTags(item) {
+  const tags = [];
+  if (item.atk) tags.push('+' + item.atk + ' ATK');
+  if (item.def) tags.push('+' + item.def + ' DEF');
+  if (item.maxHpBonus) tags.push('+' + Math.round(item.maxHpBonus / 2) + ' ♥');
+  return tags;
+}
+
+function equipItem(itemId) {
+  const def = ITEMS[itemId];
+  if (!def || !def.gear || !def.slot) return false;
+  if (!hasItem(itemId)) return false;
+  const slot = def.slot;
+  const prev = state.equipped[slot];
+  removeItem(itemId, 1);
+  if (prev) addItem(prev, 1);
+  state.equipped[slot] = itemId;
+  if (heroEquipMgr) heroEquipMgr.syncEquipment(state.equipped);
+  recalcMaxHp(true);
+  sfx.pickup();
+  updateHud();
+  if (!packModal.classList.contains('hidden')) renderPackModal();
+  showToast(def.icon + ' Equipped ' + def.name + '!', 1800);
+  return true;
+}
+
+function unequipSlot(slot) {
+  const cur = state.equipped[slot];
+  if (!cur) return false;
+  const def = ITEMS[cur];
+  state.equipped[slot] = null;
+  addItem(cur, 1);
+  if (heroEquipMgr) heroEquipMgr.syncEquipment(state.equipped);
+  recalcMaxHp(false);
+  sfx.ui();
+  updateHud();
+  if (!packModal.classList.contains('hidden')) renderPackModal();
+  showToast('Unequipped ' + (def ? def.name : cur) + ' -> Backpack', 1600);
+  return true;
+}
+
+function getCurrentLocationLabel() {
+  if (state.hero.x < -30) return 'Pour Farm Cove';
+  if (state.hero.z > 100) return "Aaron's Training Yard";
+  if (state.hero.z > 34) return 'Hogback Woods';
+  return 'Pour Farm';
+}
+
+function buildSavePayload() {
+  return {
+    version: '20261220f',
+    locationLabel: getCurrentLocationLabel(),
+    heroId: state.heroId,
+    difficulty: state.difficulty,
+    hp: state.hp,
+    maxHp: state.maxHp,
+    xp: state.xp,
+    gold: state.gold,
+    level: state.level,
+    hero: { x: +state.hero.x.toFixed(2), z: +state.hero.z.toFixed(2), yaw: +state.hero.yaw.toFixed(3) },
+    backpack: { ...state.backpack },
+    chest: { ...state.chest },
+    equipped: { ...state.equipped },
+    discovered: { ...state.discovered },
+    quest: { ...state.quest },
+    collected: { ...state.collected },
+    doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false }
+  };
+}
+
+function saveGameToSlot(slotId, silent = false) {
+  const ok = writeSave(slotId, buildSavePayload());
+  updateTitleContinueBtn();
+  if (!pauseModal.classList.contains('hidden')) renderPauseModal();
+  if (!silent) {
+    sfx.combine();
+    showToast(ok ? ('💾 Saved to ' + (slotId === 'autosave' ? 'Auto-Save' : 'Slot ' + slotId.slice(-1)) + '!') : 'Could not save game.');
+  }
+  return ok;
+}
+
+function autoSaveGame() {
+  if (!state.started) return;
+  saveGameToSlot('autosave', true);
+}
+
+async function loadGameFromSlot(slotId) {
+  const data = readSave(slotId);
+  if (!data) { showToast('Save slot is empty.'); return false; }
+
+  state.difficulty = DIFFICULTIES[data.difficulty] ? data.difficulty : 'normal';
+  state.xp = data.xp || 0;
+  state.gold = data.gold || 0;
+  state.level = data.level || 1;
+  state.backpack = { ...(data.backpack || { healing_potion: 2 }) };
+  state.chest = { ...(data.chest || {}) };
+  state.equipped = {
+    head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null,
+    ...(data.equipped || {})
+  };
+  state.discovered = {
+    pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
+    ...(data.discovered || {})
+  };
+  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, ...(data.quest || {}) };
+  state.collected = { bucket: false, rope: false, ...(data.collected || {}) };
+
+  recalcMaxHp(false);
+  state.hp = Math.min(state.maxHp, Math.max(1, data.hp || state.maxHp));
+
+  const targetHeroId = data.heroId === 'female' ? 'female' : 'male';
+  if (state.heroId !== targetHeroId || !heroEquipMgr) {
+    await loadHeroModel(targetHeroId);
+  } else {
+    heroEquipMgr.syncEquipment(state.equipped);
+  }
+
+  state.hero.x = data.hero ? data.hero.x : LANDMARKS.spawn.x;
+  state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
+  state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
+  const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
+  heroRoot.position.set(state.hero.x, ty, state.hero.z);
+  heroRoot.rotation.y = state.hero.yaw;
+
+  if (world) {
+    if (world.syncPickups) world.syncPickups(state.collected);
+    if (world.setDoorsState && data.doors) world.setDoorsState(data.doors);
+    world.squireRingsGroup.visible = DIFFICULTIES[state.difficulty].helperRings;
+    world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
+  }
+
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.diff === state.difficulty);
+  });
+
+  closeModals();
+  closeDialogue();
+  enterWorldNow();
+  updateCamera(1, true);
+  renderer.render(scene, camera);
+  renderMaps(miniCanvas, fullCanvas, state, false, state.mapView);
+  sfx.combine();
+  showToast('📂 Loaded ' + (data.locationLabel || 'Saved Game') + ' (Lv ' + state.level + ')', 2400);
+  return true;
+}
+
+function updateTitleContinueBtn() {
+  if (!btnContinue) return;
+  const latest = getLatestSaveSlot();
+  if (latest) {
+    const sData = readSave(latest);
+    btnContinue.textContent = '▶ Continue · ' + (sData.locationLabel || 'Saved Game') + ' (Lv ' + (sData.level || 1) + ')';
+    btnContinue.classList.remove('hidden');
+  } else {
+    btnContinue.classList.add('hidden');
+  }
+}
+
+function renderPauseModal() {
+  if (!saveSlotsList) return;
+  document.querySelectorAll('.pause-diff-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.diff === state.difficulty);
+  });
+  if (btnPauseMute) {
+    btnPauseMute.textContent = sfx.muted ? '🔇 Sound: MUTED' : '🔊 Sound: ON';
+  }
+  const saves = listSaves();
+  saveSlotsList.innerHTML = '';
+  for (const slotId of SAVE_SLOTS) {
+    const sData = saves[slotId];
+    const isAuto = slotId === 'autosave';
+    const label = isAuto ? '⚡ Auto-Save' : ('💾 Slot ' + slotId.slice(-1));
+    const row = document.createElement('div');
+    row.className = 'save-slot-row' + (isAuto ? ' autosave' : '');
+    const meta = sData
+      ? (sData.locationLabel + ' · Lv ' + sData.level + ' · 🪙 ' + (sData.gold || 0) + ' · ' + formatSaveDate(sData.savedAt))
+      : 'Empty slot';
+    row.innerHTML = '<div class="save-slot-info"><strong>' + label + '</strong><span>' + meta + '</span></div><div class="save-slot-btns"></div>';
+    const btns = row.querySelector('.save-slot-btns');
+
+    if (!isAuto) {
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'mini-btn primary';
+      saveBtn.textContent = sData ? 'Overwrite' : 'Save';
+      saveBtn.onclick = () => saveGameToSlot(slotId);
+      btns.appendChild(saveBtn);
+    }
+    if (sData) {
+      const loadBtn = document.createElement('button');
+      loadBtn.className = 'mini-btn';
+      loadBtn.textContent = 'Load';
+      loadBtn.onclick = () => loadGameFromSlot(slotId);
+      btns.appendChild(loadBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'mini-btn';
+      delBtn.textContent = '✕';
+      delBtn.title = 'Delete save';
+      delBtn.onclick = () => {
+        deleteSave(slotId);
+        updateTitleContinueBtn();
+        renderPauseModal();
+        sfx.ui();
+        showToast('Deleted ' + label);
+      };
+      btns.appendChild(delBtn);
+    }
+    saveSlotsList.appendChild(row);
+  }
+}
+
+function renderShopModal() {
+  if (!shopList) return;
+  if (shopGoldLbl) shopGoldLbl.textContent = '🪙 ' + state.gold + ' Gold';
+  shopList.innerHTML = '';
+  for (const id of AARON_SHOP_ITEMS) {
+    const def = ITEMS[id];
+    if (!def) continue;
+    const owned = hasGearOwned(id);
+    const tags = formatGearTags(def).map(t => '<span class="stat-tag">' + t + '</span>').join('');
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = '<div class="item-info"><strong>' + def.icon + ' ' + def.name + tags + '</strong><span>' + def.desc + '</span></div><div class="item-btns"></div>';
+    const btns = row.querySelector('.item-btns');
+    const buyBtn = document.createElement('button');
+    buyBtn.className = 'mini-btn ' + (owned ? '' : 'primary');
+    buyBtn.textContent = owned ? 'Owned' : ('Buy · ' + def.price + 'g');
+    buyBtn.disabled = owned;
+    buyBtn.onclick = () => {
+      if (state.gold < def.price) {
+        showToast('Need ' + def.price + ' Gold (you have ' + state.gold + 'g). Defeat trail enemies or smash crates!');
+        return;
+      }
+      state.gold -= def.price;
+      addItem(id, 1);
+      sfx.pickup();
+      updateHud();
+      renderShopModal();
+      showToast('🛡️ Purchased ' + def.name + '! Open Pack to equip it.', 2600);
+    };
+    btns.appendChild(buyBtn);
+    shopList.appendChild(row);
+  }
+}
+
 function onEnemyHitHero(amount, attackerName) {
   if (heroInvulnTimer > 0) return;
   heroInvulnTimer = 0.90;
   camShake = Math.max(camShake, 0.24);
   sfx.heavyImpact();
+  const def = getHeroStats().def;
+  const finalDmg = Math.max(0, amount - Math.floor(def / 3));
+  if (finalDmg === 0) {
+    showToast('🛡️ Armor blocked hit from ' + attackerName + '!', 1200);
+    return;
+  }
   showToast('💢 Hit by ' + attackerName + '!', 1200);
-  damageHero(amount);
+  damageHero(finalDmg);
 }
 
 function damageHero(amount) {
@@ -537,9 +811,9 @@ function updateHud() {
   hudHearts.textContent = hStr;
   const pct = Math.min(100, ((state.xp % 200) / 200) * 100);
   hudXpFill.style.width = Math.max(6, pct) + '%';
-  hudXpText.textContent = 'Lv ' + state.level + ' · ' + state.xp + ' XP · 🧪 ' + (state.backpack.healing_potion || 0);
+  hudXpText.textContent = 'Lv ' + state.level + ' · ' + state.xp + ' XP · 🪙 ' + state.gold + ' · 🧪 ' + (state.backpack.healing_potion || 0);
   hudObjText.textContent = getObjectiveText();
-  if (btnMenu) btnMenu.textContent = 'Hero · ' + DIFFICULTIES[state.difficulty].label;
+  if (btnMenu) btnMenu.textContent = '☰ Menu';
   const totalItems = Object.values(state.backpack).reduce((a, b) => a + b, 0);
   packBadge.textContent = String(totalItems);
 }
@@ -573,6 +847,9 @@ function renderDialogue() {
   dlgRole.textContent = npc.role;
   dlgText.textContent = lines[idx];
   dlgNext.textContent = idx < lines.length - 1 ? 'Continue ▸' : 'Close';
+  if (dlgShop) {
+    dlgShop.classList.toggle('hidden', npc.id !== 'aaron');
+  }
   if (dlgCompanion) {
     if (npc.canFollow) {
       const following = state.companionId === npc.id;
@@ -613,7 +890,34 @@ function combineItems(a, b) {
   return false;
 }
 
+function renderPaperDoll() {
+  const stats = getHeroStats();
+  if (heroStatsBar) {
+    heroStatsBar.innerHTML =
+      '<span>⚔️ ATK <strong>' + stats.atk + '</strong></span>' +
+      '<span>🛡️ DEF <strong>' + stats.def + '</strong></span>' +
+      '<span>❤️ <strong>' + Math.floor(state.maxHp / 2) + '</strong></span>' +
+      '<span>🪙 <strong>' + state.gold + '</strong></span>';
+  }
+  for (const slotDef of EQUIPMENT_SLOTS) {
+    const btn = document.querySelector('.equip-slot[data-slot="' + slotDef.id + '"]');
+    if (!btn) continue;
+    const itemId = state.equipped[slotDef.id];
+    const item = itemId ? ITEMS[itemId] : null;
+    btn.classList.toggle('filled', !!item);
+    if (item) {
+      const sub = formatGearTags(item).join(' ');
+      btn.innerHTML = '<span class="eq-ico">' + item.icon + '</span><span class="eq-lbl">' + item.name + '</span><span class="eq-sub">' + sub + '</span>';
+      btn.title = 'Tap to unequip ' + item.name;
+    } else {
+      btn.innerHTML = '<span class="eq-ico" style="opacity:0.45">' + slotDef.emptyIcon + '</span><span class="eq-lbl" style="opacity:0.65">' + slotDef.label + '</span>';
+      btn.title = slotDef.label + ' slot (empty)';
+    }
+  }
+}
+
 function renderPackModal() {
+  renderPaperDoll();
   packList.innerHTML = '';
   const entries = Object.entries(state.backpack).filter(([, q]) => q > 0);
 
@@ -632,16 +936,25 @@ function renderPackModal() {
   }
 
   if (!entries.length) {
-    packList.innerHTML = '<div class="item-row"><div class="item-info"><span>Your backpack is empty.</span></div></div>';
+    packList.innerHTML = '<div class="item-row"><div class="item-info"><span>Your backpack is empty. Tap any equipped slot on the left to unequip.</span></div></div>';
     return;
   }
 
   for (const [id, qty] of entries) {
     const def = ITEMS[id] || { name: id, icon: '📦', desc: '' };
+    const tags = def.gear ? formatGearTags(def).map(t => '<span class="stat-tag">' + t + '</span>').join('') : '';
     const row = document.createElement('div');
     row.className = 'item-row' + (state.combineFirst === id ? ' combine-selected' : '');
-    row.innerHTML = '<div class="item-info"><strong>' + def.icon + ' ' + def.name + (qty > 1 ? ' ×' + qty : '') + '</strong><span>' + def.desc + '</span></div><div class="item-btns"></div>';
+    row.innerHTML = '<div class="item-info"><strong>' + def.icon + ' ' + def.name + (qty > 1 ? ' ×' + qty : '') + tags + '</strong><span>' + def.desc + '</span></div><div class="item-btns"></div>';
     const btns = row.querySelector('.item-btns');
+
+    if (def.gear && def.slot) {
+      const eqBtn = document.createElement('button');
+      eqBtn.className = 'mini-btn primary';
+      eqBtn.textContent = state.equipped[def.slot] ? 'Swap' : 'Equip';
+      eqBtn.onclick = () => equipItem(id);
+      btns.appendChild(eqBtn);
+    }
 
     if (def.usable) {
       const useBtn = document.createElement('button');
@@ -720,6 +1033,8 @@ function closeModals() {
   packModal.classList.add('hidden');
   chestModal.classList.add('hidden');
   mapModal.classList.add('hidden');
+  if (pauseModal) pauseModal.classList.add('hidden');
+  if (shopModal) shopModal.classList.add('hidden');
   state.combineFirst = null;
 }
 
@@ -729,6 +1044,8 @@ function openModal(which) {
   if (which === 'pack') { renderPackModal(); packModal.classList.remove('hidden'); }
   if (which === 'chest') { renderChestModal(); chestModal.classList.remove('hidden'); }
   if (which === 'map') { mapModal.classList.remove('hidden'); renderMaps(miniCanvas, fullCanvas, state, true); }
+  if (which === 'pause') { renderPauseModal(); pauseModal.classList.remove('hidden'); }
+  if (which === 'shop') { renderShopModal(); shopModal.classList.remove('hidden'); }
 }
 
 // ---- INTERACTION ----
@@ -781,9 +1098,12 @@ function interactWith(target) {
       state.quest.barnSaved = true;
       state.xp += 150;
       if (state.xp >= 200) state.level = 2;
+      addItem('eds_iron_helm', 1);
+      addItem('homestead_steel_blade', 1);
       sfx.douse();
       updateHud();
-      showToast('🔥 Barn fire doused! +150 XP — You kept your Bucket & Rope for later!', 4200);
+      autoSaveGame();
+      showToast("🔥 Barn fire doused! Earned ⛑️ Ed's Iron-Brimmed Helm & ⚔️ Homestead Steel Blade! (+150 XP)", 4500);
     } else {
       showToast('Smoke is pouring from the barn loft! Bring a Full Well Bucket of water from the Stone Well.');
     }
@@ -803,7 +1123,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'i' || k === 'b') { if (packModal.classList.contains('hidden')) openModal('pack'); else closeModals(); }
   if (k === 'm') { if (mapModal.classList.contains('hidden')) openModal('map'); else closeModals(); }
-  if (k === 'escape') { if (state.dialogue) { closeDialogue(); } else closeModals(); }
+  if (k === 'escape') {
+    if (state.dialogue) { closeDialogue(); }
+    else if (!packModal.classList.contains('hidden') || !chestModal.classList.contains('hidden') || !mapModal.classList.contains('hidden') || !pauseModal.classList.contains('hidden') || !shopModal.classList.contains('hidden')) { closeModals(); }
+    else { openModal('pause'); }
+  }
 });
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
@@ -934,6 +1258,7 @@ function checkDiscoveryZones() {
     const d = Math.hypot(state.hero.x - z.x, state.hero.z - z.z);
     if (d <= z.r) {
       state.discovered[z.id] = true;
+      autoSaveGame();
       sfx.combine();
       showToast('🗺️ Location Discovered: ' + z.name + '! (Fast Travel unlocked on Map)', 3400);
     }
@@ -1078,9 +1403,61 @@ if (btnToggleObj && hudObjective) {
     btnToggleObj.textContent = collapsed ? '▸' : '▾';
   });
 }
-btnMenu.addEventListener('click', () => {
-  sfx.ui(); titleOverlay.classList.remove('hidden'); titleOverlay.classList.add('visible');
+btnMenu.addEventListener('click', () => openModal('pause'));
+
+if (btnContinue) {
+  btnContinue.addEventListener('click', () => {
+    sfx.unlock(); sfx.ui();
+    const latest = getLatestSaveSlot();
+    if (!latest) return;
+    if (!worldReady) {
+      pendingStart = true;
+      btnContinue.textContent = 'Loading Save…';
+      return;
+    }
+    loadGameFromSlot(latest);
+  });
+}
+
+if (btnPauseResume) btnPauseResume.addEventListener('click', closeModals);
+if (btnPauseMute) {
+  btnPauseMute.addEventListener('click', () => {
+    sfx.muted = !sfx.muted;
+    if (!sfx.muted) { sfx.unlock(); sfx.ui(); }
+    renderPauseModal();
+  });
+}
+if (btnPauseTitle) {
+  btnPauseTitle.addEventListener('click', () => {
+    closeModals();
+    closeDialogue();
+    state.started = false;
+    hudEl.classList.add('hidden');
+    updateTitleContinueBtn();
+    titleOverlay.classList.remove('hidden');
+    titleOverlay.classList.add('visible');
+  });
+}
+document.querySelectorAll('.pause-diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    sfx.ui();
+    setDifficulty(btn.dataset.diff);
+    renderPauseModal();
+  });
 });
+document.querySelectorAll('.equip-slot').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const slot = btn.dataset.slot;
+    if (state.equipped[slot]) unequipSlot(slot);
+    else showToast('Equip an item from your Backpack to fill the ' + slot + ' slot.', 1800);
+  });
+});
+if (dlgShop) {
+  dlgShop.addEventListener('click', () => {
+    closeDialogue();
+    openModal('shop');
+  });
+}
 
 const btnAttack = document.getElementById('btn-attack');
 btnAttack.addEventListener('pointerdown', (e) => {
@@ -1335,7 +1712,8 @@ async function boot() {
   ]);
   world = builtWorld;
   worldReady = true;
-  btnPlay.textContent = 'Enter Pour Farm';
+  btnPlay.textContent = hasAnySave() ? 'New Game' : 'Enter Pour Farm';
+  updateTitleContinueBtn();
   if (bootStatus) bootStatus.textContent = 'Ready — tap Enter Pour Farm!';
   updateCamera(1, true);
   renderer.render(scene, camera);
@@ -1368,8 +1746,18 @@ async function boot() {
       chest: { ...state.chest },
       collected: { ...state.collected },
       companionId: state.companionId,
+      gold: state.gold,
+      equipped: { ...state.equipped },
+      stats: getHeroStats(),
+      discovered: { ...state.discovered },
       quest: { ...state.quest }
     }),
+    equipItem,
+    unequipSlot,
+    grantItem: (id, qty = 1) => addItem(id, qty),
+    saveSlot: (id) => saveGameToSlot(id, true),
+    loadSlot: (id) => loadGameFromSlot(id),
+    listSaves: () => listSaves(),
     startGame,
     setHero: (id) => loadHeroModel(id),
     setDifficulty,

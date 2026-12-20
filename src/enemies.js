@@ -3,7 +3,7 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220e';
+import { setupHumanoidAnimation } from './anim.js?v=20261220f';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -50,8 +50,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220e'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220e')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220f'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220f')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -183,7 +183,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
         e.root.visible = false;
         e.hpBar.sprite.visible = false;
         e.squireRing.visible = false;
-        results.push({ id: e.id, name: e.name, dmg, killed: true, xp: e.xp, gold: e.gold });
+        results.push({ id: e.id, kind: e.kind, name: e.name, dmg, killed: true, xp: e.xp, gold: e.gold });
       } else {
         drawHpBar(e.hpBar, e.hp / e.maxHp);
         e.hpBar.sprite.visible = true;
