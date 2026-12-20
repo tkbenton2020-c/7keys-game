@@ -1,0 +1,826 @@
+import * as THREE from '../vendor/three.module.js';
+import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219m';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219m';
+import { renderMaps } from './minimap.js?v=20261219m';
+import { sfx } from './audio.js?v=20261219m';
+
+// ---- DOM ELEMENTS ----
+const canvas = document.getElementById('game-canvas');
+const titleOverlay = document.getElementById('title-overlay');
+const hudEl = document.getElementById('hud');
+const hudPortrait = document.getElementById('hud-portrait');
+const hudHearts = document.getElementById('hud-hearts');
+const hudXpFill = document.getElementById('hud-xp-fill');
+const hudXpText = document.getElementById('hud-xp-text');
+const hudObjText = document.getElementById('hud-obj-text');
+const btnMenu = document.getElementById('btn-menu');
+const hudObjective = document.getElementById('hud-objective');
+const btnToggleObj = document.getElementById('btn-toggle-obj');
+const contextPill = document.getElementById('context-pill');
+const interactLbl = document.getElementById('interact-lbl');
+const packBadge = document.getElementById('pack-badge');
+const toastEl = document.getElementById('toast');
+
+const dlgBox = document.getElementById('dialogue-box');
+const dlgPortrait = document.getElementById('dlg-portrait');
+const dlgName = document.getElementById('dlg-name');
+const dlgRole = document.getElementById('dlg-role');
+const dlgText = document.getElementById('dlg-text');
+const dlgNext = document.getElementById('dlg-next');
+
+const packModal = document.getElementById('pack-modal');
+const packList = document.getElementById('pack-list');
+const combineBanner = document.getElementById('combine-banner');
+const chestModal = document.getElementById('chest-modal');
+const chestPackList = document.getElementById('chest-pack-list');
+const chestStoreList = document.getElementById('chest-store-list');
+const mapModal = document.getElementById('map-modal');
+const miniCanvas = document.getElementById('minimap-canvas');
+const fullCanvas = document.getElementById('fullmap-canvas');
+
+// ---- GAME STATE ----
+const state = {
+  started: false,
+  heroId: 'male',
+  difficulty: 'normal',
+  hp: 10,
+  maxHp: 10,
+  xp: 0,
+  level: 1,
+  hero: {
+    x: LANDMARKS.spawn.x,
+    z: LANDMARKS.spawn.z,
+    yaw: 0.4,
+    modelPath: HEROES[0].model,
+    moving: false
+  },
+  backpack: { healing_potion: 2 },
+  chest: {},
+  collected: { bucket: false, rope: false },
+  quest: { barnSaved: false },
+  combineFirst: null,
+  dialogue: null,
+  nearest: null,
+  zoomDist: 13.4
+};
+
+// ---- THREE.JS SETUP ----
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc9d7cf);
+scene.fog = new THREE.Fog(0xd8c79e, 34, 78);
+
+// Tight Cinematic 3/4 ARPG Camera (~41 deg elevation, Diablo / Bard's Tale / Fable framing)
+const camera = new THREE.PerspectiveCamera(41, window.innerWidth / window.innerHeight, 0.4, 98);
+
+// Golden-Hour Diablo-Meets-Fable Lighting
+const hemiLight = new THREE.HemisphereLight(0xfff1d6, 0x4b5e36, 0.96);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffe1a8, 2.55);
+sunLight.position.set(20, 24, 14);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 4;
+sunLight.shadow.camera.far = 75;
+const dShadow = 20;
+sunLight.shadow.camera.left = -dShadow;
+sunLight.shadow.camera.right = dShadow;
+sunLight.shadow.camera.top = dShadow;
+sunLight.shadow.camera.bottom = -dShadow;
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.03;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const fillLight = new THREE.DirectionalLight(0x8cb8e0, 0.42);
+fillLight.position.set(-18, 12, -16);
+scene.add(fillLight);
+
+// ---- HERO RIG & SLASH VFX ----
+const heroRoot = new THREE.Group();
+heroRoot.position.set(state.hero.x, 0, state.hero.z);
+heroRoot.rotation.y = state.hero.yaw;
+scene.add(heroRoot);
+
+let heroMeshGroup = null;
+let heroMixer = null;
+let heroActions = {};
+let activeHeroAction = null;
+
+const slashGeo = new THREE.RingGeometry(0.9, 1.85, 18, 1, -Math.PI * 0.45, Math.PI * 0.9);
+slashGeo.rotateX(-Math.PI / 2);
+const slashMat = new THREE.MeshBasicMaterial({
+  color: 0xffe08a,
+  transparent: true,
+  opacity: 0.0,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const slashMesh = new THREE.Mesh(slashGeo, slashMat);
+slashMesh.position.set(0, 1.05, 0.4);
+slashMesh.visible = false;
+heroRoot.add(slashMesh);
+
+let attackTimer = 0;
+let attackHeld = false;
+
+async function loadHeroModel(heroId) {
+  const def = HEROES.find(h => h.id === heroId) || HEROES[0];
+  state.heroId = def.id;
+  state.hero.modelPath = def.model;
+  hudPortrait.src = def.portrait;
+
+  document.querySelectorAll('.hero-option').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.hero === def.id);
+  });
+
+  const gltf = await loadGLTF(def.model);
+  if (heroMeshGroup) {
+    heroRoot.remove(heroMeshGroup);
+    heroMeshGroup = null;
+  }
+  const cloned = SkeletonUtils.clone(gltf.scene);
+  heroMeshGroup = normalizeModel(cloned, def.height);
+  heroRoot.add(heroMeshGroup);
+
+  heroMixer = new THREE.AnimationMixer(cloned);
+  heroActions = {};
+  for (const clip of gltf.animations || []) {
+    const key = clip.name.toLowerCase();
+    heroActions[key] = heroMixer.clipAction(clip);
+  }
+  const idle = heroActions.idle || Object.values(heroActions)[0];
+  if (idle) {
+    idle.play();
+    activeHeroAction = idle;
+  }
+}
+
+function setHeroAnim(name) {
+  const next = heroActions[name] || heroActions.walk || heroActions.idle;
+  if (!next || next === activeHeroAction) return;
+  if (activeHeroAction) activeHeroAction.fadeOut(0.14);
+  next.reset().fadeIn(0.14).play();
+  activeHeroAction = next;
+}
+
+function triggerAttack() {
+  if (attackTimer > 0) return;
+  sfx.unlock();
+  sfx.swing();
+  attackTimer = 0.36;
+  slashMesh.visible = true;
+  slashMat.opacity = 0.85;
+  slashMesh.rotation.y = -0.6;
+}
+
+// ---- TOAST ----
+let toastTimeout = null;
+function showToast(msg, ms = 2600) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toastEl.classList.add('hidden'), ms);
+}
+
+// ---- INVENTORY & QUEST HELPERS ----
+function addItem(id, qty = 1) {
+  state.backpack[id] = (state.backpack[id] || 0) + qty;
+  updateHud();
+}
+
+function removeItem(id, qty = 1) {
+  if (!state.backpack[id]) return false;
+  state.backpack[id] -= qty;
+  if (state.backpack[id] <= 0) delete state.backpack[id];
+  updateHud();
+  return true;
+}
+
+function hasItem(id) {
+  return (state.backpack[id] || 0) > 0;
+}
+
+function getQuestStage() {
+  if (state.quest.barnSaved) return 'saved';
+  if (hasItem('full_well_bucket')) return 'hasWater';
+  if (hasItem('well_bucket')) return 'hasWellBucket';
+  return 'start';
+}
+
+function getObjectiveText() {
+  if (state.quest.barnSaved) return 'Pour Farm Barn saved! Explore the homestead or chat with family.';
+  if (hasItem('full_well_bucket')) return 'Carry the Full Well Bucket to the smoking east barn to douse the fire!';
+  if (hasItem('well_bucket')) return 'Use the Well Bucket at the Stone Well (center-east) to draw water.';
+  if (hasItem('wooden_bucket') && hasItem('coil_of_rope')) return 'Open your Backpack and combine Wooden Bucket + Coil of Rope.';
+  if (hasItem('wooden_bucket')) return 'Find the Coil of Rope by the hay bales behind the east barn.';
+  if (hasItem('coil_of_rope')) return 'Find the Wooden Bucket by the south pasture fence near the pond.';
+  return 'Smoke rises from the east barn! Find a Wooden Bucket (south fence) & Coil of Rope (behind barn).';
+}
+
+function damageHero(amount) {
+  state.hp -= amount;
+  if (state.hp <= 0) {
+    if (hasItem('healing_potion')) {
+      removeItem('healing_potion', 1);
+      state.hp = state.maxHp;
+      sfx.potion();
+      showToast('🧪 Healing Potion used automatically! Full health restored.');
+    } else {
+      state.hp = state.maxHp;
+      state.hero.x = LANDMARKS.spawn.x;
+      state.hero.z = LANDMARKS.spawn.z;
+      heroRoot.position.set(state.hero.x, 0, state.hero.z);
+      showToast('You fainted with no potions left — revived at the Pour Farm clearing.');
+    }
+  }
+  updateHud();
+}
+
+function setDifficulty(diffId) {
+  const d = DIFFICULTIES[diffId] || DIFFICULTIES.normal;
+  state.difficulty = d.id;
+  state.maxHp = d.maxHp;
+  state.hp = Math.min(state.hp, state.maxHp);
+  if (state.hp <= 0) state.hp = state.maxHp;
+  document.querySelectorAll('.diff-btn').forEach(b => {
+    b.classList.toggle('selected', b.dataset.diff === d.id);
+  });
+  updateHud();
+}
+
+function updateHud() {
+  const fullHearts = Math.floor(state.hp / 2);
+  const halfHeart = state.hp % 2;
+  const maxHearts = Math.floor(state.maxHp / 2);
+  let hStr = '';
+  for (let i = 0; i < maxHearts; i++) {
+    if (i < fullHearts) hStr += '❤️';
+    else if (i === fullHearts && halfHeart) hStr += '💔';
+    else hStr += '🖤';
+  }
+  hudHearts.textContent = hStr;
+  const pct = Math.min(100, ((state.xp % 200) / 200) * 100);
+  hudXpFill.style.width = Math.max(6, pct) + '%';
+  hudXpText.textContent = 'Lv ' + state.level + ' · ' + state.xp + ' XP · 🧪 ' + (state.backpack.healing_potion || 0);
+  hudObjText.textContent = getObjectiveText();
+  if (btnMenu) btnMenu.textContent = 'Hero · ' + DIFFICULTIES[state.difficulty].label;
+  const totalItems = Object.values(state.backpack).reduce((a, b) => a + b, 0);
+  packBadge.textContent = String(totalItems);
+}
+
+// ---- DIALOGUE ----
+function openDialogue(npcId) {
+  const npc = POUR_FARM_NPCS.find(n => n.id === npcId);
+  if (!npc) return;
+  const stage = getQuestStage();
+  const lines = npc.dialogue[stage] || npc.dialogue.start;
+  state.dialogue = { npc, lines, idx: 0 };
+  renderDialogue();
+}
+
+function renderDialogue() {
+  if (!state.dialogue) { dlgBox.classList.add('hidden'); return; }
+  const { npc, lines, idx } = state.dialogue;
+  dlgPortrait.src = npc.portrait;
+  dlgName.textContent = npc.name;
+  dlgRole.textContent = npc.role;
+  dlgText.textContent = lines[idx];
+  dlgNext.textContent = idx < lines.length - 1 ? 'Continue ▸' : 'Close';
+  dlgBox.classList.remove('hidden');
+  sfx.talk();
+}
+
+function advanceDialogue() {
+  if (!state.dialogue) return;
+  if (state.dialogue.idx < state.dialogue.lines.length - 1) {
+    state.dialogue.idx++;
+    renderDialogue();
+  } else {
+    state.dialogue = null;
+    dlgBox.classList.add('hidden');
+  }
+}
+
+// ---- BACKPACK & COMBINE ----
+function combineItems(a, b) {
+  const pair = [a, b].sort().join('+');
+  if (pair === 'coil_of_rope+wooden_bucket' && hasItem('wooden_bucket') && hasItem('coil_of_rope')) {
+    removeItem('wooden_bucket', 1);
+    removeItem('coil_of_rope', 1);
+    addItem('well_bucket', 1);
+    state.combineFirst = null;
+    sfx.combine();
+    showToast('⛓️ Combined Wooden Bucket + Coil of Rope -> Well Bucket!');
+    renderPackModal();
+    return true;
+  }
+  return false;
+}
+
+function renderPackModal() {
+  packList.innerHTML = '';
+  const entries = Object.entries(state.backpack).filter(([, q]) => q > 0);
+
+  if (hasItem('wooden_bucket') && hasItem('coil_of_rope')) {
+    combineBanner.classList.remove('hidden');
+    combineBanner.innerHTML = '<span>🪢 + 🪣 Ready to craft <strong>Well Bucket</strong>!</span>' +
+      '<button class="mini-btn primary" id="btn-quick-combine" type="button">Combine Now</button>';
+    document.getElementById('btn-quick-combine').onclick = () => combineItems('wooden_bucket', 'coil_of_rope');
+  } else if (state.combineFirst) {
+    combineBanner.classList.remove('hidden');
+    combineBanner.innerHTML = '<span>Select another item to combine with <strong>' + ITEMS[state.combineFirst].name + '</strong></span>' +
+      '<button class="mini-btn" id="btn-cancel-combine" type="button">Cancel</button>';
+    document.getElementById('btn-cancel-combine').onclick = () => { state.combineFirst = null; renderPackModal(); };
+  } else {
+    combineBanner.classList.add('hidden');
+  }
+
+  if (!entries.length) {
+    packList.innerHTML = '<div class="item-row"><div class="item-info"><span>Your backpack is empty.</span></div></div>';
+    return;
+  }
+
+  for (const [id, qty] of entries) {
+    const def = ITEMS[id] || { name: id, icon: '📦', desc: '' };
+    const row = document.createElement('div');
+    row.className = 'item-row' + (state.combineFirst === id ? ' combine-selected' : '');
+    row.innerHTML = '<div class="item-info"><strong>' + def.icon + ' ' + def.name + (qty > 1 ? ' ×' + qty : '') + '</strong><span>' + def.desc + '</span></div><div class="item-btns"></div>';
+    const btns = row.querySelector('.item-btns');
+
+    if (def.usable) {
+      const useBtn = document.createElement('button');
+      useBtn.className = 'mini-btn primary';
+      useBtn.textContent = 'Use';
+      useBtn.onclick = () => {
+        if (id === 'healing_potion') {
+          if (state.hp >= state.maxHp) { showToast('Health is already full!'); return; }
+          removeItem('healing_potion', 1);
+          state.hp = state.maxHp;
+          sfx.potion();
+          showToast('🧪 Drank Healing Potion — full health restored!');
+          renderPackModal();
+        }
+      };
+      btns.appendChild(useBtn);
+    }
+
+    if (def.combinableWith) {
+      const combBtn = document.createElement('button');
+      combBtn.className = 'mini-btn';
+      combBtn.textContent = state.combineFirst && state.combineFirst !== id ? 'Combine Here' : 'Combine';
+      combBtn.onclick = () => {
+        if (!state.combineFirst) {
+          state.combineFirst = id;
+          renderPackModal();
+        } else if (state.combineFirst === id) {
+          state.combineFirst = null;
+          renderPackModal();
+        } else if (!combineItems(state.combineFirst, id)) {
+          showToast('Those two items do not combine.');
+          state.combineFirst = null;
+          renderPackModal();
+        }
+      };
+      btns.appendChild(combBtn);
+    }
+    packList.appendChild(row);
+  }
+}
+
+// ---- STORAGE CHEST MODAL ----
+function renderChestModal() {
+  const fillCol = (el, sourceObj, isPack) => {
+    el.innerHTML = '';
+    const entries = Object.entries(sourceObj).filter(([, q]) => q > 0);
+    if (!entries.length) {
+      el.innerHTML = '<div class="item-row"><div class="item-info"><span>' + (isPack ? 'Backpack empty' : 'Chest empty') + '</span></div></div>';
+      return;
+    }
+    for (const [id, qty] of entries) {
+      const def = ITEMS[id] || { name: id, icon: '📦' };
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = '<div class="item-info"><strong>' + def.icon + ' ' + def.name + ' ×' + qty + '</strong></div><button class="mini-btn" type="button">' + (isPack ? 'Store →' : '← Take') + '</button>';
+      row.querySelector('button').onclick = () => {
+        if (isPack) {
+          removeItem(id, 1);
+          state.chest[id] = (state.chest[id] || 0) + 1;
+        } else {
+          state.chest[id]--;
+          if (state.chest[id] <= 0) delete state.chest[id];
+          addItem(id, 1);
+        }
+        sfx.ui();
+        renderChestModal();
+      };
+      el.appendChild(row);
+    }
+  };
+  fillCol(chestPackList, state.backpack, true);
+  fillCol(chestStoreList, state.chest, false);
+}
+
+function closeModals() {
+  packModal.classList.add('hidden');
+  chestModal.classList.add('hidden');
+  mapModal.classList.add('hidden');
+  state.combineFirst = null;
+}
+
+function openModal(which) {
+  closeModals();
+  sfx.ui();
+  if (which === 'pack') { renderPackModal(); packModal.classList.remove('hidden'); }
+  if (which === 'chest') { renderChestModal(); chestModal.classList.remove('hidden'); }
+  if (which === 'map') { mapModal.classList.remove('hidden'); renderMaps(miniCanvas, fullCanvas, state, true); }
+}
+
+// ---- INTERACTION ----
+let world = null;
+
+function interactWith(target) {
+  if (!target) return;
+  sfx.unlock();
+  if (target.type === 'npc') { openDialogue(target.npcId); return; }
+  if (target.type === 'pickup' && !target.collected) {
+    target.collected = true;
+    if (target.mesh) { target.mesh.visible = false; target.mesh.userData.collected = true; }
+    if (target.itemId === 'wooden_bucket') state.collected.bucket = true;
+    if (target.itemId === 'coil_of_rope')  state.collected.rope = true;
+    addItem(target.itemId, 1);
+    sfx.pickup();
+    showToast('Picked up ' + ITEMS[target.itemId].icon + ' ' + ITEMS[target.itemId].name + '!');
+    return;
+  }
+  if (target.type === 'chest') { openModal('chest'); return; }
+  if (target.type === 'door') {
+    state.hp = state.maxHp;
+    sfx.potion();
+    updateHud();
+    showToast('🏡 Rested at Ed & Leslie\'s Farmhouse — health restored!');
+    return;
+  }
+  if (target.type === 'well') {
+    if (hasItem('well_bucket')) {
+      removeItem('well_bucket', 1);
+      addItem('full_well_bucket', 1);
+      sfx.water();
+      showToast('💧 Lowered the Well Bucket and drew cold water -> Full Well Bucket!');
+    } else if (hasItem('full_well_bucket')) {
+      showToast('Your Well Bucket is already brimming with water! Hurry to the smoking east barn.');
+    } else if (hasItem('wooden_bucket') && hasItem('coil_of_rope')) {
+      showToast('Open your Backpack first to combine the Wooden Bucket and Coil of Rope!');
+    } else {
+      showToast('The stone well is deep. You need a Wooden Bucket tied to a Coil of Rope to draw water.');
+    }
+    return;
+  }
+  if (target.type === 'barn') {
+    if (state.quest.barnSaved) {
+      showToast('The wooden barn is safe and cool. Winter hay saved!');
+    } else if (hasItem('full_well_bucket')) {
+      removeItem('full_well_bucket', 1);
+      addItem('wooden_bucket', 1);
+      addItem('coil_of_rope', 1);
+      state.quest.barnSaved = true;
+      state.xp += 150;
+      if (state.xp >= 200) state.level = 2;
+      sfx.douse();
+      updateHud();
+      showToast('🔥 Barn fire doused! +150 XP — You kept your Bucket & Rope for later!', 4200);
+    } else {
+      showToast('Smoke is pouring from the barn loft! Bring a Full Well Bucket of water from the Stone Well.');
+    }
+  }
+}
+
+// ---- INPUT ----
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (!state.started) return;
+  if (k === ' ' || k === 'j') { e.preventDefault(); triggerAttack(); }
+  if (k === 'e' || k === 'enter') {
+    if (state.dialogue) advanceDialogue();
+    else if (state.nearest) interactWith(state.nearest);
+  }
+  if (k === 'i' || k === 'b') { if (packModal.classList.contains('hidden')) openModal('pack'); else closeModals(); }
+  if (k === 'm') { if (mapModal.classList.contains('hidden')) openModal('map'); else closeModals(); }
+  if (k === 'escape') { if (state.dialogue) { state.dialogue = null; dlgBox.classList.add('hidden'); } else closeModals(); }
+});
+window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+const stickZone = document.getElementById('stick-zone');
+const stickKnob = document.getElementById('stick-knob');
+const stickVec = { x: 0, y: 0 };
+let stickPointerId = null;
+let stickCenter = { x: 0, y: 0 };
+const maxStickR = 42;
+
+function updateStick(clientX, clientY) {
+  let dx = clientX - stickCenter.x;
+  let dy = clientY - stickCenter.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxStickR) { dx = (dx / dist) * maxStickR; dy = (dy / dist) * maxStickR; }
+  stickKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+  stickVec.x = dx / maxStickR;
+  stickVec.y = dy / maxStickR;
+}
+
+stickZone.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); sfx.unlock();
+  stickPointerId = e.pointerId;
+  stickZone.setPointerCapture(e.pointerId);
+  const rect = stickZone.getBoundingClientRect();
+  stickCenter.x = rect.left + rect.width * 0.5;
+  stickCenter.y = rect.top + rect.height * 0.5;
+  updateStick(e.clientX, e.clientY);
+});
+stickZone.addEventListener('pointermove', (e) => { if (e.pointerId === stickPointerId) updateStick(e.clientX, e.clientY); });
+const resetStick = (e) => {
+  if (e.pointerId !== stickPointerId) return;
+  stickPointerId = null; stickVec.x = 0; stickVec.y = 0;
+  stickKnob.style.transform = 'translate(0px, 0px)';
+};
+stickZone.addEventListener('pointerup', resetStick);
+stickZone.addEventListener('pointercancel', resetStick);
+
+let pinchStartDist = null;
+let pinchStartZoom = state.zoomDist;
+canvas.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    pinchStartZoom = state.zoomDist;
+  }
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 2 && pinchStartDist) {
+    const cur = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    state.zoomDist = Math.max(9.0, Math.min(21.0, pinchStartZoom * (pinchStartDist / Math.max(20, cur))));
+  }
+}, { passive: true });
+canvas.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinchStartDist = null; });
+canvas.addEventListener('wheel', (e) => {
+  state.zoomDist = Math.max(9.0, Math.min(21.0, state.zoomDist + e.deltaY * 0.008));
+}, { passive: true });
+
+// ---- UI BUTTONS ----
+document.querySelectorAll('.hero-option').forEach(btn => {
+  btn.addEventListener('click', () => { sfx.unlock(); sfx.ui(); loadHeroModel(btn.dataset.hero); });
+});
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => { sfx.unlock(); sfx.ui(); setDifficulty(btn.dataset.diff); });
+});
+
+const btnPlay = document.getElementById('btn-play');
+const bootStatus = document.getElementById('boot-status');
+let worldReady = false;
+let pendingStart = false;
+
+function enterWorldNow() {
+  state.started = true;
+  titleOverlay.classList.remove('visible');
+  titleOverlay.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  updateHud();
+}
+
+function startGame() {
+  sfx.unlock(); sfx.ui();
+  if (!worldReady) {
+    pendingStart = true;
+    btnPlay.textContent = 'Entering Pour Farm…';
+    return;
+  }
+  enterWorldNow();
+}
+btnPlay.addEventListener('click', startGame);
+if (btnToggleObj && hudObjective) {
+  btnToggleObj.addEventListener('click', () => {
+    sfx.ui();
+    const collapsed = hudObjective.classList.toggle('collapsed');
+    btnToggleObj.textContent = collapsed ? '▸' : '▾';
+  });
+}
+btnMenu.addEventListener('click', () => {
+  sfx.ui(); titleOverlay.classList.remove('hidden'); titleOverlay.classList.add('visible');
+});
+
+const btnAttack = document.getElementById('btn-attack');
+btnAttack.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); attackHeld = true; btnAttack.classList.add('active'); triggerAttack();
+});
+const stopAttackHold = () => { attackHeld = false; btnAttack.classList.remove('active'); };
+btnAttack.addEventListener('pointerup', stopAttackHold);
+btnAttack.addEventListener('pointercancel', stopAttackHold);
+btnAttack.addEventListener('pointerleave', stopAttackHold);
+
+document.getElementById('btn-interact').addEventListener('click', () => {
+  if (state.dialogue) advanceDialogue();
+  else if (state.nearest) interactWith(state.nearest);
+  else showToast('Move closer to a person, chest, well, or item to interact.');
+});
+document.getElementById('btn-pack').addEventListener('click', () => openModal('pack'));
+document.getElementById('btn-map').addEventListener('click', () => openModal('map'));
+document.getElementById('btn-open-map').addEventListener('click', () => openModal('map'));
+dlgNext.addEventListener('click', advanceDialogue);
+document.querySelectorAll('.close-btn').forEach(b => b.addEventListener('click', closeModals));
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ---- MAIN LOOP ----
+const clock = new THREE.Clock();
+let mapFrame = 0;
+// Camera azimuth = 8 deg East of South, elevation = 41 deg
+const ISO_FWD = new THREE.Vector2(-0.14, -0.99).normalize();
+const ISO_RIGHT = new THREE.Vector2(0.99, -0.14).normalize();
+const camTarget = new THREE.Vector3(state.hero.x, 1.05, state.hero.z);
+
+function updateCamera(dt, instant = false) {
+  const z = state.zoomDist;
+  const lerp = instant ? 1 : Math.min(1, dt * 8.0);
+  camTarget.x += (state.hero.x - camTarget.x) * lerp;
+  camTarget.z += (state.hero.z - camTarget.z) * lerp;
+  camera.position.set(camTarget.x + z * 0.11, z * 0.602, camTarget.z + z * 0.799);
+  camera.lookAt(camTarget.x, 1.38, camTarget.z - 0.8);
+  sunLight.position.set(camTarget.x + 20, 24, camTarget.z + 14);
+  sunLight.target.position.set(camTarget.x, 0, camTarget.z);
+  sunLight.target.updateMatrixWorld();
+}
+
+function findNearestInteractable() {
+  if (!world) return null;
+  let best = null, bestD = Infinity;
+  for (const it of world.interactables) {
+    if (it.collected) continue;
+    const d = Math.hypot(it.x - state.hero.x, it.z - state.hero.z);
+    if (d <= it.radius && d < bestD) { best = it; bestD = d; }
+  }
+  return best;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const elapsed = clock.elapsedTime;
+  const uiLocked = !state.started || !!state.dialogue ||
+    !packModal.classList.contains('hidden') ||
+    !chestModal.classList.contains('hidden') ||
+    !mapModal.classList.contains('hidden');
+
+  let ix = 0, iy = 0;
+  if (!uiLocked) {
+    if (keys['w'] || keys['arrowup'])    iy -= 1;
+    if (keys['s'] || keys['arrowdown'])  iy += 1;
+    if (keys['a'] || keys['arrowleft'])  ix -= 1;
+    if (keys['d'] || keys['arrowright']) ix += 1;
+    ix += stickVec.x;
+    iy += stickVec.y;
+  }
+
+  const mag = Math.hypot(ix, iy);
+  if (mag > 0.12 && world) {
+    const clamped = Math.min(1, mag);
+    const nx = ix / mag, ny = iy / mag;
+    const wx = (ISO_RIGHT.x * nx - ISO_FWD.x * ny) * clamped;
+    const wz = (ISO_RIGHT.y * nx - ISO_FWD.y * ny) * clamped;
+    const speed = 7.4;
+    const res = world.collision.resolve(state.hero.x + wx * speed * dt, state.hero.z + wz * speed * dt, 0.55);
+    state.hero.x = res.x;
+    state.hero.z = res.z;
+    state.hero.moving = true;
+    const targetYaw = Math.atan2(wx, wz);
+    let diff = targetYaw - state.hero.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    state.hero.yaw += diff * Math.min(1, dt * 14);
+    setHeroAnim(clamped > 0.65 ? 'run' : 'walk');
+  } else {
+    state.hero.moving = false;
+    setHeroAnim('idle');
+  }
+
+  heroRoot.position.set(state.hero.x, 0, state.hero.z);
+  heroRoot.rotation.y = state.hero.yaw;
+
+  if (attackHeld && !uiLocked && attackTimer <= 0) triggerAttack();
+  if (attackTimer > 0) {
+    attackTimer -= dt;
+    const t = 1 - Math.max(0, attackTimer / 0.36);
+    slashMesh.rotation.y = -0.8 + t * 1.9;
+    slashMat.opacity = Math.max(0, (1 - t) * 0.85);
+    if (attackTimer <= 0) slashMesh.visible = false;
+  }
+
+  if (heroMixer) heroMixer.update(dt);
+  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire');
+
+  state.nearest = uiLocked ? null : findNearestInteractable();
+  if (state.nearest) {
+    contextPill.textContent = '✋ ' + state.nearest.label;
+    contextPill.classList.remove('hidden');
+    interactLbl.textContent = state.nearest.type === 'npc' ? 'Talk' : 'Use';
+  } else {
+    contextPill.classList.add('hidden');
+    interactLbl.textContent = 'Use';
+  }
+
+  updateCamera(dt, false);
+  renderer.render(scene, camera);
+  if (++mapFrame % 4 === 0) renderMaps(miniCanvas, fullCanvas, state, !mapModal.classList.contains('hidden'));
+}
+
+// ---- BOOT ----
+async function boot() {
+  updateHud();
+  // Render sunlit backdrop immediately so phone never sees a dead black screen
+  updateCamera(1, true);
+  renderer.render(scene, camera);
+  btnPlay.textContent = 'Loading Pour Farm… 0%';
+  if (bootStatus) bootStatus.textContent = 'Downloading 3D models…';
+  setLoadProgressCallback((done, total) => {
+    if (worldReady) return;
+    const pct = Math.min(99, Math.round((done / Math.max(1, total)) * 100));
+    btnPlay.textContent = (pendingStart ? 'Entering Pour Farm… ' : 'Loading Pour Farm… ') + pct + '%';
+  });
+
+  const [builtWorld] = await Promise.all([
+    buildPourFarmWorld(scene),
+    loadHeroModel('male')
+  ]);
+  world = builtWorld;
+  worldReady = true;
+  btnPlay.textContent = 'Enter Pour Farm';
+  if (bootStatus) bootStatus.textContent = 'Ready — tap Enter Pour Farm!';
+  updateCamera(1, true);
+  renderer.render(scene, camera);
+  renderMaps(miniCanvas, fullCanvas, state, false);
+  animate();
+  if (pendingStart) {
+    pendingStart = false;
+    enterWorldNow();
+  }
+
+  window.__7KEYS_DEBUG__ = {
+    ready: true,
+    getRenderInfo: () => ({
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures
+    }),
+    getState: () => ({
+      started: state.started,
+      heroId: state.heroId,
+      modelPath: state.hero.modelPath,
+      difficulty: state.difficulty,
+      squireRingsVisible: world.squireRingsGroup.visible,
+      hp: state.hp,
+      maxHp: state.maxHp,
+      xp: state.xp,
+      hero: { ...state.hero },
+      backpack: { ...state.backpack },
+      chest: { ...state.chest },
+      collected: { ...state.collected },
+      quest: { ...state.quest }
+    }),
+    startGame,
+    setHero: (id) => loadHeroModel(id),
+    setDifficulty,
+    teleport: (x, z, yaw = state.hero.yaw) => {
+      state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
+      heroRoot.position.set(x, 0, z); heroRoot.rotation.y = yaw;
+      updateCamera(1, true); renderer.render(scene, camera);
+    },
+    testCollision: (x, z) => world.collision.resolve(x, z, 0.55),
+    interactNearest: () => { const n = findNearestInteractable(); if (n) { interactWith(n); return n.id; } return null; },
+    combineItems,
+    openModal,
+    closeModals,
+    openDialogue,
+    advanceDialogue,
+    damageHero,
+    setZoom: (d) => { state.zoomDist = d; updateCamera(1, true); renderer.render(scene, camera); }
+  };
+}
+
+boot().catch((err) => {
+  console.error('Boot error:', err);
+  btnPlay.textContent = 'Load failed — Tap to Reload';
+  btnPlay.onclick = () => location.reload();
+});

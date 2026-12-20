@@ -1,0 +1,1309 @@
+import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
+import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
+import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219m';
+import { CollisionWorld } from './collision.js?v=20261219m';
+
+export const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+const gltfCache = new Map();
+let _totalLoads = 0;
+let _doneLoads = 0;
+let _progressCb = null;
+
+export function setLoadProgressCallback(cb) {
+  _progressCb = cb;
+}
+
+function loadOnceWithRetry(url, retries = 2) {
+  return new Promise((resolve, reject) => {
+    gltfLoader.load(url, resolve, undefined, (err) => {
+      if (retries > 0) {
+        setTimeout(() => {
+          loadOnceWithRetry(url, retries - 1).then(resolve, reject);
+        }, 450);
+      } else {
+        reject(err);
+      }
+    });
+  });
+}
+
+export function loadGLTF(url) {
+  if (!gltfCache.has(url)) {
+    _totalLoads++;
+    if (_progressCb) _progressCb(_doneLoads, _totalLoads);
+    const p = loadOnceWithRetry(url, 2).then((res) => {
+      _doneLoads++;
+      if (_progressCb) _progressCb(_doneLoads, _totalLoads);
+      return res;
+    });
+    gltfCache.set(url, p);
+  }
+  return gltfCache.get(url);
+}
+
+// Deterministic seeded PRNG for lush organic prop scattering
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Sculpted height function: flat across playable yard/paths/buildings, rolling wooded berms outside!
+export function getTerrainHeight(x, z) {
+  // Pond basin depression
+  const pdx = x - LANDMARKS.pond.x;
+  const pdz = z - LANDMARKS.pond.z;
+  const pd = Math.hypot(pdx, pdz);
+  if (pd < LANDMARKS.pond.r + 1.8) {
+    const t = Math.max(0, 1 - pd / (LANDMARKS.pond.r + 1.8));
+    return -0.55 * t * t;
+  }
+
+  // Rolling wooded berms outside the 72x72m playable homestead
+  const edge = Math.max(Math.abs(x), Math.abs(z));
+  if (edge > 34.5) {
+    const t = Math.min(1, (edge - 34.5) / 20.0);
+    const smooth = t * t * (3 - 2 * t);
+    const hills = 2.4 + Math.sin(x * 0.13 + 0.8) * 1.15 + Math.cos(z * 0.11 - 0.5) * 1.1 + Math.sin((x + z) * 0.08) * 0.7;
+    return smooth * Math.max(0.8, hills);
+  }
+
+  return 0;
+}
+
+// Normalize any GLB into a grounded Group of exact targetHeight (meters)
+export function normalizeModel(sceneObj, targetHeight, castShadow = true, receiveShadow = true) {
+  const wrapper = new THREE.Group();
+  wrapper.add(sceneObj);
+  sceneObj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(sceneObj);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const scale = size.y > 0.0001 ? targetHeight / size.y : 1;
+  sceneObj.scale.multiplyScalar(scale);
+  sceneObj.updateMatrixWorld(true);
+
+  const box2 = new THREE.Box3().setFromObject(sceneObj);
+  const center2 = new THREE.Vector3();
+  box2.getCenter(center2);
+  sceneObj.position.x -= center2.x;
+  sceneObj.position.z -= center2.z;
+  sceneObj.position.y -= box2.min.y;
+
+  sceneObj.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = castShadow;
+      child.receiveShadow = receiveShadow;
+      child.frustumCulled = true;
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          m.side = THREE.FrontSide;
+          if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.18);
+          if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.58);
+        }
+      }
+    }
+  });
+  return wrapper;
+}
+
+// Build InstancedMesh group from any single- or multi-primitive scenery GLB
+async function buildInstancedScenery(url, targetHeight, transforms, castShadow = true, colorTints = null) {
+  const gltf = await loadGLTF(url);
+  gltf.scene.updateMatrixWorld(true);
+  const srcMeshes = [];
+  gltf.scene.traverse((c) => { if (c.isMesh) srcMeshes.push(c); });
+  if (!srcMeshes.length || !transforms.length) return null;
+
+  // Compute combined bounding box across all primitives so multi-mesh models align perfectly
+  const fullBox = new THREE.Box3().setFromObject(gltf.scene);
+  const fullSize = new THREE.Vector3();
+  const fullCenter = new THREE.Vector3();
+  fullBox.getSize(fullSize);
+  fullBox.getCenter(fullCenter);
+  const s = fullSize.y > 0.0001 ? targetHeight / fullSize.y : 1;
+
+  const group = new THREE.Group();
+  const dummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color();
+
+  for (const srcMesh of srcMeshes) {
+    const geom = srcMesh.geometry.clone();
+    geom.applyMatrix4(srcMesh.matrixWorld);
+    geom.translate(-fullCenter.x, -fullBox.min.y, -fullCenter.z);
+    geom.scale(s, s, s);
+    geom.computeBoundingSphere();
+
+    const mat = srcMesh.material.clone();
+    mat.side = THREE.FrontSide;
+    if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.16);
+    if (typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.65);
+
+    const inst = new THREE.InstancedMesh(geom, mat, transforms.length);
+    inst.castShadow = castShadow;
+    inst.receiveShadow = true;
+
+    for (let i = 0; i < transforms.length; i++) {
+      const t = transforms[i];
+      const y = t.y !== undefined ? t.y : getTerrainHeight(t.x, t.z);
+      dummy.position.set(t.x, y, t.z);
+      dummy.rotation.set(t.rotX || 0, t.rotY || 0, t.rotZ || 0);
+      const sc = t.scale || 1;
+      dummy.scale.set(sc, sc * (t.scaleY || 1), sc);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      if (colorTints) {
+        tmpColor.setHex(colorTints[i % colorTints.length]);
+        inst.setColorAt(i, tmpColor);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    group.add(inst);
+  }
+  return group;
+}
+
+function loadTex(url) {
+  return new Promise((resolve, reject) => {
+    const loader = new THREE.TextureLoader();
+    loader.load(url, (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      resolve(tex);
+    }, undefined, reject);
+  });
+}
+
+// High-detail procedural weathered medieval cobblestone texture (512x512, seamless)
+function createCobblestoneTexture() {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+
+  // Warm mossy-earth mortar base
+  ctx.fillStyle = '#4a4538';
+  ctx.fillRect(0, 0, size, size);
+
+  const rand = mulberry32(7711);
+  // Subtle mossy speckles in mortar
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = rand() > 0.45 ? 'rgba(68, 86, 46, 0.35)' : 'rgba(92, 78, 56, 0.35)';
+    ctx.fillRect(rand() * size, rand() * size, 3 + rand() * 5, 3 + rand() * 5);
+  }
+
+  // Interlocking stone courses (seamless wrap)
+  const rows = 8;
+  const rowH = size / rows;
+  const palette = ['#8f8778', '#7d7567', '#9c9281', '#746c5f', '#a69a86', '#867f70'];
+  for (let r = 0; r < rows; r++) {
+    const cols = 6 + (r % 2);
+    const colW = size / cols;
+    const offset = (r % 2) * (colW * 0.48);
+    for (let col = -1; col <= cols; col++) {
+      const sx = col * colW + offset + (rand() - 0.5) * 4;
+      const sy = r * rowH + (rand() - 0.5) * 3;
+      const sw = colW - 7 - rand() * 3;
+      const sh = rowH - 7 - rand() * 3;
+      const rad = 7 + rand() * 5;
+      const base = palette[Math.floor(rand() * palette.length)];
+
+      // Drop shadow edge
+      ctx.fillStyle = 'rgba(26, 22, 16, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(sx + 2, sy + 3, sw, sh, rad);
+      ctx.fill();
+
+      // Main stone body
+      ctx.fillStyle = base;
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sw, sh, rad);
+      ctx.fill();
+
+      // Top-left sunlit bevel highlight
+      ctx.fillStyle = 'rgba(255, 244, 214, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(sx + 3, sy + 2, sw - 8, sh * 0.38, rad * 0.6);
+      ctx.fill();
+
+      // Fine grain speckle on stone
+      for (let g = 0; g < 8; g++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,250,235,0.08)' : 'rgba(30,24,18,0.12)';
+        ctx.fillRect(sx + 4 + rand() * (sw - 8), sy + 4 + rand() * (sh - 8), 3, 2);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// Splat Map (512x512 linear): R = Packed Dirt Trail, G = Weathered Cobblestone, B = Forest Floor / Pond Bank
+function createSplatMap(worldSpan) {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+
+  // Pure black = 100% meadow grass
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, size, size);
+
+  const wx = (x) => ((x + worldSpan * 0.5) / worldSpan) * size;
+  const wz = (z) => ((z + worldSpan * 0.5) / worldSpan) * size;
+  const ws = (m) => (m / worldSpan) * size;
+
+  // Use additive screen blending so R, G, B channels compose cleanly
+  ctx.globalCompositeOperation = 'lighter';
+
+  // B CHANNEL: Rich dark mossy forest floor outside play yard + pond bank
+  const edgeGrad = ctx.createRadialGradient(size / 2, size / 2, size * 0.28, size / 2, size / 2, size * 0.52);
+  edgeGrad.addColorStop(0, 'rgba(0, 0, 255, 0)');
+  edgeGrad.addColorStop(0.75, 'rgba(0, 0, 255, 0.35)');
+  edgeGrad.addColorStop(1, 'rgba(0, 0, 255, 0.92)');
+  ctx.fillStyle = edgeGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Pond shoreline mud/sand (R + B)
+  const pond = LANDMARKS.pond;
+  const pg = ctx.createRadialGradient(wx(pond.x), wz(pond.z), ws(pond.r * 0.7), wx(pond.x), wz(pond.z), ws(pond.r + 3.2));
+  pg.addColorStop(0, 'rgba(180, 0, 140, 0.95)');
+  pg.addColorStop(0.65, 'rgba(195, 0, 75, 0.75)');
+  pg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = pg;
+  ctx.beginPath();
+  ctx.arc(wx(pond.x), wz(pond.z), ws(pond.r + 3.2), 0, Math.PI * 2);
+  ctx.fill();
+
+  // R CHANNEL: Winding packed-dirt trails connecting all landmarks
+  const paintDirtTrail = (pts, widthM) => {
+    const stroke = (w, alpha) => {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 0, 0, ${alpha})`;
+      ctx.lineWidth = ws(w);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(wx(pts[0][0]), wz(pts[0][1]));
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+        const mz = (pts[i][1] + pts[i + 1][1]) * 0.5;
+        ctx.quadraticCurveTo(wx(pts[i][0]), wz(pts[i][1]), wx(mx), wz(mz));
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(wx(last[0]), wz(last[1]));
+      ctx.stroke();
+      ctx.restore();
+    };
+    stroke(widthM + 1.8, 0.35);
+    stroke(widthM, 0.78);
+  };
+
+  // Courtyard -> Barn -> Hay Bales
+  paintDirtTrail([[3.0, 0.2], [8.0, -3.5], [11.5, -6.5], [19.5, -8.5], [22.4, -11.8]], 3.2);
+  // Courtyard -> South Pond Trail -> Bucket
+  paintDirtTrail([[0, 2.5], [-2.8, 9.0], [-6.2, 16.5], [-7.6, 24.5]], 2.9);
+  // Courtyard -> West Pasture Gate
+  paintDirtTrail([[-2.5, 2.2], [-9.0, 3.0], [-14.8, 3.5]], 2.8);
+  // Barn forecourt dirt apron
+  const paintDirtSpot = (x, z, r) => {
+    const g = ctx.createRadialGradient(wx(x), wz(z), ws(r * 0.3), wx(x), wz(z), ws(r));
+    g.addColorStop(0, 'rgba(255, 0, 0, 0.85)');
+    g.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(wx(x), wz(z), ws(r), 0, Math.PI * 2);
+    ctx.fill();
+  };
+  paintDirtSpot(12.0, -7.2, 6.2);
+  paintDirtSpot(-7.6, 24.5, 3.2);
+
+  // G CHANNEL: Crisp weathered cobblestone courtyard, well apron, and farmhouse porch walkway
+  // Switch back to source-over on green so cobblestone cleanly replaces dirt under courtyard
+  ctx.globalCompositeOperation = 'source-over';
+  const paintCobbleSpot = (x, z, r) => {
+    const g = ctx.createRadialGradient(wx(x), wz(z), ws(r * 0.42), wx(x), wz(z), ws(r));
+    g.addColorStop(0, 'rgba(0, 255, 0, 0.96)');
+    g.addColorStop(0.7, 'rgba(0, 220, 0, 0.65)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(wx(x), wz(z), ws(r), 0, Math.PI * 2);
+    ctx.fill();
+  };
+  paintCobbleSpot(0.5, 1.5, 4.8);         // Spawn courtyard hub
+  paintCobbleSpot(5.4, -1.6, 3.8);        // Stone Well cobble apron
+  paintCobbleSpot(-7.2, -5.0, 4.8);       // Farmhouse porch & yard
+  // Cobble walkway from courtyard to farmhouse porch
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0, 240, 0, 0.85)';
+  ctx.lineWidth = ws(2.8);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(wx(0), wz(2));
+  ctx.quadraticCurveTo(wx(-3.2), wz(-1.6), wx(-7.0), wz(-4.6));
+  ctx.stroke();
+  // Cobble link from courtyard to Stone Well
+  ctx.lineWidth = ws(2.4);
+  ctx.beginPath();
+  ctx.moveTo(wx(0.5), wz(1.5));
+  ctx.lineTo(wx(5.4), wz(-1.6));
+  ctx.stroke();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+// Build 1-draw-call swaying 3D grass tufts (InstancedMesh)
+function createInstancedGrass(uniforms, avoidZones) {
+  // 5 tapered blades arranged in a lush natural tuft
+  const positions = [];
+  const normals = [];
+  const colors = [];
+  const indices = [];
+
+  const bladeDefs = [
+    { angle: 0.0,   lean: 0.14, h: 0.44, w: 0.075, ox: 0.0,   oz: 0.0 },
+    { angle: 1.25,  lean: 0.17, h: 0.38, w: 0.068, ox: 0.06,  oz: 0.04 },
+    { angle: 2.5,   lean: 0.15, h: 0.48, w: 0.072, ox: -0.05, oz: 0.05 },
+    { angle: 3.8,   lean: 0.18, h: 0.36, w: 0.066, ox: -0.06, oz: -0.04 },
+    { angle: 5.05,  lean: 0.16, h: 0.42, w: 0.070, ox: 0.05,  oz: -0.05 },
+  ];
+
+  const baseCol = new THREE.Color(0x4a732a);
+  const tipCol = new THREE.Color(0xb8d45c);
+
+  let vi = 0;
+  for (const b of bladeDefs) {
+    const ca = Math.cos(b.angle), sa = Math.sin(b.angle);
+    const lx = -sa * b.lean, lz = ca * b.lean;
+    // 3 vertices per blade (base-left, base-right, tip)
+    positions.push(
+      b.ox - ca * b.w, 0.0, b.oz - sa * b.w,
+      b.ox + ca * b.w, 0.0, b.oz + sa * b.w,
+      b.ox + lx,       b.h, b.oz + lz
+    );
+    normals.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    colors.push(
+      baseCol.r, baseCol.g, baseCol.b,
+      baseCol.r, baseCol.g, baseCol.b,
+      tipCol.r,  tipCol.g,  tipCol.b
+    );
+    indices.push(vi, vi + 1, vi + 2);
+    vi += 3;
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geom.setIndex(indices);
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    emissive: new THREE.Color(0x2d4818),
+    emissiveIntensity: 0.55,
+    roughness: 0.90,
+    metalness: 0.0,
+    side: THREE.DoubleSide
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec4 gInstW = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float gSway = sin(uTime * 2.1 + gInstW.x * 0.45 + gInstW.z * 0.38) * 0.16 * transformed.y;
+          transformed.x += gSway;
+          transformed.z += gSway * 0.45;
+        #endif
+      `);
+  };
+
+  const rand = mulberry32(4242);
+  const pts = [];
+  const isBlocked = (x, z) => {
+    for (const a of avoidZones) {
+      if (Math.hypot(x - a.x, z - a.z) < a.r) return true;
+    }
+    return false;
+  };
+
+  // Cluster ~580 lush soft grass tufts in natural clumps (3-4 tufts per clump) around meadow & edges
+  for (let i = 0; i < 380 && pts.length < 580; i++) {
+    const cx = (rand() - 0.5) * 68;
+    const cz = (rand() - 0.5) * 68;
+    if (isBlocked(cx, cz)) continue;
+    const count = 2 + Math.floor(rand() * 3);
+    for (let k = 0; k < count && pts.length < 580; k++) {
+      const x = cx + (rand() - 0.5) * 1.15;
+      const z = cz + (rand() - 0.5) * 1.15;
+      if (isBlocked(x, z)) continue;
+      pts.push({ x, z, rotY: rand() * Math.PI * 2, sc: 0.72 + rand() * 0.65, sy: 0.55 + rand() * 0.45 });
+    }
+  }
+
+  const inst = new THREE.InstancedMesh(geom, mat, pts.length);
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+  const tints = [0xffffff, 0xeef5d2, 0xd8e8b8, 0xf5e8b2, 0xcde0a8];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    dummy.position.set(p.x, getTerrainHeight(p.x, p.z) - 0.02, p.z);
+    dummy.rotation.set(0, p.rotY, 0);
+    dummy.scale.set(p.sc, p.sc * p.sy, p.sc);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+    c.setHex(tints[i % tints.length]);
+    inst.setColorAt(i, c);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+// Build 1-draw-call Wildflower Clusters (InstancedMesh)
+function createWildflowers(avoidZones) {
+  const geom = new THREE.OctahedronGeometry(0.062, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.80, metalness: 0.0, emissive: 0x332b14, emissiveIntensity: 0.25 });
+  const rand = mulberry32(9917);
+  const pts = [];
+
+  // Hand-placed flowerbeds tucked into grass near farmhouse garden & bushes (off cobblestone!)
+  const bedCenters = [
+    [-14.2, -5.8], [-12.5, -5.2], [-2.8, -8.8],
+    [8.2, -2.8], [-6.2, 5.4], [5.8, 6.2],
+    [-10.8, 13.8], [-19.8, 13.2], [-10.5, 22.8]
+  ];
+  for (const [bx, bz] of bedCenters) {
+    for (let k = 0; k < 5; k++) {
+      const x = bx + (rand() - 0.5) * 1.5;
+      const z = bz + (rand() - 0.5) * 1.5;
+      if (avoidZones.some(a => Math.hypot(x - a.x, z - a.z) < a.r)) continue;
+      pts.push({ x, z, sc: 0.7 + rand() * 0.5 });
+    }
+  }
+  // Natural meadow blooms
+  for (let i = 0; i < 240 && pts.length < 130; i++) {
+    const x = (rand() - 0.5) * 60;
+    const z = (rand() - 0.5) * 60;
+    if (avoidZones.some(a => Math.hypot(x - a.x, z - a.z) < a.r)) continue;
+    pts.push({ x, z, sc: 0.65 + rand() * 0.5 });
+  }
+
+  const inst = new THREE.InstancedMesh(geom, mat, pts.length);
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+  const palette = [0xf5d44c, 0xfff4d8, 0xe8b24c, 0xffe680];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    dummy.position.set(p.x, getTerrainHeight(p.x, p.z) + 0.08 * p.sc, p.z);
+    dummy.rotation.set(rand(), rand() * Math.PI, rand());
+    dummy.scale.set(p.sc, p.sc * 0.65, p.sc);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+    c.setHex(palette[i % palette.length]);
+    inst.setColorAt(i, c);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.instanceColor.needsUpdate = true;
+  return inst;
+}
+
+// Build 1-draw-call Pond Shoreline Reeds / Cattails
+function createPondReeds() {
+  const geom = new THREE.CylinderGeometry(0.025, 0.045, 1.05, 5);
+  geom.translate(0, 0.52, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x5c7c32, roughness: 0.85 });
+  const rand = mulberry32(3105);
+  const pond = LANDMARKS.pond;
+  const pts = [];
+  for (let i = 0; i < 68; i++) {
+    const ang = (i / 68) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+    // Leave small clear viewing gap on the SE shore facing the bucket trail
+    if (ang > 0.35 && ang < 0.95) continue;
+    const rad = pond.r - 0.35 + rand() * 0.95;
+    pts.push({
+      x: pond.x + Math.cos(ang) * rad,
+      z: pond.z + Math.sin(ang) * rad,
+      rotY: rand() * Math.PI * 2,
+      tiltX: (rand() - 0.5) * 0.25,
+      tiltZ: (rand() - 0.5) * 0.25,
+      sc: 0.75 + rand() * 0.65
+    });
+  }
+  const inst = new THREE.InstancedMesh(geom, mat, pts.length);
+  inst.castShadow = false;
+  inst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    dummy.position.set(p.x, -0.05, p.z);
+    dummy.rotation.set(p.tiltX, p.rotY, p.tiltZ);
+    dummy.scale.set(1, p.sc, 1);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  return inst;
+}
+
+// Create a recognizable braided hemp Coil of Rope pickup mesh
+function createRopePickupMesh() {
+  const g = new THREE.Group();
+  const ropeMat = new THREE.MeshStandardMaterial({
+    color: 0xc99c58,
+    roughness: 0.84,
+    metalness: 0.04
+  });
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32 - i * 0.03, 0.075, 8, 20), ropeMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.08 + i * 0.11;
+    ring.castShadow = true;
+    ring.receiveShadow = true;
+    g.add(ring);
+  }
+  return g;
+}
+
+// Subtle Squire-only ground helper ring (ONLY visible on Squire difficulty!)
+function createSquireRing(radius = 1.35, color = 0xf4c84a) {
+  const geo = new THREE.RingGeometry(radius - 0.15, radius, 28);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = 0.06;
+  return m;
+}
+
+// Soft radial glow texture for warm lantern halos & sunlit dust motes
+function createGlowSpriteTex(innerHex, outerRgba) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, innerHex);
+  g.addColorStop(0.45, outerRgba);
+  g.addColorStop(1, 'rgba(255, 190, 90, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export async function buildPourFarmWorld(scene) {
+  const collision = new CollisionWorld(LANDMARKS.playHalf);
+  const interactables = [];
+  const animatedMixers = [];
+  const npcObjects = [];
+  const animalEntities = [];
+  const shaderUniforms = { uTime: { value: 0 } };
+
+  // 1. SCULPTED MULTI-TEXTURE SPLAT TERRAIN (1 draw call, crisp tiled grass/dirt/cobblestone!)
+  const worldSpan = 120;
+  const [grassTex, dirtTex] = await Promise.all([
+    loadTex('./assets/tex/leafy_grass_diff.webp'),
+    loadTex('./assets/tex/rocky_trail_diff.jpg')
+  ]);
+  const cobbleTex = createCobblestoneTexture();
+  const splatTex = createSplatMap(worldSpan);
+
+  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 52, 52);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    posAttr.setY(i, getTerrainHeight(vx, vz));
+  }
+  terrainGeo.computeVertexNormals();
+
+  const terrainMat = new THREE.MeshStandardMaterial({
+    map: splatTex,
+    roughness: 0.90,
+    metalness: 0.0
+  });
+  terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrassTex = { value: grassTex };
+    shader.uniforms.uDirtTex = { value: dirtTex };
+    shader.uniforms.uCobbleTex = { value: cobbleTex };
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_pars_fragment>', `
+        #include <map_pars_fragment>
+        uniform sampler2D uGrassTex;
+        uniform sampler2D uDirtTex;
+        uniform sampler2D uCobbleTex;
+      `)
+      .replace('#include <map_fragment>', `
+        #ifdef USE_MAP
+          vec4 splat = texture2D( map, vMapUv );
+          vec3 grassCol  = texture2D( uGrassTex,  vMapUv * 26.0 ).rgb;
+          vec3 dirtCol   = texture2D( uDirtTex,   vMapUv * 24.0 ).rgb;
+          vec3 cobbleCol = texture2D( uCobbleTex, vMapUv * 30.0 ).rgb;
+
+          // Macro sunlit meadow mottling so grass feels lush & hand-painted
+          float m1 = sin(vMapUv.x * 29.0) * cos(vMapUv.y * 23.0) * 0.5 + 0.5;
+          float m2 = sin((vMapUv.x * 17.0) + (vMapUv.y * 19.0)) * 0.5 + 0.5;
+          grassCol *= mix(vec3(0.56, 0.86, 0.42), vec3(0.84, 0.98, 0.52), m1 * 0.6 + m2 * 0.4);
+          dirtCol  *= vec3(1.05, 0.88, 0.70);
+
+          float wCobble = clamp(splat.g, 0.0, 1.0);
+          float wDirt   = clamp(splat.r * (1.0 - wCobble * 0.85), 0.0, 1.0);
+          float wForest = clamp(splat.b, 0.0, 1.0);
+          float wGrass  = max(0.0, 1.0 - wDirt - wCobble);
+
+          vec3 groundCol = grassCol * wGrass + dirtCol * wDirt + cobbleCol * wCobble;
+          groundCol = mix(groundCol, groundCol * vec3(0.55, 0.66, 0.46), wForest * 0.72);
+          diffuseColor.rgb *= groundCol;
+        #endif
+      `);
+  };
+
+  const ground = new THREE.Mesh(terrainGeo, terrainMat);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // 2. ANIMATED FARM POND (South-West: -15.5, 18.5) — solid water collision, NO floating bridge
+  const pond = LANDMARKS.pond;
+  const pondCanvas = document.createElement('canvas');
+  pondCanvas.width = 256; pondCanvas.height = 256;
+  const pctx = pondCanvas.getContext('2d');
+  const pg = pctx.createRadialGradient(120, 118, 16, 128, 128, 126);
+  pg.addColorStop(0.0, '#164252');
+  pg.addColorStop(0.48, '#1e6274');
+  pg.addColorStop(0.80, '#36878e');
+  pg.addColorStop(0.94, '#6aa69b');
+  pg.addColorStop(1.0, 'rgba(130, 178, 152, 0.35)');
+  pctx.fillStyle = pg;
+  pctx.fillRect(0, 0, 256, 256);
+  const pRand = mulberry32(5051);
+  // Soft organic dappled water caustics & lily-pad tone variation
+  for (let i = 0; i < 65; i++) {
+    const a = pRand() * Math.PI * 2;
+    const rr = pRand() * 98;
+    const rx = 128 + Math.cos(a) * rr;
+    const ry = 128 + Math.sin(a) * rr;
+    pctx.fillStyle = pRand() > 0.45 ? 'rgba(190, 238, 240, 0.09)' : 'rgba(15, 55, 65, 0.14)';
+    pctx.beginPath();
+    pctx.ellipse(rx, ry, 8 + pRand() * 14, 3 + pRand() * 5, pRand() * Math.PI, 0, Math.PI * 2);
+    pctx.fill();
+  }
+  const pondTex = new THREE.CanvasTexture(pondCanvas);
+  pondTex.colorSpace = THREE.SRGBColorSpace;
+  const pondMat = new THREE.MeshStandardMaterial({
+    map: pondTex,
+    roughness: 0.36,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.94
+  });
+  const pondMesh = new THREE.Mesh(new THREE.CircleGeometry(pond.r, 36), pondMat);
+  pondMesh.rotation.x = -Math.PI / 2;
+  pondMesh.position.set(pond.x, 0.02, pond.z);
+  pondMesh.receiveShadow = true;
+  scene.add(pondMesh);
+  collision.addCircle(pond.x, pond.z, pond.r - 0.35, 'pond_water');
+
+  // 3. LOAD MAJOR LANDMARKS IN PARALLEL
+  const [
+    houseGltf, barnGltf, wellGltf, chestGltf,
+    signGltf, cartGltf, bucketGltf
+  ] = await Promise.all([
+    loadGLTF('./assets/models/scenery/farmhouse_cottage.glb'),
+    loadGLTF('./assets/models/scenery/wooden_barn.glb'),
+    loadGLTF('./assets/models/scenery/stone_wishing_well.glb'),
+    loadGLTF('./assets/models/scenery/storage_chest.glb'),
+    loadGLTF('./assets/models/scenery/wooden_signpost.glb'),
+    loadGLTF('./assets/models/scenery/supply_cart.glb'),
+    loadGLTF('./assets/models/weapons/well_water_bucket.glb')
+  ]);
+
+  // Farmhouse Cottage (NW: -10.5, -10.8) — prominently framed at spawn!
+  const farmhouse = normalizeModel(houseGltf.scene.clone(), 7.6);
+  farmhouse.position.set(LANDMARKS.farmhouse.x, 0, LANDMARKS.farmhouse.z);
+  farmhouse.rotation.y = 0.42;
+  scene.add(farmhouse);
+  collision.addBox(LANDMARKS.farmhouse.x, LANDMARKS.farmhouse.z, 9.0, 6.8, 'farmhouse_wall');
+
+  // Warm cozy porch & hearth light near farmhouse
+  const hearthLight = new THREE.PointLight(0xffb454, 3.2, 16, 1.5);
+  hearthLight.position.set(LANDMARKS.farmhouse.x + 2.6, 3.0, LANDMARKS.farmhouse.z + 3.8);
+  scene.add(hearthLight);
+
+  // Subtle white hearth chimney smoke rising from farmhouse
+  const chimneyParticles = [];
+  const puffGeo = new THREE.SphereGeometry(0.45, 7, 5);
+  const chimneyMat = new THREE.MeshBasicMaterial({
+    color: 0xf4eee2,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false
+  });
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(puffGeo, chimneyMat.clone());
+    m.userData = { phase: i / 6, speed: 0.22 + (i % 3) * 0.03 };
+    scene.add(m);
+    chimneyParticles.push(m);
+  }
+
+  // Exact Farmhouse Doorway Trigger
+  interactables.push({
+    id: 'farmhouse_door',
+    type: 'door',
+    label: 'Farmhouse Door',
+    x: LANDMARKS.farmhouse.doorX,
+    z: LANDMARKS.farmhouse.doorZ,
+    radius: 2.5
+  });
+
+  // Unlimited Storage Chest beside Farmhouse Porch
+  const chest = normalizeModel(chestGltf.scene.clone(), 1.15);
+  chest.position.set(LANDMARKS.chest.x, 0, LANDMARKS.chest.z);
+  chest.rotation.y = 0.5;
+  scene.add(chest);
+  collision.addBox(LANDMARKS.chest.x, LANDMARKS.chest.z, 1.5, 1.1, 'storage_chest');
+  interactables.push({
+    id: 'storage_chest',
+    type: 'chest',
+    label: 'Unlimited Storage Chest',
+    x: LANDMARKS.chest.x,
+    z: LANDMARKS.chest.z,
+    radius: 2.6
+  });
+
+  // Central Courtyard Stone Wishing Well (5.4, -1.6)
+  const well = normalizeModel(wellGltf.scene.clone(), 3.2);
+  well.position.set(LANDMARKS.well.x, 0, LANDMARKS.well.z);
+  well.rotation.y = -0.35;
+  scene.add(well);
+  collision.addCircle(LANDMARKS.well.x, LANDMARKS.well.z, LANDMARKS.well.r, 'stone_well');
+  interactables.push({
+    id: 'stone_well',
+    type: 'well',
+    label: 'Stone Well',
+    x: LANDMARKS.well.x,
+    z: LANDMARKS.well.z,
+    radius: 3.3
+  });
+
+  // East Smoking Wooden Barn (14.5, -9.5) — visible on the right at spawn!
+  const barn = normalizeModel(barnGltf.scene.clone(), 7.8);
+  barn.position.set(LANDMARKS.barn.x, 0, LANDMARKS.barn.z);
+  barn.rotation.y = -0.45;
+  scene.add(barn);
+  collision.addBox(LANDMARKS.barn.x, LANDMARKS.barn.z, 9.8, 7.2, 'barn_wall');
+  interactables.push({
+    id: 'smoking_barn',
+    type: 'barn',
+    label: 'Smoking Barn',
+    x: LANDMARKS.barn.interactX,
+    z: LANDMARKS.barn.interactZ,
+    radius: 4.4
+  });
+
+  // Unmistakable Barn Smoke Plume + Warm Firelight & Embers (natural world clue!)
+  const smokeGroup = new THREE.Group();
+  const smokeParticles = [];
+  const smokeGeo = new THREE.SphereGeometry(1.0, 8, 6);
+  const smokeMat = new THREE.MeshBasicMaterial({
+    color: 0x2a2422,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false
+  });
+  const emberMat = new THREE.MeshBasicMaterial({
+    color: 0xff7b22,
+    transparent: true,
+    opacity: 0.90,
+    depthWrite: false
+  });
+  for (let i = 0; i < 16; i++) {
+    const isEmber = i >= 11;
+    const m = new THREE.Mesh(smokeGeo, isEmber ? emberMat.clone() : smokeMat.clone());
+    m.userData = {
+      phase: i / 16,
+      isEmber,
+      ox: (Math.sin(i * 2.7) * 1.1),
+      oz: (Math.cos(i * 3.1) * 1.1),
+      speed: isEmber ? 0.55 + (i % 3) * 0.1 : 0.28 + (i % 4) * 0.04
+    };
+    smokeGroup.add(m);
+    smokeParticles.push(m);
+  }
+  const barnFireLight = new THREE.PointLight(0xff6b1c, 5.2, 18, 1.4);
+  barnFireLight.position.set(LANDMARKS.barn.x - 1.6, 4.6, LANDMARKS.barn.z + 1.4);
+  smokeGroup.add(barnFireLight);
+  scene.add(smokeGroup);
+
+  // 4. PICKUPS (Meaningfully away from NPCs!)
+  // Wooden Bucket at south pasture fence (-7.6, 24.5)
+  const bucketPickup = normalizeModel(bucketGltf.scene.clone(), 0.78);
+  bucketPickup.position.set(LANDMARKS.bucket.x, 0, LANDMARKS.bucket.z);
+  scene.add(bucketPickup);
+  const bucketInteract = {
+    id: 'pickup_bucket',
+    type: 'pickup',
+    itemId: 'wooden_bucket',
+    label: 'Wooden Bucket',
+    x: LANDMARKS.bucket.x,
+    z: LANDMARKS.bucket.z,
+    radius: 2.5,
+    mesh: bucketPickup,
+    collected: false
+  };
+  interactables.push(bucketInteract);
+
+  // Coil of Rope by hay bales behind smoking barn (22.4, -11.8)
+  const ropePickup = createRopePickupMesh();
+  ropePickup.position.set(LANDMARKS.rope.x, 0, LANDMARKS.rope.z);
+  scene.add(ropePickup);
+  const ropeInteract = {
+    id: 'pickup_rope',
+    type: 'pickup',
+    itemId: 'coil_of_rope',
+    label: 'Coil of Rope',
+    x: LANDMARKS.rope.x,
+    z: LANDMARKS.rope.z,
+    radius: 2.5,
+    mesh: ropePickup,
+    collected: false
+  };
+  interactables.push(ropeInteract);
+
+  // 5. COURTYARD LANDMARK PROPS
+  const signpost = normalizeModel(signGltf.scene.clone(), 2.55);
+  signpost.position.set(2.3, 0, -2.6);
+  signpost.rotation.y = 0.25;
+  scene.add(signpost);
+  collision.addCircle(2.3, -2.6, 0.45, 'signpost');
+
+  const cart = normalizeModel(cartGltf.scene.clone(), 2.1);
+  cart.position.set(8.6, 0, 4.4);
+  cart.rotation.y = -0.75;
+  scene.add(cart);
+  collision.addBox(8.6, 4.4, 3.0, 2.0, 'supply_cart');
+
+  // 6. INSTANCED SCENERY (1 draw call per prop type — lush world, <60 total draw calls!)
+  const oakTransforms = [];
+  const pineTransforms = [];
+  const addTree = (arr, x, z, sc = 1.0) => {
+    arr.push({ x, z, rotY: ((x * 13 + z * 7) % 628) / 100, scale: sc });
+    if (Math.abs(x) < 35 && Math.abs(z) < 35) {
+      collision.addCircle(x, z, 0.72 * sc, 'tree_trunk');
+    }
+  };
+
+  // Layered perimeter valley forest on the rolling outer berms (optimized <150k tris!)
+  for (let i = -42; i <= 42; i += 10.5) {
+    // North treeline (framing behind farmhouse & barn!)
+    addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15);
+    addTree(pineTransforms, i + 5.0, -42.5, 1.3);
+    // South treeline
+    addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15);
+    if (Math.abs(i) < 32) {
+      // West treeline
+      addTree(pineTransforms, -36.5, i, 1.18);
+      // East treeline
+      addTree(oakTransforms, 36.5, i, 1.18);
+    }
+  }
+
+  // Hand-placed scenic courtyard & homestead shade oaks (frame spawn view beautifully!)
+  const shadeOaks = [
+    [-18.0, -14.5, 1.15], [-1.2, -13.5, 1.08], [5.8, -14.2, 1.12],
+    [22.5, -16.0, 1.18], [21.0, 3.5, 1.08], [15.5, 14.0, 1.10],
+    [5.5, 19.5, 1.05], [-24.5, 22.0, 1.15]
+  ];
+  for (const [x, z, sc] of shadeOaks) addTree(oakTransforms, x, z, sc);
+
+  // Hand-placed tall pines behind farmhouse & barn for layered skyline depth
+  const heroPines = [
+    [-16.5, -21.0, 1.2], [-6.0, -21.5, 1.15], [3.5, -22.0, 1.22],
+    [16.0, -22.5, 1.25], [27.0, -6.5, 1.15], [-28.5, 15.5, 1.18]
+  ];
+  for (const [x, z, sc] of heroPines) addTree(pineTransforms, x, z, sc);
+
+  // Timber Fences (Farmhouse garden accent + West Pasture enclosure + South Pond Fence)
+  const fenceTransforms = [];
+  const addFence = (x, z, rotY, tag = 'pasture_fence') => {
+    fenceTransforms.push({ x, z, rotY, scale: 1.0 });
+    const horiz = Math.abs(Math.sin(rotY)) < 0.5;
+    collision.addBox(x, z, horiz ? 2.8 : 0.55, horiz ? 0.55 : 2.8, tag);
+  };
+  // West pasture north & south rails
+  for (let x = -28.5; x <= -15.5; x += 2.2) {
+    addFence(x, -3.0, 0);
+    addFence(x, 10.0, 0);
+  }
+  // West pasture back rail
+  for (let z = -1.8; z <= 8.8; z += 2.2) {
+    addFence(-29.5, z, Math.PI / 2);
+  }
+  // West pasture front rail with wide open gate in center (1.5..5.5)
+  addFence(-14.5, -1.2, Math.PI / 2);
+  addFence(-14.5,  8.2, Math.PI / 2);
+
+  // Scenic farmhouse garden rail (visible right at spawn on the left!)
+  addFence(-15.5, -5.8, 0.2, 'garden_fence');
+  addFence(-17.6, -6.3, 0.2, 'garden_fence');
+  // Scenic courtyard-east paddock rail leading toward barn
+  addFence(10.8, 1.6, -0.15, 'yard_fence');
+  addFence(13.0, 1.9, -0.15, 'yard_fence');
+  // South pasture fence line (where the Wooden Bucket rests!)
+  for (let x = -12.5; x <= -1.5; x += 2.2) {
+    addFence(x, 26.5, 0, 'south_fence');
+  }
+
+  // Mossy Boulders (pond shore + courtyard/path edges)
+  const boulderTransforms = [
+    { x: -22.2, z: 16.5, rotY: 0.4, scale: 1.25 },
+    { x: -21.0, z: 22.8, rotY: 1.8, scale: 1.05 },
+    { x: -13.0, z: 25.0, rotY: 2.5, scale: 0.92 },
+    { x: -9.5,  z: 14.5, rotY: 0.9, scale: 0.85 },
+    { x: -18.5, z: 11.8, rotY: 1.2, scale: 0.95 },
+    { x: 9.2,   z: -13.5, rotY: 0.6, scale: 1.05 },
+    { x: 25.5,  z: -3.5, rotY: 2.1, scale: 1.1 },
+    { x: -6.8,  z: 6.2,  rotY: 1.5, scale: 0.72 },
+    { x: 6.2,   z: 6.8,  rotY: 0.3, scale: 0.78 }
+  ];
+  for (const b of boulderTransforms) collision.addCircle(b.x, b.z, 0.9 * b.scale, 'boulder');
+
+  // Natural Bushes (framing farmhouse, well, courtyard, pond & fences!)
+  const bushTransforms = [
+    { x: -14.8, z: -7.2, rotY: 0.5, scale: 1.05 },
+    { x: -5.4,  z: -11.8, rotY: 1.4, scale: 0.95 },
+    { x: -2.2,  z: -8.6, rotY: 2.1, scale: 0.88 },
+    { x: 9.6,   z: -1.8, rotY: 0.8, scale: 0.82 },
+    { x: 9.8,   z: 2.6,  rotY: 1.7, scale: 0.95 },
+    { x: -5.8,  z: 4.8,  rotY: 0.4, scale: 0.82 },
+    { x: -22.5, z: 19.5, rotY: 0.2, scale: 1.1 },
+    { x: -16.5, z: 25.8, rotY: 2.6, scale: 1.05 },
+    { x: -9.8,  z: 18.8, rotY: 1.9, scale: 0.9 },
+    { x: 20.8,  z: -5.2, rotY: 0.6, scale: 1.0 },
+    { x: 3.5,   z: 8.8,  rotY: 1.1, scale: 0.95 },
+    { x: -12.5, z: -2.5, rotY: 2.3, scale: 0.9 }
+  ];
+
+  // Hay Bales (behind & beside smoking barn!)
+  const hayTransforms = [
+    { x: 20.5, z: -12.2, rotY: 0.3, scale: 1.25 },
+    { x: 22.2, z: -10.8, rotY: 1.1, scale: 1.15 },
+    { x: 19.2, z: -13.6, rotY: 2.0, scale: 1.1 },
+    { x: 16.5, z: -12.0, rotY: 0.7, scale: 1.05 }
+  ];
+  for (const h of hayTransforms) collision.addCircle(h.x, h.z, 1.05, 'hay_bale');
+
+  // Barrels & Crates (farmhouse porch + barn forecourt + cart)
+  const barrelTransforms = [
+    { x: -14.5, z: -9.5, rotY: 0.5, scale: 1.0 },
+    { x: -3.2,  z: -6.8, rotY: 1.2, scale: 0.95 },
+    { x: 13.8,  z: -3.8, rotY: 1.4, scale: 1.05 },
+    { x: 19.6,  z: -10.5, rotY: 2.2, scale: 1.0 }
+  ];
+  for (const b of barrelTransforms) collision.addCircle(b.x, b.z, 0.95, 'barrel_cluster');
+
+  // Woodpiles / Stumps (NO free axe! 100% canon!)
+  const stumpTransforms = [
+    { x: -16.8, z: -13.5, rotY: 0.8, scale: 1.05 },
+    { x: 17.5,  z: -2.5,  rotY: 1.7, scale: 1.0 },
+    { x: -2.2,  z: 14.5,  rotY: 2.5, scale: 0.95 }
+  ];
+
+  // Warm Courtyard Lantern Posts (with glowing golden halos!)
+  const lanternTransforms = [
+    { x: 3.4,  z: -0.4, rotY: 0.4, scale: 1.0 },
+    { x: -4.8, z: -4.5, rotY: 0.8, scale: 1.0 },
+    { x: 9.8,  z: -4.6, rotY: -0.5, scale: 1.0 },
+    { x: -4.5, z: 12.2, rotY: 1.2, scale: 1.0 }
+  ];
+
+  // Rock clusters
+  const rockClusterTransforms = [
+    { x: -11.5, z: 22.8, rotY: 0.4, scale: 1.05 },
+    { x: 13.5,  z: 8.5,  rotY: 1.8, scale: 1.0 },
+    { x: -19.5, z: -9.0, rotY: 2.4, scale: 1.05 },
+    { x: 4.5,   z: -9.5, rotY: 0.9, scale: 0.9 }
+  ];
+
+  const oakTints = [0xffffff, 0xf2f0d4, 0xe8e4be, 0xd8ebc4, 0xf6dfaa];
+  const pineTints = [0xffffff, 0xe4f0da, 0xd6e8ce, 0xedf2dc];
+
+  const instResults = await Promise.all([
+    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, oakTransforms, true, oakTints),
+    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, pineTransforms, true, pineTints),
+    buildInstancedScenery('./assets/models/scenery/q_autumn_1.glb', 7.4, [
+      { x: -16.0, z: -12.8, rotY: 0.5, scale: 1.05 },
+      { x: 1.5,   z: -14.8, rotY: 1.7, scale: 0.98 },
+      { x: 19.5,  z: -16.5, rotY: 2.3, scale: 1.12 },
+      { x: -23.5, z: 13.5,  rotY: 0.9, scale: 1.08 },
+      { x: 13.5,  z: 16.0,  rotY: 1.4, scale: 1.05 }
+    ], true),
+    buildInstancedScenery('./assets/models/scenery/timber_fence.glb', 1.38, fenceTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/mossy_boulder.glb', 1.55, boulderTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/natural_bush.glb', 1.35, bushTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/q_hay.glb', 1.45, hayTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/barrel_crate_cluster.glb', 1.35, barrelTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/tree_stump_logs.glb', 0.95, stumpTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/lantern_post.glb', 3.15, lanternTransforms, true),
+    buildInstancedScenery('./assets/models/scenery/mossy_rock_cluster.glb', 1.25, rockClusterTransforms, true)
+  ]);
+  for (const inst of instResults) if (inst) scene.add(inst);
+
+  // Warm lantern glow halos (sprites)
+  const glowTex = createGlowSpriteTex('rgba(255, 240, 185, 0.95)', 'rgba(255, 175, 70, 0.42)');
+  const lanternHalos = [];
+  for (const lt of lanternTransforms) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.78
+    }));
+    sp.position.set(lt.x, 2.75, lt.z);
+    sp.scale.set(1.65, 1.65, 1);
+    scene.add(sp);
+    lanternHalos.push(sp);
+  }
+
+  // 7. SWAYING 3D GRASS TUFTS, WILDFLOWERS, REEDS & GOLDEN DUST MOTES (4 draw calls total!)
+  const avoidZones = [
+    { x: LANDMARKS.farmhouse.x, z: LANDMARKS.farmhouse.z, r: 6.5 },
+    { x: LANDMARKS.barn.x, z: LANDMARKS.barn.z, r: 6.8 },
+    { x: LANDMARKS.pond.x, z: LANDMARKS.pond.z, r: LANDMARKS.pond.r + 0.9 },
+    { x: LANDMARKS.well.x, z: LANDMARKS.well.z, r: 3.4 },
+    { x: 0.5, z: 1.5, r: 4.8 }, // Courtyard cobblestone center
+    { x: -7.0, z: -5.2, r: 4.6 }, // Farmhouse porch stone
+    { x: -3.5, z: -1.8, r: 2.8 }  // Cobble walkway
+  ];
+  scene.add(createInstancedGrass(shaderUniforms, avoidZones));
+  scene.add(createWildflowers(avoidZones));
+  scene.add(createPondReeds());
+
+  // Sunlit golden floating dust motes (1 draw call!)
+  const moteCount = 90;
+  const motePos = new Float32Array(moteCount * 3);
+  const motePhase = new Float32Array(moteCount);
+  const mRand = mulberry32(1337);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3]     = (mRand() - 0.5) * 44;
+    motePos[i * 3 + 1] = 0.6 + mRand() * 4.5;
+    motePos[i * 3 + 2] = (mRand() - 0.5) * 44;
+    motePhase[i] = mRand() * Math.PI * 2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: 0xffe6a3,
+    map: glowTex,
+    size: 0.32,
+    transparent: true,
+    opacity: 0.58,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const dustMotes = new THREE.Points(moteGeo, moteMat);
+  scene.add(dustMotes);
+
+  // 8. CANON NPCS (Ed, Leslie, Mel, Rowdy)
+  const npcGltfs = await Promise.all(POUR_FARM_NPCS.map(n => loadGLTF(n.model)));
+  for (let i = 0; i < POUR_FARM_NPCS.length; i++) {
+    const def = POUR_FARM_NPCS[i];
+    const gltf = npcGltfs[i];
+    const cloned = SkeletonUtils.clone(gltf.scene);
+    const wrapped = normalizeModel(cloned, def.height);
+    wrapped.position.set(def.x, 0, def.z);
+    wrapped.rotation.y = def.yaw;
+    scene.add(wrapped);
+
+    let mixer = null;
+    if (gltf.animations && gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(cloned);
+      const idleClip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
+      mixer.clipAction(idleClip).play();
+      animatedMixers.push(mixer);
+    }
+
+    collision.addCircle(def.x, def.z, def.id === 'rowdy' ? 0.52 : 0.62, 'npc_' + def.id);
+    npcObjects.push({ def, root: wrapped, baseY: 0, phase: i * 1.4 });
+    interactables.push({
+      id: 'npc_' + def.id,
+      type: 'npc',
+      npcId: def.id,
+      label: def.name,
+      x: def.x,
+      z: def.z,
+      radius: 2.8
+    });
+  }
+
+  // 9. PASTURE ANIMALS (1 Cow + 3 Chickens in West Pasture)
+  const [cowGltf, chickenGltf] = await Promise.all([
+    loadGLTF('./assets/animals/cow.glb'),
+    loadGLTF('./assets/animals/chicken.glb')
+  ]);
+  const cow = normalizeModel(SkeletonUtils.clone(cowGltf.scene), 1.55);
+  cow.position.set(-22.5, 0, 3.0);
+  cow.rotation.y = 0.8;
+  scene.add(cow);
+  animalEntities.push({ mesh: cow, cx: -22.5, cz: 3.0, rx: 3.2, rz: 2.6, speed: 0.22, phase: 0.3, hop: false });
+
+  const chickenSpots = [
+    { cx: -19.2, cz: 1.5, phase: 0.5 },
+    { cx: -20.8, cz: 6.2, phase: 2.1 },
+    { cx: -24.5, cz: 5.5, phase: 4.0 }
+  ];
+  for (const ch of chickenSpots) {
+    const m = normalizeModel(SkeletonUtils.clone(chickenGltf.scene), 0.56);
+    m.position.set(ch.cx, 0, ch.cz);
+    scene.add(m);
+    animalEntities.push({ mesh: m, cx: ch.cx, cz: ch.cz, rx: 1.8, rz: 1.6, speed: 0.65, phase: ch.phase, hop: true });
+  }
+
+  // 10. SQUIRE-ONLY GROUND HELPER RINGS (Strictly hidden on Normal & Hero!)
+  const squireRingsGroup = new THREE.Group();
+  const bucketRing = createSquireRing(1.2, 0xf7d358);
+  bucketRing.position.set(LANDMARKS.bucket.x, 0.06, LANDMARKS.bucket.z);
+  const ropeRing = createSquireRing(1.2, 0xf7d358);
+  ropeRing.position.set(LANDMARKS.rope.x, 0.06, LANDMARKS.rope.z);
+  const wellRing = createSquireRing(2.35, 0x67d8ff);
+  wellRing.position.set(LANDMARKS.well.x, 0.06, LANDMARKS.well.z);
+  const barnRing = createSquireRing(2.75, 0xff8c42);
+  barnRing.position.set(LANDMARKS.barn.interactX, 0.06, LANDMARKS.barn.interactZ);
+  squireRingsGroup.add(bucketRing, ropeRing, wellRing, barnRing);
+  squireRingsGroup.visible = false;
+  scene.add(squireRingsGroup);
+
+  function update(dt, elapsed, questState, isSquire) {
+    shaderUniforms.uTime.value = elapsed;
+
+    // Animate NPC mixers & subtle idle breathing
+    for (const mx of animatedMixers) mx.update(dt);
+    for (const n of npcObjects) {
+      if (n.def.id === 'rowdy') {
+        n.root.position.y = Math.abs(Math.sin(elapsed * 3.8)) * 0.07;
+      }
+    }
+
+    // Gentle animal pasture wandering
+    for (const a of animalEntities) {
+      const t = elapsed * a.speed + a.phase;
+      const nx = a.cx + Math.cos(t) * a.rx;
+      const nz = a.cz + Math.sin(t * 0.8) * a.rz;
+      const dx = nx - a.mesh.position.x;
+      const dz = nz - a.mesh.position.z;
+      a.mesh.position.x = nx;
+      a.mesh.position.z = nz;
+      a.mesh.position.y = a.hop ? Math.abs(Math.sin(elapsed * 6.5 + a.phase)) * 0.06 : 0;
+      if (Math.hypot(dx, dz) > 0.0005) a.mesh.rotation.y = Math.atan2(dx, dz);
+    }
+
+    // Pond gentle shimmer rotation
+    pondMesh.rotation.z = Math.sin(elapsed * 0.35) * 0.06;
+
+    // Lantern soft flicker
+    for (let i = 0; i < lanternHalos.length; i++) {
+      const f = 1.55 + Math.sin(elapsed * 5.2 + i * 2.1) * 0.14;
+      lanternHalos[i].scale.set(f, f, 1);
+    }
+
+    // Farmhouse chimney smoke
+    for (const m of chimneyParticles) {
+      const p = (m.userData.phase + elapsed * m.userData.speed) % 1.0;
+      m.position.set(
+        LANDMARKS.farmhouse.x - 1.6 + Math.sin(elapsed * 0.7 + p * 4) * 0.5 + p * 1.4,
+        6.9 + p * 4.8,
+        LANDMARKS.farmhouse.z - 0.6 - p * 0.8
+      );
+      const s = 0.55 + p * 1.4;
+      m.scale.setScalar(s);
+      m.material.opacity = (1 - p) * 0.34;
+    }
+
+    // Golden floating sunlit dust motes
+    const mp = dustMotes.geometry.attributes.position;
+    for (let i = 0; i < moteCount; i++) {
+      const y = mp.getY(i) + Math.sin(elapsed * 0.9 + motePhase[i]) * dt * 0.12;
+      mp.setY(i, y);
+    }
+    mp.needsUpdate = true;
+
+    // Barn smoke plume + flickering firelight (clears smoothly when barn is doused!)
+    smokeGroup.visible = !questState.barnSaved;
+    if (!questState.barnSaved) {
+      barnFireLight.intensity = 4.6 + Math.sin(elapsed * 13.5) * 1.1 + Math.cos(elapsed * 7.2) * 0.5;
+      for (const m of smokeParticles) {
+        const u = m.userData;
+        const p = (u.phase + elapsed * u.speed) % 1.0;
+        m.position.set(
+          LANDMARKS.barn.x - 2.4 + u.ox * 0.8 + Math.sin(elapsed * 1.5 + u.phase * 10) * 0.45 - p * 1.4,
+          (u.isEmber ? 2.4 : 3.2) + p * (u.isEmber ? 4.2 : 6.8),
+          LANDMARKS.barn.z + 1.6 + u.oz * 0.8 - p * 0.8
+        );
+        const s = u.isEmber ? (0.16 + (1 - p) * 0.24) : (0.62 + p * 1.65);
+        m.scale.setScalar(s);
+        m.material.opacity = (1 - p) * (u.isEmber ? 0.95 : 0.76);
+      }
+    }
+
+    // Squire-only helper rings (strictly OFF on Normal and Hero!)
+    squireRingsGroup.visible = !!isSquire;
+    if (isSquire) {
+      bucketRing.visible = !bucketInteract.collected;
+      ropeRing.visible = !ropeInteract.collected;
+      wellRing.visible = !questState.barnSaved;
+      barnRing.visible = !questState.barnSaved;
+      const pulse = 1 + Math.sin(elapsed * 3.5) * 0.06;
+      bucketRing.scale.setScalar(pulse);
+      ropeRing.scale.setScalar(pulse);
+      wellRing.scale.setScalar(pulse);
+      barnRing.scale.setScalar(pulse);
+    }
+  }
+
+  return {
+    collision,
+    interactables,
+    squireRingsGroup,
+    update
+  };
+}
