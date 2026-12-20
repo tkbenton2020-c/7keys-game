@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220b';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220b';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220b';
-import { sfx } from './audio.js?v=20261220b';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220b';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220c';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220c';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220c';
+import { sfx } from './audio.js?v=20261220c';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220c';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -345,8 +345,19 @@ function openDialogue(npcId) {
   renderDialogue();
 }
 
+function syncDialogueOpen() {
+  const open = !!state.dialogue && !dlgBox.classList.contains('hidden');
+  document.body.classList.toggle('dialogue-open', open);
+}
+
+function closeDialogue() {
+  state.dialogue = null;
+  dlgBox.classList.add('hidden');
+  syncDialogueOpen();
+}
+
 function renderDialogue() {
-  if (!state.dialogue) { dlgBox.classList.add('hidden'); return; }
+  if (!state.dialogue) { dlgBox.classList.add('hidden'); syncDialogueOpen(); return; }
   const { npc, lines, idx } = state.dialogue;
   dlgPortrait.src = npc.portrait;
   dlgName.textContent = npc.name;
@@ -363,6 +374,7 @@ function renderDialogue() {
     }
   }
   dlgBox.classList.remove('hidden');
+  syncDialogueOpen();
   sfx.talk();
 }
 
@@ -372,8 +384,7 @@ function advanceDialogue() {
     state.dialogue.idx++;
     renderDialogue();
   } else {
-    state.dialogue = null;
-    dlgBox.classList.add('hidden');
+    closeDialogue();
   }
 }
 
@@ -583,7 +594,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'i' || k === 'b') { if (packModal.classList.contains('hidden')) openModal('pack'); else closeModals(); }
   if (k === 'm') { if (mapModal.classList.contains('hidden')) openModal('map'); else closeModals(); }
-  if (k === 'escape') { if (state.dialogue) { state.dialogue = null; dlgBox.classList.add('hidden'); } else closeModals(); }
+  if (k === 'escape') { if (state.dialogue) { closeDialogue(); } else closeModals(); }
 });
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
@@ -870,8 +881,7 @@ if (dlgCompanion) {
       sfx.pickup();
       showToast(npc.name + ' is now following you at a polite distance.');
     }
-    state.dialogue = null;
-    dlgBox.classList.add('hidden');
+    closeDialogue();
   });
 }
 document.querySelectorAll('.close-btn').forEach(b => b.addEventListener('click', closeModals));

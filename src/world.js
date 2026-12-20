@@ -2,10 +2,10 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220b';
-import { CollisionWorld } from './collision.js?v=20261220b';
-import { setupHumanoidAnimation } from './anim.js?v=20261220b';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220b';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220c';
+import { CollisionWorld } from './collision.js?v=20261220c';
+import { setupHumanoidAnimation } from './anim.js?v=20261220c';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220c';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);

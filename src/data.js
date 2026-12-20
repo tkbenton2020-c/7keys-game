@@ -145,7 +145,7 @@ export const POUR_FARM_NPCS = [
     name: 'Mel',
     role: 'The Heart · Steady Nerve',
     portrait: './assets/portraits/mel.webp',
-    model: './assets/models/mel_villager.glb?v=20261220b',
+    model: './assets/models/mel_villager.glb?v=20261220c',
     x: -2.8,
     z: -1.4,
     yaw: 0.55,
@@ -170,8 +170,8 @@ export const POUR_FARM_NPCS = [
     id: 'lucy',
     name: 'Lucy',
     role: 'German Wirehaired Pointer · Farmhouse Yard',
-    portrait: './assets/portraits/lucy.webp?v=20261220b',
-    model: './assets/models/lucy.glb?v=20261220b',
+    portrait: './assets/portraits/lucy.webp?v=20261220c',
+    model: './assets/models/lucy.glb?v=20261220c',
     isDog: true,
     canFollow: false,
     x: -10.8,
@@ -197,8 +197,8 @@ export const POUR_FARM_NPCS = [
     id: 'maggie',
     name: 'Maggie',
     role: 'Aussiedoodle · Farm Companion',
-    portrait: './assets/portraits/maggie.webp?v=20261220b',
-    model: './assets/models/maggie.glb?v=20261220b',
+    portrait: './assets/portraits/maggie.webp?v=20261220c',
+    model: './assets/models/maggie.glb?v=20261220c',
     isDog: true,
     canFollow: true,
     x: -4.8,
@@ -207,7 +207,7 @@ export const POUR_FARM_NPCS = [
     height: 0.82,
     dialogue: {
       start: [
-        "*Happy soft bark!* Maggie tilts her fluffy tricolor head at you, tail swishing gently. She'll stay out of your way at the farm—or tag along at a polite distance if you invite her."
+        "*Happy soft bark!* Maggie tilts her fluffy, curly reddish-brown head at you, tail swishing gently. She'll stay out of your way at the farm—or tag along at a polite distance if you invite her."
       ],
       hasWellBucket: [
         "*Cheerful yip!* Maggie glances toward the Stone Well and waits calmly for your signal."
