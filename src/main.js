@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219n';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219n';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261219n';
-import { sfx } from './audio.js?v=20261219n';
-import { collectHumanoidRig, applyNaturalHumanoidPose } from './anim.js?v=20261219n';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219o';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219o';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261219o';
+import { sfx } from './audio.js?v=20261219o';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261219o';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -167,40 +167,46 @@ async function loadHeroModel(heroId) {
   const cloned = SkeletonUtils.clone(gltf.scene);
   heroMeshGroup = normalizeModel(cloned, def.height);
   heroRoot.add(heroMeshGroup);
-  heroRig = collectHumanoidRig(cloned, gltf.animations);
+  const animSetup = setupHumanoidAnimation(cloned, gltf.animations);
+  heroRig = animSetup.bones;
+  heroMixer = animSetup.mixer;
+  heroActions = animSetup.actions;
 
-  // Attach Militia Longsword cleanly to Hero's RightHand bone!
+  // Attach Militia Longsword cleanly to Hero's RightHand bone using true world scale (accounts for 0.01 Armature!)
   if (heroSwordGltf && heroRig.rightHand) {
+    heroRoot.updateMatrixWorld(true);
     const swordMesh = heroSwordGltf.scene.clone();
     const sBox = new THREE.Box3().setFromObject(swordMesh);
     const sSize = new THREE.Vector3();
     sBox.getSize(sSize);
     const maxDim = Math.max(sSize.x, sSize.y, sSize.z) || 1;
-    // Scale relative to un-normalized bone space (heroMeshGroup scales root by ~def.height/rawHeight)
-    const rootScale = heroMeshGroup.children[0] ? (heroMeshGroup.children[0].scale.y || 1) : 1;
-    const targetLen = 1.05 / rootScale;
+    const bScale = new THREE.Vector3();
+    heroRig.rightHand.getWorldScale(bScale);
+    const invBone = 1 / Math.max(0.0001, (bScale.x + bScale.y + bScale.z) / 3);
+    const targetLen = 1.02 * invBone;
     const s = targetLen / maxDim;
     swordMesh.scale.setScalar(s);
     const sBox2 = new THREE.Box3().setFromObject(swordMesh);
     const sCenter = new THREE.Vector3();
     sBox2.getCenter(sCenter);
-    // Position hilt in palm so blade extends out from hand
-    swordMesh.position.set(-sCenter.x, -sBox2.min.y - 0.12 * targetLen, -sCenter.z);
+    // Position hilt cleanly in palm so crossguard sits at hand & blade extends forward!
+    swordMesh.rotation.x = Math.PI;
+    swordMesh.updateMatrixWorld(true);
+    const sBox3 = new THREE.Box3().setFromObject(swordMesh);
+    const sCenter3 = new THREE.Vector3();
+    sBox3.getCenter(sCenter3);
+    swordMesh.position.set(-sCenter3.x, -sBox3.min.y - 0.16 * targetLen, -sCenter3.z);
     const grip = new THREE.Group();
     grip.add(swordMesh);
-    grip.rotation.set(-Math.PI * 0.48, 0, Math.PI * 0.06);
+    grip.rotation.set(Math.PI * 0.48, 0, Math.PI * 0.05);
     heroRig.rightHand.add(grip);
   }
 
-  heroMixer = new THREE.AnimationMixer(cloned);
-  heroActions = {};
-  for (const clip of gltf.animations || []) {
-    const key = clip.name.toLowerCase();
-    heroActions[key] = heroMixer.clipAction(clip);
-  }
   const idle = heroActions.idle || Object.values(heroActions)[0];
   if (idle) {
-    idle.play();
+    idle.enabled = true;
+    idle.setEffectiveWeight(1);
+    idle.reset().play();
     activeHeroAction = idle;
     heroActiveClip = 'idle';
     heroIdleWeight = 1.0;
@@ -210,8 +216,10 @@ async function loadHeroModel(heroId) {
 function setHeroAnim(name) {
   const next = heroActions[name] || heroActions.walk || heroActions.idle;
   if (!next || next === activeHeroAction) return;
-  if (activeHeroAction) activeHeroAction.fadeOut(0.14);
-  next.reset().fadeIn(0.14).play();
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  if (activeHeroAction) activeHeroAction.fadeOut(0.16);
+  next.reset().fadeIn(0.16).play();
   activeHeroAction = next;
   heroActiveClip = name;
 }
@@ -942,12 +950,8 @@ function animate() {
   if (heroMixer) heroMixer.update(dt);
   const targetHeroIdle = heroActiveClip === 'idle' ? 1.0 : 0.0;
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
-  if (heroRig) {
-    applyNaturalHumanoidPose(heroRig, elapsed, 0.25, heroIdleWeight, {
-      armed: true,
-      attackProgress: atkProgress,
-      comboStep: attackComboStep
-    });
+  if (heroRig && atkProgress > 0 && atkProgress < 1) {
+    applyAttackSwing(heroRig, atkProgress, attackComboStep);
   }
 
   const talkingId = state.dialogue ? state.dialogue.npcId : null;

@@ -2,9 +2,9 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219n';
-import { CollisionWorld } from './collision.js?v=20261219n';
-import { collectHumanoidRig, applyNaturalHumanoidPose } from './anim.js?v=20261219n';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219o';
+import { CollisionWorld } from './collision.js?v=20261219o';
+import { setupHumanoidAnimation } from './anim.js?v=20261219o';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -1324,6 +1324,8 @@ export async function buildPourFarmWorld(scene) {
   function switchAction(entity, clipName, fade = 0.22) {
     const next = entity.actions[clipName] || entity.actions.idle || Object.values(entity.actions)[0];
     if (!next || next === entity.activeAction) return;
+    next.enabled = true;
+    next.setEffectiveWeight(1);
     if (entity.activeAction) entity.activeAction.fadeOut(fade);
     next.reset().fadeIn(fade).play();
     entity.activeAction = next;
@@ -1340,18 +1342,23 @@ export async function buildPourFarmWorld(scene) {
     wrapped.rotation.y = def.yaw;
     scene.add(wrapped);
 
-    const actions = {};
+    const isHuman = def.id !== 'rowdy';
+    let actions = {};
     let mixer = null;
-    if (gltf.animations && gltf.animations.length) {
+    let rig = null;
+    if (isHuman) {
+      const animSetup = setupHumanoidAnimation(cloned, gltf.animations);
+      mixer = animSetup.mixer;
+      actions = animSetup.actions;
+      rig = animSetup.bones;
+      animatedMixers.push(mixer);
+    } else if (gltf.animations && gltf.animations.length) {
       mixer = new THREE.AnimationMixer(cloned);
       for (const clip of gltf.animations) {
         actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
       }
       animatedMixers.push(mixer);
     }
-
-    const isHuman = def.id !== 'rowdy';
-    const rig = isHuman ? collectHumanoidRig(cloned, gltf.animations) : null;
     const inter = {
       id: 'npc_' + def.id,
       type: 'npc',
@@ -1575,10 +1582,7 @@ export async function buildPourFarmWorld(scene) {
           }
         }
 
-        // Smoothly blend natural relaxed arms-down idle pose (ZERO A-pose!)
-        const targetIdleW = n.activeClip === 'idle' ? 1.0 : 0.0;
-        n.idleWeight += (targetIdleW - n.idleWeight) * Math.min(1, dt * 7.0);
-        applyNaturalHumanoidPose(n.rig, elapsed, n.phase, n.idleWeight);
+        n.idleWeight = n.activeClip === 'idle' ? 1.0 : 0.0;
       } else {
         // Rowdy the farm dog: lively courtyard trot + playful companion near Hero!
         let tx = n.waypoints[n.wpIdx].x;
