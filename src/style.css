@@ -837,7 +837,7 @@ html, body {
 .dlg-btn-alt { background: linear-gradient(180deg, #3c6e47, #274b30); border-color: #79c987; color: #f4ffea; }
 .dlg-btn-alt:active { transform: scale(0.97); }
 
-/* ===== BIG CONVERSATION BLOCK (v20261220c) ===== */
+/* ===== BIG CONVERSATION BLOCK (v20261220d) ===== */
 .dialogue-box {
   bottom: max(12px, env(safe-area-inset-bottom));
   width: min(760px, 95vw);
@@ -852,8 +852,8 @@ html, body {
   -webkit-backdrop-filter: blur(3px);
 }
 #dlg-portrait {
-  width: 156px;
-  height: 156px;
+  width: 176px;
+  height: 176px;
   border-radius: 12px;
   object-fit: cover;
   object-position: center top;
@@ -894,7 +894,7 @@ body.dialogue-open .action-cluster {
 
 @media (max-height: 520px), (max-width: 900px) and (orientation: landscape) {
   .dialogue-box { gap: 14px; padding: 12px 14px; }
-  #dlg-portrait { width: 124px; height: 124px; }
+  #dlg-portrait { width: 140px; height: 140px; }
   .dlg-head strong { font-size: 20px; }
   .dlg-head span { font-size: 13px; }
   .dlg-body p { margin: 5px 0 8px; font-size: 17px; line-height: 1.4; }

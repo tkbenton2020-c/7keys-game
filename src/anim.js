@@ -21,16 +21,11 @@ export function stripRootMotionXZ(clip) {
   return cloned;
 }
 
-// Synthesize a genuinely natural, 100% upright 5.6-second standing breathing AnimationClip
-// directly from the skeleton's untouched bind/rest pose (replacing Meshy's broken 1-frame A-pose Idle).
-// Because all breathing & subtle head look keyframes are baked into a real multi-keyframe AnimationClip,
-// THREE.AnimationMixer drives Idle, Walk, and Run cleanly with ZERO post-mixer bone mutation or compounding!
-export function makeStandIdleClip(model) {
+function collectBoneMap(model) {
   const bones = {};
   model.traverse((o) => {
     if (o.isBone && o.name) bones[o.name] = o;
   });
-
   const findBone = (suffix, ...alts) => {
     for (const s of [suffix, ...alts]) {
       if (bones['mixamorig' + s]) return bones['mixamorig' + s];
@@ -39,43 +34,8 @@ export function makeStandIdleClip(model) {
     }
     return null;
   };
-
-  const hips = findBone('Hips', 'Pelvis', 'hips');
-  if (!hips) return null;
-
-  model.updateMatrixWorld(true);
-  const times = [0, 1.4, 2.8, 4.2, 5.6];
-  const tracks = [];
-
-  const worldDeltaToLocal = (bone, qWorldDelta) => {
-    const qParentW = new THREE.Quaternion();
-    if (bone.parent) bone.parent.getWorldQuaternion(qParentW);
-    const qParentInv = qParentW.clone().invert();
-    return qParentInv.multiply(qWorldDelta).multiply(qParentW).multiply(bone.quaternion.clone()).normalize();
-  };
-
-  const relaxArmQuat = (armBone, foreBone, sideSign) => {
-    const pArm = new THREE.Vector3();
-    const pFore = new THREE.Vector3();
-    armBone.getWorldPosition(pArm);
-    if (foreBone) foreBone.getWorldPosition(pFore);
-    else pFore.copy(pArm).add(new THREE.Vector3(sideSign, 0, 0));
-    const curDir = pFore.clone().sub(pArm).normalize();
-    const outX = curDir.x >= 0 ? 1 : -1;
-    // Relaxed naturally down at sides (~8 deg outward, ~3 deg slightly forward)
-    const tgtDir = new THREE.Vector3(outX * 0.14, -0.988, 0.05).normalize();
-    const qDown = new THREE.Quaternion().setFromUnitVectors(curDir, tgtDir);
-    return worldDeltaToLocal(armBone, qDown);
-  };
-
-  const relaxForeArmQuat = (foreBone) => {
-    // Gentle ~10 deg natural elbow softness
-    const qBend = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.16);
-    return worldDeltaToLocal(foreBone, qBend);
-  };
-
-  const boneMap = {
-    Hips: hips,
+  return {
+    Hips: findBone('Hips', 'Pelvis', 'hips'),
     Spine: findBone('Spine'),
     Spine1: findBone('Spine1', 'Spine01'),
     Spine2: findBone('Spine2', 'Spine02'),
@@ -96,8 +56,43 @@ export function makeStandIdleClip(model) {
     RightLeg: findBone('RightLeg'),
     RightFoot: findBone('RightFoot')
   };
+}
 
-  // Lock Hips rest position (full upright height, zero squat!)
+// Synthesize a genuinely natural, 100% upright 5.6-second standing breathing AnimationClip
+// directly from the skeleton's untouched bind/rest pose (replacing Meshy's broken 1-frame A-pose Idle).
+export function makeStandIdleClip(model) {
+  const boneMap = collectBoneMap(model);
+  if (!boneMap.Hips) return null;
+
+  model.updateMatrixWorld(true);
+  const times = [0, 1.4, 2.8, 4.2, 5.6];
+  const tracks = [];
+
+  const worldDeltaToLocal = (bone, qWorldDelta) => {
+    const qParentW = new THREE.Quaternion();
+    if (bone.parent) bone.parent.getWorldQuaternion(qParentW);
+    const qParentInv = qParentW.clone().invert();
+    return qParentInv.multiply(qWorldDelta).multiply(qParentW).multiply(bone.quaternion.clone()).normalize();
+  };
+
+  const relaxArmQuat = (armBone, foreBone, sideSign) => {
+    const pArm = new THREE.Vector3();
+    const pFore = new THREE.Vector3();
+    armBone.getWorldPosition(pArm);
+    if (foreBone) foreBone.getWorldPosition(pFore);
+    else pFore.copy(pArm).add(new THREE.Vector3(sideSign, 0, 0));
+    const curDir = pFore.clone().sub(pArm).normalize();
+    const outX = curDir.x >= 0 ? 1 : -1;
+    const tgtDir = new THREE.Vector3(outX * 0.14, -0.988, 0.05).normalize();
+    const qDown = new THREE.Quaternion().setFromUnitVectors(curDir, tgtDir);
+    return worldDeltaToLocal(armBone, qDown);
+  };
+
+  const relaxForeArmQuat = (foreBone) => {
+    const qBend = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.16);
+    return worldDeltaToLocal(foreBone, qBend);
+  };
+
   const hp = boneMap.Hips.position;
   const hVals = [];
   for (let k = 0; k < times.length; k++) hVals.push(hp.x, hp.y, hp.z);
@@ -121,7 +116,6 @@ export function makeStandIdleClip(model) {
     tracks.push(new THREE.QuaternionKeyframeTrack(bone.name + '.quaternion', times, vals));
   };
 
-  // Straight upright legs & pelvis (both feet planted cleanly!)
   pushQuatTrack(boneMap.Hips, boneMap.Hips.quaternion, null);
   pushQuatTrack(boneMap.LeftUpLeg, boneMap.LeftUpLeg?.quaternion, null);
   pushQuatTrack(boneMap.LeftLeg, boneMap.LeftLeg?.quaternion, null);
@@ -130,14 +124,12 @@ export function makeStandIdleClip(model) {
   pushQuatTrack(boneMap.RightLeg, boneMap.RightLeg?.quaternion, null);
   pushQuatTrack(boneMap.RightFoot, boneMap.RightFoot?.quaternion, null);
 
-  // Subtle natural chest breathing & calm head look-around (baked cleanly into keyframes!)
   pushQuatTrack(boneMap.Spine, boneMap.Spine?.quaternion, [[0, 0, 0], [0.010, 0, 0], [0, 0, 0], [0.010, 0, 0], [0, 0, 0]]);
   pushQuatTrack(boneMap.Spine1, boneMap.Spine1?.quaternion, [[0, 0, 0], [-0.014, 0.006, 0], [0, 0, 0], [-0.014, -0.006, 0], [0, 0, 0]]);
   pushQuatTrack(boneMap.Spine2, boneMap.Spine2?.quaternion, [[0, 0, 0], [-0.010, 0, 0], [0, 0, 0], [-0.010, 0, 0], [0, 0, 0]]);
   pushQuatTrack(boneMap.Neck, boneMap.Neck?.quaternion, null);
   pushQuatTrack(boneMap.Head, boneMap.Head?.quaternion, [[0, 0, 0], [0.010, 0.055, 0], [0, 0, 0], [-0.008, -0.055, 0], [0, 0, 0]]);
 
-  // Relaxed lowered arms at sides (computed dynamically from world bind pose!)
   pushQuatTrack(boneMap.LeftShoulder, boneMap.LeftShoulder?.quaternion, null);
   pushQuatTrack(boneMap.RightShoulder, boneMap.RightShoulder?.quaternion, null);
   if (boneMap.LeftArm) {
@@ -163,17 +155,286 @@ export function makeStandIdleClip(model) {
   return new THREE.AnimationClip('Idle_Stand', 5.6, tracks);
 }
 
+// Author 3 expressive, full-body keyframed sword combo AnimationClips directly in world-space FK
+// (100% bone-roll-agnostic: looks identical and athletic on BOTH hero_male and hero_female!).
+//   attack1: Hit 1 — Right-to-Left wide horizontal side slash
+//   attack2: Hit 2 — Left-to-Right snappy backhand horizontal slash
+//   attack3: Hit 3 — Heavy over-the-top overhead windup -> vertical downward cleave slam
+export function makeComboAttackClips(model) {
+  const b = collectBoneMap(model);
+  if (!b.Hips || !b.RightArm || !b.RightForeArm) return {};
+
+  model.updateMatrixWorld(true);
+
+  // Determine character's Right (+right) and Forward (+fwd) signs in world bind pose
+  const pLA = new THREE.Vector3(), pRA = new THREE.Vector3();
+  if (b.LeftArm) b.LeftArm.getWorldPosition(pLA);
+  b.RightArm.getWorldPosition(pRA);
+  const rightSign = (pRA.x <= pLA.x) ? -1 : 1; // Facing +Z => character right is -X
+
+  // Compute scale factor to convert meters into Hips.parent local units (handles 0.01 cm armatures!)
+  const parentScale = new THREE.Vector3(1, 1, 1);
+  if (b.Hips.parent) b.Hips.parent.getWorldScale(parentScale);
+  const invParentScale = 1 / Math.max(0.0001, (parentScale.x + parentScale.y + parentScale.z) / 3);
+
+  // Snapshot untouched bind pose for every tracked bone
+  const trackedKeys = [
+    'Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head',
+    'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+    'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand',
+    'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'
+  ].filter((k) => !!b[k]);
+
+  const savedQuats = {};
+  for (const k of trackedKeys) savedQuats[k] = b[k].quaternion.clone();
+  const savedHipsPos = b.Hips.position.clone();
+
+  const restoreBind = () => {
+    b.Hips.position.copy(savedHipsPos);
+    for (const k of trackedKeys) b[k].quaternion.copy(savedQuats[k]);
+    model.updateMatrixWorld(true);
+  };
+
+  const rotateBoneWorld = (bone, axisWorld, angleRad) => {
+    if (!bone || Math.abs(angleRad) < 1e-5) return;
+    const qParentW = new THREE.Quaternion();
+    if (bone.parent) bone.parent.getWorldQuaternion(qParentW);
+    const qDeltaW = new THREE.Quaternion().setFromAxisAngle(axisWorld, angleRad);
+    const qLocal = qParentW.clone().invert().multiply(qDeltaW).multiply(qParentW).multiply(bone.quaternion.clone()).normalize();
+    bone.quaternion.copy(qLocal);
+    model.updateMatrixWorld(true);
+  };
+
+  // Aim bone->childBone segment along target world direction (in character space: [right, up, fwd])
+  const aimBoneChar = (bone, childBone, dirRUF, twistRad = 0) => {
+    if (!bone || !childBone) return;
+    const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+    bone.getWorldPosition(p0);
+    childBone.getWorldPosition(p1);
+    const curDir = p1.sub(p0);
+    if (curDir.lengthSq() < 1e-8) return;
+    curDir.normalize();
+    const tgtDir = new THREE.Vector3(dirRUF[0] * rightSign, dirRUF[1], dirRUF[2]).normalize();
+    const qAimW = new THREE.Quaternion().setFromUnitVectors(curDir, tgtDir);
+    if (Math.abs(twistRad) > 1e-5) {
+      const qTw = new THREE.Quaternion().setFromAxisAngle(tgtDir, twistRad);
+      qAimW.premultiply(qTw);
+    }
+    const qParentW = new THREE.Quaternion();
+    if (bone.parent) bone.parent.getWorldQuaternion(qParentW);
+    const qLocal = qParentW.clone().invert().multiply(qAimW).multiply(qParentW).multiply(bone.quaternion.clone()).normalize();
+    bone.quaternion.copy(qLocal);
+    model.updateMatrixWorld(true);
+  };
+
+  const UP = new THREE.Vector3(0, 1, 0);
+  const RIGHT_AXIS = new THREE.Vector3(1, 0, 0);
+  const FWD_AXIS = new THREE.Vector3(0, 0, 1);
+
+  // Build one full-body AnimationClip from an array of pose keyframes
+  // Each kf: { t, hipsPos:[r,y,f], hipYaw, spineYaw, spinePitch, spineRoll,
+  //            rArm:[r,u,f], rFore:[r,u,f], rTwist, rHandPitch, rHandYaw,
+  //            lArm:[r,u,f], lFore:[r,u,f], lunge }
+  const buildClip = (name, keyframes) => {
+    const times = keyframes.map((k) => k.t);
+    const hipsPosVals = [];
+    const quatArrays = {};
+    for (const k of trackedKeys) quatArrays[k] = [];
+
+    for (const kf of keyframes) {
+      restoreBind();
+
+      // 1. Hips position lunge/drop (converted cleanly to Hips.parent local units)
+      if (kf.hipsPos) {
+        const [mr, my, mf] = kf.hipsPos;
+        b.Hips.position.set(
+          savedHipsPos.x + mr * rightSign * invParentScale,
+          savedHipsPos.y + my * invParentScale,
+          savedHipsPos.z + mf * invParentScale
+        );
+      }
+      // 2. Hips & Spine full-body twist + pitch + athletic roll
+      if (kf.hipYaw) rotateBoneWorld(b.Hips, UP, kf.hipYaw);
+      const sy = kf.spineYaw || 0;
+      const sp = kf.spinePitch || 0;
+      const sr = kf.spineRoll || 0;
+      if (b.Spine)  { rotateBoneWorld(b.Spine, UP, sy * 0.30); rotateBoneWorld(b.Spine, RIGHT_AXIS, sp * 0.35); rotateBoneWorld(b.Spine, FWD_AXIS, sr * 0.30); }
+      if (b.Spine1) { rotateBoneWorld(b.Spine1, UP, sy * 0.35); rotateBoneWorld(b.Spine1, RIGHT_AXIS, sp * 0.35); rotateBoneWorld(b.Spine1, FWD_AXIS, sr * 0.35); }
+      if (b.Spine2) { rotateBoneWorld(b.Spine2, UP, sy * 0.35); rotateBoneWorld(b.Spine2, RIGHT_AXIS, sp * 0.30); rotateBoneWorld(b.Spine2, FWD_AXIS, sr * 0.35); }
+      // Keep Head looking mostly forward toward target
+      if (b.Head) {
+        rotateBoneWorld(b.Head, UP, -((kf.hipYaw || 0) + sy) * 0.55);
+        rotateBoneWorld(b.Head, RIGHT_AXIS, -sp * 0.40);
+      }
+
+      // 3. Legs: subtle combat lunge stance (front knee bends, back leg braces)
+      const lunge = kf.lunge || 0;
+      if (Math.abs(lunge) > 0.01) {
+        if (b.LeftUpLeg)  rotateBoneWorld(b.LeftUpLeg, RIGHT_AXIS, -0.32 * lunge);
+        if (b.LeftLeg)    rotateBoneWorld(b.LeftLeg, RIGHT_AXIS, 0.42 * lunge);
+        if (b.RightUpLeg) rotateBoneWorld(b.RightUpLeg, RIGHT_AXIS, 0.24 * lunge);
+        if (b.RightLeg)   rotateBoneWorld(b.RightLeg, RIGHT_AXIS, 0.28 * lunge);
+      }
+
+      // 4. Right Sword Arm (shoulder lift + exact upper arm & forearm world-space aiming!)
+      if (kf.rShoulderLift && b.RightShoulder) {
+        rotateBoneWorld(b.RightShoulder, FWD_AXIS, kf.rShoulderLift * rightSign);
+      }
+      if (kf.rArm) aimBoneChar(b.RightArm, b.RightForeArm, kf.rArm, kf.rArmTwist || 0);
+      if (kf.rFore && b.RightHand) aimBoneChar(b.RightForeArm, b.RightHand, kf.rFore, kf.rTwist || 0);
+      if (b.RightHand) {
+        if (kf.rHandYaw)   rotateBoneWorld(b.RightHand, UP, kf.rHandYaw);
+        if (kf.rHandPitch) rotateBoneWorld(b.RightHand, RIGHT_AXIS, kf.rHandPitch);
+        if (kf.rHandRoll)  rotateBoneWorld(b.RightHand, FWD_AXIS, kf.rHandRoll);
+      }
+
+      // 5. Left Arm (athletic counter-balance / guard)
+      if (kf.lArm && b.LeftArm && b.LeftForeArm) aimBoneChar(b.LeftArm, b.LeftForeArm, kf.lArm, 0);
+      if (kf.lFore && b.LeftForeArm && b.LeftHand) aimBoneChar(b.LeftForeArm, b.LeftHand, kf.lFore, 0);
+
+      // Snapshot every tracked bone
+      hipsPosVals.push(b.Hips.position.x, b.Hips.position.y, b.Hips.position.z);
+      for (const k of trackedKeys) {
+        const q = b[k].quaternion;
+        quatArrays[k].push(q.x, q.y, q.z, q.w);
+      }
+    }
+
+    restoreBind();
+
+    const tracks = [
+      new THREE.VectorKeyframeTrack(b.Hips.name + '.position', times, hipsPosVals)
+    ];
+    for (const k of trackedKeys) {
+      tracks.push(new THREE.QuaternionKeyframeTrack(b[k].name + '.quaternion', times, quatArrays[k]));
+    }
+    return new THREE.AnimationClip(name, times[times.length - 1], tracks);
+  };
+
+  // ---- HIT 1: WIDE RIGHT-TO-LEFT HORIZONTAL SIDE SLASH (0.42s) ----
+  const attack1 = buildClip('Attack_1', [
+    {
+      t: 0.00, hipsPos: [0, -0.02, 0.02], hipYaw: -0.18, spineYaw: -0.25, spinePitch: 0.06, lunge: 0.25,
+      rArm: [0.45, -0.45, 0.35], rFore: [0.55, -0.15, 0.65],
+      lArm: [-0.35, -0.55, 0.45], lFore: [-0.25, -0.15, 0.78]
+    },
+    {
+      // Coiled wide windup to the RIGHT
+      t: 0.10, hipsPos: [0.06, -0.04, -0.04], hipYaw: -0.48, spineYaw: -0.68, spinePitch: -0.06, spineRoll: 0.10, lunge: 0.45,
+      rArm: [0.95, 0.16, -0.28], rFore: [0.92, 0.18, -0.18], rHandYaw: -0.35,
+      lArm: [-0.20, -0.20, 0.85], lFore: [0.25, -0.05, 0.90]
+    },
+    {
+      // Explosive mid-slash sweeping RIGHT -> LEFT across chest!
+      t: 0.21, hipsPos: [-0.04, -0.07, 0.20], hipYaw: 0.35, spineYaw: 0.62, spinePitch: 0.16, spineRoll: -0.10, lunge: 0.85,
+      rArm: [-0.15, 0.05, 0.98], rFore: [-0.72, 0.06, 0.68], rHandYaw: 0.45,
+      lArm: [-0.88, -0.28, -0.32], lFore: [-0.85, -0.18, -0.40]
+    },
+    {
+      // Full left follow-through
+      t: 0.31, hipsPos: [-0.06, -0.05, 0.16], hipYaw: 0.46, spineYaw: 0.74, spinePitch: 0.12, spineRoll: -0.08, lunge: 0.70,
+      rArm: [-0.72, 0.10, 0.62], rFore: [-0.96, 0.14, 0.18], rHandYaw: 0.55,
+      lArm: [-0.92, -0.22, -0.38], lFore: [-0.86, -0.10, -0.48]
+    },
+    {
+      // Smooth return toward ready stance
+      t: 0.42, hipsPos: [0, 0, 0], hipYaw: 0.05, spineYaw: 0.08, spinePitch: 0.02, lunge: 0.10,
+      rArm: [0.22, -0.82, 0.30], rFore: [0.25, -0.60, 0.65],
+      lArm: [-0.22, -0.88, 0.18], lFore: [-0.18, -0.78, 0.36]
+    }
+  ]);
+
+  // ---- HIT 2: SNAPPY LEFT-TO-RIGHT BACKHAND SIDE SLASH (0.40s) ----
+  const attack2 = buildClip('Attack_2', [
+    {
+      // Start coiled tight on the LEFT
+      t: 0.00, hipsPos: [-0.05, -0.05, 0.08], hipYaw: 0.42, spineYaw: 0.68, spinePitch: 0.10, lunge: 0.55,
+      rArm: [-0.68, 0.10, 0.65], rFore: [-0.94, 0.14, 0.18],
+      lArm: [-0.85, -0.22, -0.35], lFore: [-0.80, -0.12, -0.45]
+    },
+    {
+      // Deep backhand coil on the LEFT
+      t: 0.09, hipsPos: [-0.07, -0.06, 0.04], hipYaw: 0.54, spineYaw: 0.80, spinePitch: 0.08, spineRoll: -0.12, lunge: 0.60,
+      rArm: [-0.80, 0.16, 0.52], rFore: [-0.95, 0.22, -0.10], rHandYaw: 0.40,
+      lArm: [-0.88, -0.18, -0.40], lFore: [-0.82, -0.05, -0.52]
+    },
+    {
+      // Explosive reverse backhand slash LEFT -> RIGHT!
+      t: 0.20, hipsPos: [0.06, -0.07, 0.22], hipYaw: -0.38, spineYaw: -0.62, spinePitch: 0.16, spineRoll: 0.12, lunge: 0.90,
+      rArm: [0.42, 0.08, 0.90], rFore: [0.85, 0.12, 0.50], rHandYaw: -0.45,
+      lArm: [-0.30, -0.28, 0.82], lFore: [0.15, -0.12, 0.92]
+    },
+    {
+      // Wide right follow-through
+      t: 0.30, hipsPos: [0.08, -0.05, 0.16], hipYaw: -0.50, spineYaw: -0.76, spinePitch: 0.10, spineRoll: 0.10, lunge: 0.65,
+      rArm: [0.94, 0.18, -0.18], rFore: [0.92, 0.24, -0.30], rHandYaw: -0.50,
+      lArm: [-0.28, -0.35, 0.76], lFore: [0.10, -0.20, 0.88]
+    },
+    {
+      // Smooth recovery
+      t: 0.40, hipsPos: [0, 0, 0], hipYaw: -0.04, spineYaw: -0.06, spinePitch: 0.02, lunge: 0.10,
+      rArm: [0.22, -0.82, 0.30], rFore: [0.25, -0.60, 0.65],
+      lArm: [-0.22, -0.88, 0.18], lFore: [-0.18, -0.78, 0.36]
+    }
+  ]);
+
+  // ---- HIT 3: HEAVY OVER-THE-TOP OVERHEAD CLEAVE (0.56s) ----
+  const attack3 = buildClip('Attack_3', [
+    {
+      t: 0.00, hipsPos: [0, -0.03, 0.02], hipYaw: -0.12, spineYaw: -0.15, spinePitch: -0.06, lunge: 0.30,
+      rArm: [0.42, 0.25, 0.55], rFore: [0.30, 0.65, 0.48],
+      lArm: [-0.35, -0.20, 0.72], lFore: [-0.10, 0.25, 0.88]
+    },
+    {
+      // HIGH OVER-THE-TOP WINDUP: spine arches back, sword raised high above head!
+      t: 0.17, hipsPos: [0, 0.04, -0.08], hipYaw: -0.18, spineYaw: -0.22, spinePitch: -0.32, lunge: 0.25,
+      rShoulderLift: 0.35,
+      rArm: [0.16, 0.96, -0.18], rFore: [0.06, 0.94, 0.26], rHandPitch: -0.35,
+      lArm: [-0.32, 0.55, 0.68], lFore: [0.12, 0.78, 0.55]
+    },
+    {
+      // PEAK CLEAVE DESCENT (mid-overhead slam coming straight down!)
+      t: 0.26, hipsPos: [0, -0.05, 0.18], hipYaw: 0.06, spineYaw: 0.10, spinePitch: 0.26, lunge: 0.85,
+      rShoulderLift: 0.12,
+      rArm: [0.08, 0.22, 0.96], rFore: [0.02, -0.22, 0.96], rHandPitch: 0.45,
+      lArm: [-0.62, -0.25, 0.45], lFore: [-0.55, -0.35, 0.45]
+    },
+    {
+      // HEAVY GROUND SLAM IMPACT! Deep lunge, torso pitched forward, blade cleaved low!
+      t: 0.34, hipsPos: [-0.02, -0.11, 0.30], hipYaw: 0.18, spineYaw: 0.26, spinePitch: 0.46, lunge: 1.0,
+      rArm: [0.06, -0.52, 0.84], rFore: [-0.06, -0.78, 0.62], rHandPitch: 0.65,
+      lArm: [-0.78, -0.36, -0.38], lFore: [-0.72, -0.28, -0.52]
+    },
+    {
+      // Impact hold for weighty feel
+      t: 0.43, hipsPos: [-0.02, -0.09, 0.26], hipYaw: 0.16, spineYaw: 0.22, spinePitch: 0.40, lunge: 0.88,
+      rArm: [0.05, -0.56, 0.80], rFore: [-0.08, -0.78, 0.58], rHandPitch: 0.55,
+      lArm: [-0.74, -0.40, -0.32], lFore: [-0.68, -0.32, -0.46]
+    },
+    {
+      // Smooth rise back to upright stance
+      t: 0.56, hipsPos: [0, 0, 0], hipYaw: 0, spineYaw: 0, spinePitch: 0, lunge: 0,
+      rArm: [0.20, -0.92, 0.18], rFore: [0.18, -0.82, 0.42],
+      lArm: [-0.20, -0.94, 0.12], lFore: [-0.16, -0.84, 0.32]
+    }
+  ]);
+
+  return { attack1, attack2, attack3 };
+}
+
 // Set up a full-body THREE.AnimationMixer for any humanoid GLB (Hero, Ed, Leslie, Mel):
 // - Real 5.6s upright breathing Idle_Stand clip (zero A-pose, zero 1-frame bug!)
 // - Real full-body Walk & Run clips with X/Z root-motion drift stripped!
-export function setupHumanoidAnimation(clonedRoot, gltfAnimations) {
+// - Optional 3-hit full-body sword combo clips (attack1, attack2, attack3) for playable Heroes!
+export function setupHumanoidAnimation(clonedRoot, gltfAnimations, includeCombat = false) {
   const bones = {};
   clonedRoot.traverse((o) => {
     if (o.isBone && o.name) bones[o.name] = o;
   });
 
-  // Build Idle_Stand FIRST while clonedRoot is in its untouched bind/rest pose!
+  // Build Idle_Stand & Combat clips FIRST while clonedRoot is in its untouched bind/rest pose!
   const standIdleClip = makeStandIdleClip(clonedRoot);
+  const comboClips = includeCombat ? makeComboAttackClips(clonedRoot) : {};
 
   const mixer = new THREE.AnimationMixer(clonedRoot);
   const actions = {};
@@ -192,6 +453,14 @@ export function setupHumanoidAnimation(clonedRoot, gltfAnimations) {
   if (!actions.idle && standIdleClip) {
     actions.idle = mixer.clipAction(standIdleClip);
   }
+  for (const [k, clip] of Object.entries(comboClips)) {
+    if (clip) {
+      const act = mixer.clipAction(clip);
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = false;
+      actions[k] = act;
+    }
+  }
 
   return {
     mixer,
@@ -206,37 +475,5 @@ export function setupHumanoidAnimation(clonedRoot, gltfAnimations) {
   };
 }
 
-const _qTmp = new THREE.Quaternion();
-const _eTmp = new THREE.Euler(0, 0, 0, 'XYZ');
-
-// Bounded 3-hit sword combo swing — ONLY runs when attackProgress is strictly in (0, 1).
-// Because THREE.AnimationMixer writes fresh exact keyframes from Idle_Stand/Walk/Run every frame,
-// this overlay can NEVER compound or leave twisted bones once the swing ends!
-export function applyAttackSwing(bones, attackProgress, comboStep = 0) {
-  if (!bones || !(attackProgress > 0 && attackProgress < 1)) return;
-  const swing = Math.sin(attackProgress * Math.PI);
-  const sweep = (attackProgress - 0.35) * 2.1;
-
-  if (bones.spine02) {
-    const twist = comboStep === 1 ? -sweep * 0.36 : sweep * 0.40;
-    _eTmp.set(swing * 0.12, twist * swing, 0);
-    _qTmp.setFromEuler(_eTmp);
-    bones.spine02.quaternion.multiply(_qTmp);
-  }
-  if (bones.rightArm) {
-    if (comboStep === 0) {
-      _eTmp.set(-0.82 * swing, 0.78 * sweep * swing, 0.28 * swing);
-    } else if (comboStep === 1) {
-      _eTmp.set(-0.65 * swing, -0.85 * sweep * swing, 0.22 * swing);
-    } else {
-      _eTmp.set(-1.12 * Math.sin(attackProgress * Math.PI * 0.85) + attackProgress * 0.85, 0.18 * swing, 0.22 * swing);
-    }
-    _qTmp.setFromEuler(_eTmp);
-    bones.rightArm.quaternion.multiply(_qTmp);
-  }
-  if (bones.rightForeArm) {
-    _eTmp.set(0.28 * swing, 0, -0.12 * swing);
-    _qTmp.setFromEuler(_eTmp);
-    bones.rightForeArm.quaternion.multiply(_qTmp);
-  }
-}
+// Legacy no-op export kept for module compatibility (combat is now driven by full-body AnimationClips!)
+export function applyAttackSwing() {}

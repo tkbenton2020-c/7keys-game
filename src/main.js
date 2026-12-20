@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220c';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220c';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220c';
-import { sfx } from './audio.js?v=20261220c';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220c';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220d';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220d';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220d';
+import { sfx } from './audio.js?v=20261220d';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220d';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -49,6 +49,7 @@ const state = {
   hp: 10,
   maxHp: 10,
   xp: 0,
+  gold: 0,
   level: 1,
   hero: {
     x: LANDMARKS.spawn.x,
@@ -126,25 +127,102 @@ let activeHeroAction = null;
 let heroActiveClip = 'idle';
 let heroIdleWeight = 1.0;
 let heroSwordGltf = null;
-let attackComboStep = 0;
-const ATTACK_DURATION = 0.36;
+let attackComboStep = 0;       // 0 = Hit 1 (R->L side), 1 = Hit 2 (L->R backhand), 2 = Hit 3 (Heavy overhead cleave)
+let nextComboStep = 0;
+const COMBO_DURATIONS = [0.42, 0.40, 0.56];
+const COMBO_WINDOW = 0.85;
+let attackDuration = COMBO_DURATIONS[0];
+let attackTimer = 0;
+let comboWindowTimer = 0;
+let attackHeld = false;
+let attackBuffered = false;
+let attackHitApplied = false;
+let hitStopTimer = 0;
+let camShake = 0;
 
-const slashGeo = new THREE.RingGeometry(0.9, 1.85, 18, 1, -Math.PI * 0.45, Math.PI * 0.9);
-slashGeo.rotateX(-Math.PI / 2);
-const slashMat = new THREE.MeshBasicMaterial({
-  color: 0xffe08a,
+function makeSlashArcTexture(isHeavy = false) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  // Radial fade along arc width (inner transparent -> bright golden-steel core -> crisp white leading edge)
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  if (isHeavy) {
+    g.addColorStop(0.0, 'rgba(255,190,70,0.0)');
+    g.addColorStop(0.32, 'rgba(255,215,110,0.48)');
+    g.addColorStop(0.75, 'rgba(255,244,195,0.92)');
+    g.addColorStop(0.95, 'rgba(255,255,255,1.0)');
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  } else {
+    g.addColorStop(0.0, 'rgba(215,228,245,0.0)');
+    g.addColorStop(0.35, 'rgba(255,218,125,0.45)');
+    g.addColorStop(0.78, 'rgba(255,244,205,0.90)');
+    g.addColorStop(0.96, 'rgba(255,255,255,0.98)');
+    g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Tapered crescent ribbon geometry along angle theta in [0, arcSpan]
+function makeCrescentRibbonGeo(innerR, outerR, arcSpan, segs = 22) {
+  const pos = [];
+  const uvs = [];
+  const idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const th = -arcSpan * 0.5 + u * arcSpan;
+    // Taper thin at tail (u=0), wide at blade edge (u=0.88), crisp tip at u=1
+    const widthFactor = Math.sin(Math.pow(u, 0.72) * Math.PI);
+    const rOut = outerR;
+    const rIn = outerR - (outerR - innerR) * Math.max(0.12, widthFactor);
+    const s = Math.sin(th), c = Math.cos(th);
+    pos.push(s * rIn, 0, c * rIn);
+    uvs.push(u, 0);
+    pos.push(s * rOut, 0, c * rOut);
+    uvs.push(u, 1);
+    if (i < segs) {
+      const a = i * 2, b = a + 1, d = a + 2, e = a + 3;
+      idx.push(a, b, d, b, e, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
+const slashHorizMat = new THREE.MeshBasicMaterial({
+  map: makeSlashArcTexture(false),
   transparent: true,
   opacity: 0.0,
   side: THREE.DoubleSide,
-  depthWrite: false
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
 });
-const slashMesh = new THREE.Mesh(slashGeo, slashMat);
-slashMesh.position.set(0, 1.05, 0.4);
-slashMesh.visible = false;
-heroRoot.add(slashMesh);
+const slashHorizMesh = new THREE.Mesh(makeCrescentRibbonGeo(0.75, 2.15, Math.PI * 1.15, 24), slashHorizMat);
+slashHorizMesh.position.set(0, 1.12, 0.35);
+slashHorizMesh.visible = false;
+heroRoot.add(slashHorizMesh);
 
-let attackTimer = 0;
-let attackHeld = false;
+// Bright wider vertical crescent for Hit 3 (Heavy Over-the-Top Overhead Cleave!)
+const slashVertGeo = makeCrescentRibbonGeo(0.65, 2.45, Math.PI * 1.12, 24);
+slashVertGeo.rotateZ(Math.PI / 2); // Lie cleanly in vertical Y-Z cleave plane!
+const slashVertMat = new THREE.MeshBasicMaterial({
+  map: makeSlashArcTexture(true),
+  transparent: true,
+  opacity: 0.0,
+  side: THREE.DoubleSide,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending
+});
+const slashVertMesh = new THREE.Mesh(slashVertGeo, slashVertMat);
+slashVertMesh.position.set(-0.08, 1.25, 0.32);
+slashVertMesh.visible = false;
+heroRoot.add(slashVertMesh);
 
 async function loadHeroModel(heroId) {
   const def = HEROES.find(h => h.id === heroId) || HEROES[0];
@@ -169,7 +247,7 @@ async function loadHeroModel(heroId) {
   const cloned = SkeletonUtils.clone(gltf.scene);
   heroMeshGroup = normalizeModel(cloned, def.height);
   heroRoot.add(heroMeshGroup);
-  const animSetup = setupHumanoidAnimation(cloned, gltf.animations);
+  const animSetup = setupHumanoidAnimation(cloned, gltf.animations, true);
   heroRig = animSetup.bones;
   heroMixer = animSetup.mixer;
   heroActions = animSetup.actions;
@@ -215,26 +293,101 @@ async function loadHeroModel(heroId) {
   }
 }
 
-function setHeroAnim(name) {
+function setHeroAnim(name, fadeDur = 0.16) {
   const next = heroActions[name] || heroActions.walk || heroActions.idle;
   if (!next || next === activeHeroAction) return;
   next.enabled = true;
   next.setEffectiveWeight(1);
-  if (activeHeroAction) activeHeroAction.fadeOut(0.16);
-  next.reset().fadeIn(0.16).play();
+  if (activeHeroAction) activeHeroAction.fadeOut(fadeDur);
+  next.reset().fadeIn(fadeDur).play();
   activeHeroAction = next;
   heroActiveClip = name;
 }
 
-function triggerAttack() {
-  if (attackTimer > 0) return;
+function startComboSwing(step) {
+  attackComboStep = step % 3;
+  nextComboStep = (attackComboStep + 1) % 3;
+  attackDuration = COMBO_DURATIONS[attackComboStep];
+  attackTimer = attackDuration;
+  comboWindowTimer = COMBO_WINDOW;
+  attackBuffered = false;
+  attackHitApplied = false;
+
   sfx.unlock();
-  sfx.swing();
-  attackComboStep = (attackComboStep + 1) % 3;
-  attackTimer = ATTACK_DURATION;
-  slashMesh.visible = true;
-  slashMat.opacity = 0.85;
-  slashMesh.rotation.y = attackComboStep === 1 ? 0.9 : -0.8;
+  sfx.swing(attackComboStep);
+
+  // Play full-body keyframed sword swing clip cleanly through THREE.AnimationMixer!
+  const clipName = attackComboStep === 0 ? 'attack1' : (attackComboStep === 1 ? 'attack2' : 'attack3');
+  const atkAct = heroActions[clipName];
+  if (atkAct) {
+    atkAct.enabled = true;
+    atkAct.setEffectiveWeight(1);
+    atkAct.setEffectiveTimeScale(1);
+    if (activeHeroAction && activeHeroAction !== atkAct) activeHeroAction.fadeOut(0.05);
+    atkAct.reset().fadeIn(0.05).play();
+    activeHeroAction = atkAct;
+    heroActiveClip = clipName;
+  }
+
+  // Configure horizontal or vertical overhead blade arc trail!
+  if (attackComboStep < 2) {
+    slashVertMesh.visible = false;
+    slashHorizMesh.visible = true;
+    // Hit 1: Right->Left (-X to +X), Hit 2: Left->Right (+X to -X) via scale.x flip!
+    slashHorizMesh.scale.set(attackComboStep === 0 ? 1 : -1, 1, 1);
+    slashHorizMesh.rotation.set(0, attackComboStep === 0 ? -0.45 : 0.45, attackComboStep === 0 ? 0.14 : -0.14);
+    slashHorizMat.opacity = 0.0;
+  } else {
+    slashHorizMesh.visible = false;
+    slashVertMesh.visible = true;
+    slashVertMesh.rotation.set(-0.9, 0, 0);
+    slashVertMat.opacity = 0.0;
+  }
+}
+
+function triggerAttack() {
+  if (attackTimer > 0) {
+    // Buffer next combo hit when tapped during the second half of the current swing!
+    if (attackTimer < attackDuration * 0.55) attackBuffered = true;
+    return;
+  }
+  const step = comboWindowTimer > 0 ? nextComboStep : 0;
+  startComboSwing(step);
+}
+
+function applySwordImpact() {
+  if (!world) return;
+  const fwdX = Math.sin(state.hero.yaw);
+  const fwdZ = Math.cos(state.hero.yaw);
+
+  // Hit 3 (Heavy Overhead Cleave): ground spark/dust burst + micro camera punch + brief hit-stop!
+  if (attackComboStep === 2) {
+    const impX = state.hero.x + fwdX * 1.55;
+    const impZ = state.hero.z + fwdZ * 1.55;
+    if (world.breakables) world.breakables.spawnBurst(impX, 0.12, impZ, 'spark', 12);
+    sfx.heavyImpact();
+    camShake = 0.24;
+    hitStopTimer = 0.045;
+  }
+
+  // Check breakables (crates, barrels, clay pots) within sword reach!
+  if (world.breakables) {
+    const smashed = world.breakables.checkSwordHit(state.hero.x, state.hero.z, state.hero.yaw, attackComboStep);
+    if (smashed.length > 0) {
+      let woodHit = false, potHit = false;
+      for (const s of smashed) {
+        if (s.type === 'pot') potHit = true; else woodHit = true;
+        if (s.reward) {
+          if (s.reward.gold) state.gold += s.reward.gold;
+          showToast('💥 ' + s.reward.label, 1700);
+        }
+      }
+      if (potHit) sfx.breakPot();
+      if (woodHit) sfx.breakWood();
+      camShake = Math.max(camShake, 0.12);
+      hitStopTimer = Math.max(hitStopTimer, 0.032);
+    }
+  }
 }
 
 // ---- TOAST ----
@@ -906,8 +1059,14 @@ function updateCamera(dt, instant = false) {
   const vert  = z * Math.sin(state.camPitch);
   const sinY = Math.sin(state.camYaw);
   const cosY = Math.cos(state.camYaw);
-  camera.position.set(camTarget.x + sinY * horiz, 0.85 + vert, camTarget.z + cosY * horiz);
-  camera.lookAt(camTarget.x - sinY * 0.65, 1.36, camTarget.z - cosY * 0.65);
+  let sx = 0, sy = 0;
+  if (camShake > 0.002) {
+    sx = (Math.random() - 0.5) * camShake;
+    sy = (Math.random() - 0.5) * camShake * 0.85;
+    camShake = Math.max(0, camShake - dt * 1.45);
+  }
+  camera.position.set(camTarget.x + sinY * horiz + sx, 0.85 + vert + sy, camTarget.z + cosY * horiz);
+  camera.lookAt(camTarget.x - sinY * 0.65, 1.36 + sy * 0.4, camTarget.z - cosY * 0.65);
   sunLight.position.set(camTarget.x + 20, 24, camTarget.z + 14);
   sunLight.target.position.set(camTarget.x, 0, camTarget.z);
   sunLight.target.updateMatrixWorld();
@@ -962,19 +1121,26 @@ function animate() {
     iy += stickVec.y;
   }
 
+  // Brief crisp hit-stop on heavy cleave / crate smash
+  let simDt = dt;
+  if (hitStopTimer > 0) {
+    hitStopTimer -= dt;
+    simDt = dt * 0.14;
+  }
+
   const mag = Math.hypot(ix, iy);
+  const isAttacking = attackTimer > 0;
   if (mag > 0.12 && world) {
     const clamped = Math.min(1, mag);
     const nx = ix / mag, ny = iy / mag;
-    // Camera-relative horizontal movement for full 360° orbit!
     const fwdX = -Math.sin(state.camYaw);
     const fwdZ = -Math.cos(state.camYaw);
     const rightX = Math.cos(state.camYaw);
     const rightZ = -Math.sin(state.camYaw);
     const wx = (rightX * nx - fwdX * ny) * clamped;
     const wz = (rightZ * nx - fwdZ * ny) * clamped;
-    const speed = 7.4;
-    const res = world.collision.resolve(state.hero.x + wx * speed * dt, state.hero.z + wz * speed * dt, 0.55);
+    const speed = isAttacking ? 2.4 : 7.4;
+    const res = world.collision.resolve(state.hero.x + wx * speed * simDt, state.hero.z + wz * speed * simDt, 0.55);
     state.hero.x = res.x;
     state.hero.z = res.z;
     state.hero.moving = true;
@@ -982,32 +1148,70 @@ function animate() {
     let diff = targetYaw - state.hero.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    state.hero.yaw += diff * Math.min(1, dt * 14);
-    setHeroAnim(clamped > 0.65 ? 'run' : 'walk');
+    state.hero.yaw += diff * Math.min(1, simDt * (isAttacking ? 6 : 14));
+    if (!isAttacking) setHeroAnim(clamped > 0.65 ? 'run' : 'walk');
   } else {
     state.hero.moving = false;
-    setHeroAnim('idle');
+    if (!isAttacking) setHeroAnim('idle');
   }
 
   heroRoot.position.set(state.hero.x, 0, state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
-  if (attackHeld && !uiLocked && attackTimer <= 0) triggerAttack();
-  let atkProgress = 0;
-  if (attackTimer > 0) {
-    attackTimer -= dt;
-    atkProgress = 1 - Math.max(0, attackTimer / ATTACK_DURATION);
-    slashMesh.rotation.y = attackComboStep === 1 ? (0.9 - atkProgress * 1.9) : (-0.8 + atkProgress * 1.9);
-    slashMat.opacity = Math.max(0, (1 - atkProgress) * 0.85);
-    if (attackTimer <= 0) slashMesh.visible = false;
+  if (comboWindowTimer > 0 && attackTimer <= 0) {
+    comboWindowTimer = Math.max(0, comboWindowTimer - dt);
+    if (comboWindowTimer <= 0) nextComboStep = 0;
   }
 
-  if (heroMixer) heroMixer.update(dt);
+  if ((attackHeld || attackBuffered) && !uiLocked && attackTimer <= 0) {
+    triggerAttack();
+  }
+
+  if (attackTimer > 0) {
+    attackTimer -= simDt;
+    const atkProgress = 1 - Math.max(0, attackTimer / attackDuration);
+
+    // Trigger hit detection & Hit-3 impact burst right at the peak strike frame!
+    const hitThreshold = attackComboStep === 2 ? 0.50 : 0.40;
+    if (!attackHitApplied && atkProgress >= hitThreshold) {
+      attackHitApplied = true;
+      applySwordImpact();
+    }
+
+    // Update tapered blade arc trail visuals
+    if (attackComboStep < 2) {
+      const vis = atkProgress >= 0.22 && atkProgress <= 0.86;
+      slashHorizMesh.visible = vis;
+      if (vis) {
+        const u = (atkProgress - 0.22) / 0.64;
+        const dir = attackComboStep === 0 ? 1 : -1;
+        slashHorizMesh.rotation.y = dir * (-0.55 + u * 1.15);
+        slashHorizMat.opacity = Math.sin(u * Math.PI) * 0.95;
+      }
+    } else {
+      const vis = atkProgress >= 0.30 && atkProgress <= 0.82;
+      slashVertMesh.visible = vis;
+      if (vis) {
+        const u = (atkProgress - 0.30) / 0.52;
+        slashVertMesh.rotation.x = -1.05 + u * 1.85;
+        slashVertMat.opacity = Math.sin(u * Math.PI) * 0.98;
+      }
+    }
+
+    if (attackTimer <= 0) {
+      slashHorizMesh.visible = false;
+      slashVertMesh.visible = false;
+      if ((attackHeld || attackBuffered) && !uiLocked) {
+        startComboSwing(nextComboStep);
+      } else {
+        setHeroAnim(state.hero.moving ? 'run' : 'idle', 0.12);
+      }
+    }
+  }
+
+  if (heroMixer) heroMixer.update(simDt);
   const targetHeroIdle = heroActiveClip === 'idle' ? 1.0 : 0.0;
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
-  if (heroRig && atkProgress > 0 && atkProgress < 1) {
-    applyAttackSwing(heroRig, atkProgress, attackComboStep);
-  }
 
   const talkingId = state.dialogue ? state.dialogue.npcId : null;
   if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId);
@@ -1109,6 +1313,35 @@ async function boot() {
     getMapState: () => ({ ...state.mapView }),
     travelTo: (id) => travelToLandmark(id),
     triggerAttack: () => triggerAttack(),
+    triggerComboHit: (step = 0, freezeProgress = null) => {
+      startComboSwing(step);
+      if (typeof freezeProgress === 'number' && heroMixer) {
+        const dur = COMBO_DURATIONS[step % 3];
+        const t = Math.max(0.01, Math.min(0.95, freezeProgress)) * dur;
+        attackTimer = dur - t;
+        heroMixer.update(t);
+        if (step < 2) {
+          slashHorizMesh.visible = true;
+          const u = Math.max(0.05, Math.min(0.95, (freezeProgress - 0.22) / 0.64));
+          const dir = step === 0 ? 1 : -1;
+          slashHorizMesh.rotation.y = dir * (-0.55 + u * 1.15);
+          slashHorizMat.opacity = 0.92;
+        } else {
+          slashVertMesh.visible = true;
+          const u = Math.max(0.05, Math.min(0.95, (freezeProgress - 0.30) / 0.52));
+          slashVertMesh.rotation.x = -1.05 + u * 1.85;
+          slashVertMat.opacity = 0.96;
+          if (freezeProgress >= 0.50 && !attackHitApplied) {
+            attackHitApplied = true;
+            applySwordImpact();
+            if (world && world.breakables) world.breakables.update(0.08);
+          }
+        }
+        renderer.render(scene, camera);
+      }
+      return { step: attackComboStep, clip: heroActiveClip };
+    },
+    getBreakables: () => (world && world.breakables ? world.breakables.getStatus() : null),
     toggleDoor: (id) => { const o = world.toggleDoor(id); renderer.render(scene, camera); return o; },
     setCompanion: (id) => { state.companionId = id; },
     getDoorsState: () => ({

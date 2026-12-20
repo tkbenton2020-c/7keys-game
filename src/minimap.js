@@ -1,4 +1,4 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220c';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220d';
 
 export const MAP_LANDMARKS = [
   {

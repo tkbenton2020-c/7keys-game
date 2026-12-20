@@ -2,10 +2,11 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220c';
-import { CollisionWorld } from './collision.js?v=20261220c';
-import { setupHumanoidAnimation } from './anim.js?v=20261220c';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220c';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220d';
+import { CollisionWorld } from './collision.js?v=20261220d';
+import { setupHumanoidAnimation } from './anim.js?v=20261220d';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220d';
+import { createBreakablesSystem } from './breakables.js?v=20261220d';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -633,6 +634,7 @@ function createGlowSpriteTex(innerHex, outerRgba) {
 
 export async function buildPourFarmWorld(scene) {
   const collision = new CollisionWorld(LANDMARKS.playHalf);
+  const breakables = createBreakablesSystem(scene, collision);
   const interactables = [];
   const animatedMixers = [];
   const npcObjects = [];
@@ -1715,6 +1717,8 @@ export async function buildPourFarmWorld(scene) {
       }
     }
 
+    breakables.update(dt);
+
     // Pond gentle shimmer rotation
     pondMesh.rotation.z = Math.sin(elapsed * 0.35) * 0.06;
 
@@ -1784,6 +1788,7 @@ export async function buildPourFarmWorld(scene) {
     squireRingsGroup,
     doors,
     toggleDoor,
+    breakables,
     getLivingStates,
     update
   };

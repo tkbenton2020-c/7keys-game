@@ -1,4 +1,4 @@
-// Lightweight WebAudio procedural SFX for 7 Keys ARPG (zero external files)
+// Lightweight WebAudio procedural SFX (zero external audio files, safe on mobile)
 class SoundFX {
   constructor() {
     this.ctx = null;
@@ -29,7 +29,55 @@ class SoundFX {
       osc.stop(now + dur + 0.02);
     } catch {}
   }
-  swing()   { this.tone(240, 0.11, 'triangle', 0.09, 90); }
+  noise(dur = 0.10, gain = 0.06, cutoff = 1200) {
+    if (this.muted || !this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(cutoff, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(gain, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(this.ctx.destination);
+      src.start(now);
+    } catch {}
+  }
+  swing(step = 0) {
+    if (step === 0) {
+      this.tone(290, 0.13, 'triangle', 0.095, 115);
+      this.noise(0.11, 0.055, 1600);
+    } else if (step === 1) {
+      this.tone(360, 0.12, 'triangle', 0.095, 145);
+      this.noise(0.10, 0.06, 2000);
+    } else {
+      // Heavy overhead windup whoosh + deep slam cleave
+      this.tone(220, 0.18, 'sawtooth', 0.075, 72);
+      this.noise(0.16, 0.08, 950);
+    }
+  }
+  heavyImpact() {
+    this.tone(115, 0.20, 'triangle', 0.13, 42);
+    this.noise(0.15, 0.09, 520);
+  }
+  breakWood() {
+    this.tone(195, 0.09, 'square', 0.075, 68);
+    this.noise(0.14, 0.095, 900);
+    setTimeout(() => this.tone(135, 0.08, 'triangle', 0.06, 58), 35);
+  }
+  breakPot() {
+    this.tone(680, 0.07, 'triangle', 0.08, 320);
+    this.noise(0.12, 0.09, 2600);
+    setTimeout(() => this.tone(920, 0.06, 'sine', 0.05, 510), 28);
+  }
   pickup()  { this.tone(520, 0.10, 'sine', 0.09, 780); setTimeout(() => this.tone(780, 0.14, 'sine', 0.08, 1040), 70); }
   combine() { this.tone(440, 0.10, 'triangle', 0.09, 660); setTimeout(() => this.tone(660, 0.12, 'triangle', 0.09, 880), 90); setTimeout(() => this.tone(880, 0.22, 'sine', 0.10, 1175), 180); }
   water()   { this.tone(310, 0.18, 'sine', 0.10, 580); setTimeout(() => this.tone(460, 0.22, 'sine', 0.08, 260), 110); }
