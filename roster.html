@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14100c">
+<link rel="icon" href="data:,">
+<title>7 Keys — Meshy 3D Roster</title>
+<style>
+  :root{
+    --bg:#14100c; --panel:#211a13; --panel2:#2a2118; --edge:#5a4426; --gold:#d8b25a; --gold2:#f1d58a;
+    --ink:#efe3c8; --muted:#b6a585; --red:#b8452f; --green:#6fae5a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:Georgia,'Times New Roman',serif;}
+  body{background:
+    radial-gradient(1200px 600px at 50% -100px, rgba(216,178,90,.10), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px), var(--bg);
+    -webkit-text-size-adjust:100%;}
+  a{color:var(--gold2)}
+  header.top{padding:12px 14px 6px; max-width:1500px; margin:0 auto;}
+  .back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:15px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);color:var(--gold2)}
+  h1{margin:10px 0 2px;font-size:24px;letter-spacing:.5px;color:var(--gold2);text-shadow:0 2px 0 #000}
+  .sub{margin:0 0 6px;color:var(--muted);font-size:14px}
+  .bar{position:sticky;top:0;z-index:20;background:rgba(20,16,12,.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--edge);padding:8px 10px 10px}
+  .barin{max-width:1500px;margin:0 auto}
+  .tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px}
+  .tab{flex:0 0 auto;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+  .tab .n{color:var(--gold);margin-left:4px;font-size:13px}
+  .tab[aria-selected="true"]{background:linear-gradient(#e2bf6a,#b88f3c);color:#1b130a;border-color:#f1d58a;font-weight:bold}
+  .tab[aria-selected="true"] .n{color:#3a2a10}
+  .searchrow{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .search{flex:1;min-width:0;background:#0e0b08;border:1px solid var(--edge);color:var(--ink);border-radius:8px;padding:10px 12px;font:inherit;font-size:16px}
+  .search::placeholder{color:#8b7c60}
+  .count{color:var(--muted);font-size:13px;white-space:nowrap}
+  main{max-width:1500px;margin:0 auto;padding:12px 10px 120px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  @media (min-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (min-width:1180px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--edge);border-radius:12px;padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.45);content-visibility:auto;contain-intrinsic-size:auto 420px}
+  .card.flagged{border-color:#e0634a;box-shadow:0 0 0 2px rgba(224,99,74,.45),0 4px 14px rgba(0,0,0,.45)}
+  .chead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
+  .cname{margin:0;font-size:19px;color:var(--gold2);line-height:1.2}
+  .badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+  .badge{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:11px;letter-spacing:.3px;padding:3px 7px;border-radius:999px;border:1px solid var(--edge);color:var(--muted);background:#17120d;text-transform:uppercase}
+  .badge.rig{color:#bfe3a8;border-color:#4d7a3c}
+  .badge.fix{color:#9fd0ff;border-color:#3b6a94}
+  .badge.m3d{color:#f1d58a;border-color:#8a6a2e}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pair.solo{grid-template-columns:1fr}
+  figure{margin:0;display:flex;flex-direction:column;gap:4px;min-width:0}
+  .imgbox{position:relative;display:flex;align-items:center;justify-content:center;background:#0d0b09;border:1px solid #3d2f1c;border-radius:8px;overflow:hidden;height:min(62vw,330px);cursor:zoom-in}
+  .pair.solo .imgbox{height:min(110vw,520px)}
+  @media (min-width:760px){.imgbox{height:300px}.pair.solo .imgbox{height:420px}}
+  .imgbox img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
+  figcaption{text-align:center;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+  figcaption.r{color:var(--gold)}
+  .solo3d{position:absolute;top:8px;right:8px}
+  .flag{margin-top:10px;width:100%;border:1px solid var(--edge);background:#17120d;color:var(--ink);border-radius:8px;padding:11px;font:inherit;font-size:15px;cursor:pointer}
+  .flag[aria-pressed="true"]{background:linear-gradient(#d4593f,#9c3522);border-color:#f08a72;color:#fff;font-weight:bold}
+  .empty{padding:40px 10px;text-align:center;color:var(--muted)}
+  .tray{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(28,20,14,.97);border-top:2px solid #e0634a;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:none;box-shadow:0 -6px 18px rgba(0,0,0,.5)}
+  .tray.show{display:block}
+  .trayin{max-width:1500px;margin:0 auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .tray .lbl{flex:0 0 auto;font-size:15px;margin-right:6px}
+  .tray .lbl b{color:#ffb39f}
+  .btn{border:1px solid var(--edge);background:var(--panel);color:var(--gold2);border-radius:8px;padding:11px 14px;font:inherit;font-size:15px;cursor:pointer}
+  .btn.primary{background:linear-gradient(#e2bf6a,#b88f3c);color:#1b130a;border-color:#f1d58a;font-weight:bold}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#2c4a22;color:#e6ffd9;border:1px solid #6fae5a;padding:10px 16px;border-radius:8px;z-index:60;display:none;font-size:15px}
+  .toast.show{display:block}
+  .lb{position:fixed;inset:0;z-index:50;background:#050403;display:none;align-items:center;justify-content:center;flex-direction:column;padding:56px 8px 16px}
+  .lb.show{display:flex}
+  .lb img{max-width:100%;max-height:calc(100vh - 120px);object-fit:contain;border-radius:6px}
+  .lb .cap{margin-top:10px;color:var(--gold2);font-size:16px;text-align:center}
+  .lb .close{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;border:1px solid var(--gold);background:#211a13;color:var(--gold2);border-radius:8px;padding:10px 16px;font:inherit;font-size:16px;cursor:pointer}
+  noscript{display:block;padding:20px;color:#fff}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="back" href="/">← Back to Game</a>
+  <h1>7 Keys — Meshy 3D Roster</h1>
+  <p class="sub">All 152 Meshy 7.5 3D models, each beside its locked 2D card. Tap any image to view it full screen. Tap “Flag for Re-roll” on any model you want redone.</p>
+</header>
+<div class="bar">
+  <div class="barin">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Roster categories"></div>
+    <div class="searchrow">
+      <input class="search" id="search" type="search" placeholder="Search by name…" autocomplete="off" aria-label="Search roster by name">
+      <span class="count" id="count"></span>
+    </div>
+  </div>
+</div>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>No models match that search.</div>
+  <noscript>Please enable JavaScript to view the roster.</noscript>
+</main>
+<div class="tray" id="tray" role="region" aria-label="Flagged for re-roll">
+  <div class="trayin">
+    <button class="btn primary" id="copyBtn" type="button">Copy Re-roll List</button>
+    <button class="btn" id="clearBtn" type="button">Clear</button>
+    <span class="lbl"><b id="trayN">0</b> flagged for re-roll</span>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Full screen image">
+  <button class="close" id="lbClose" type="button">Close ✕</button>
+  <img id="lbImg" alt="">
+  <div class="cap" id="lbCap"></div>
+</div>
+<script>
+(function(){
+  var TABS=[
+    {id:'cast',label:'Cast & Heroes'},
+    {id:'bosses',label:'Bosses'},
+    {id:'enemies',label:'Enemies'},
+    {id:'weapons',label:'Weapons & Tools'},
+    {id:'all',label:'All'}
+  ];
+  var KEY='7keys_roster_reroll_flags_v1';
+  var data=[], tab='cast', q='';
+  var flags={};
+  try{ flags=JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ flags={}; }
+  function saveFlags(){ try{ localStorage.setItem(KEY, JSON.stringify(flags)); }catch(e){} }
+  var $=function(id){return document.getElementById(id);};
+  var grid=$('grid'), tabsEl=$('tabs'), search=$('search');
+
+  function counts(){
+    var c={all:data.length,cast:0,bosses:0,enemies:0,weapons:0};
+    data.forEach(function(e){ c[e.tab]=(c[e.tab]||0)+1; });
+    return c;
+  }
+  function renderTabs(){
+    var c=counts(); tabsEl.innerHTML='';
+    TABS.forEach(function(t){
+      var b=document.createElement('button');
+      b.type='button'; b.className='tab'; b.setAttribute('role','tab');
+      b.dataset.tab=t.id; b.setAttribute('aria-selected', t.id===tab?'true':'false');
+      b.innerHTML=t.label+' <span class="n">('+c[t.id]+')</span>';
+      b.addEventListener('click',function(){ tab=t.id; renderTabs(); renderGrid(); window.scrollTo({top:0}); });
+      tabsEl.appendChild(b);
+    });
+  }
+  function esc(s){return String(s).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
+  function fig(src,label,name,cls){
+    return '<figure><div class="imgbox" data-full="'+esc(src)+'" data-cap="'+esc(name+' — '+label)+'" role="button" tabindex="0" aria-label="View '+esc(name)+' '+esc(label)+' full screen">'+
+      '<img src="'+esc(src)+'" alt="'+esc(name+' '+label)+'" loading="lazy" decoding="async"></div>'+
+      '<figcaption class="'+cls+'">'+esc(label)+'</figcaption></figure>';
+  }
+  function cardHTML(e){
+    var flagged=!!flags[e.id];
+    var badges='<span class="badge">'+esc(e.role)+'</span>';
+    if(e.rigged) badges+='<span class="badge rig">Rigged</span>';
+    if(e.fixed) badges+='<span class="badge fix">Fixed Pass</span>';
+    var media;
+    if(e.card){
+      media='<div class="pair">'+fig(e.card,'Locked Card',e.name,'')+fig(e.render,'Meshy 3D',e.name,'r')+'</div>';
+    }else{
+      media='<div class="pair solo"><figure><div class="imgbox" data-full="'+esc(e.render)+'" data-cap="'+esc(e.name+' — Meshy 3D')+'" role="button" tabindex="0" aria-label="View '+esc(e.name)+' Meshy 3D full screen">'+
+        '<span class="badge m3d solo3d">3D Model</span><img src="'+esc(e.render)+'" alt="'+esc(e.name+' Meshy 3D')+'" loading="lazy" decoding="async"></div>'+
+        '<figcaption class="r">Meshy 3D · no locked card</figcaption></figure></div>';
+    }
+    return '<article class="card'+(flagged?' flagged':'')+'" data-id="'+esc(e.id)+'">'+
+      '<div class="chead"><div><h2 class="cname">'+esc(e.name)+'</h2><div class="badges">'+badges+'</div></div></div>'+
+      media+
+      '<button type="button" class="flag" aria-pressed="'+(flagged?'true':'false')+'">'+(flagged?'⚑ Flagged for Re-roll':'⚐ Flag for Re-roll')+'</button>'+
+      '</article>';
+  }
+  function renderGrid(){
+    var ql=q.trim().toLowerCase();
+    var list=data.filter(function(e){ return (tab==='all'||e.tab===tab) && (!ql || e.name.toLowerCase().indexOf(ql)>=0 || e.id.indexOf(ql)>=0); });
+    grid.innerHTML=list.map(cardHTML).join('');
+    $('empty').hidden=list.length>0;
+    $('count').textContent=list.length+' shown';
+  }
+  function updateTray(){
+    var n=Object.keys(flags).filter(function(k){return flags[k];}).length;
+    $('trayN').textContent=n;
+    $('tray').classList.toggle('show', n>=1);
+  }
+  function toast(msg){ var t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove('show');},2200); }
+
+  grid.addEventListener('click',function(ev){
+    var f=ev.target.closest('.flag');
+    if(f){
+      var card=f.closest('.card'), id=card.dataset.id;
+      if(flags[id]) delete flags[id]; else flags[id]=true;
+      saveFlags();
+      var on=!!flags[id];
+      f.setAttribute('aria-pressed', on?'true':'false');
+      f.textContent=on?'⚑ Flagged for Re-roll':'⚐ Flag for Re-roll';
+      card.classList.toggle('flagged', on);
+      updateTray();
+      return;
+    }
+    var box=ev.target.closest('.imgbox');
+    if(box) openLB(box.dataset.full, box.dataset.cap);
+  });
+  grid.addEventListener('keydown',function(ev){
+    if((ev.key==='Enter'||ev.key===' ') && ev.target.classList.contains('imgbox')){ ev.preventDefault(); openLB(ev.target.dataset.full, ev.target.dataset.cap); }
+  });
+  search.addEventListener('input',function(){ q=search.value; renderGrid(); });
+
+  var lb=$('lb');
+  function openLB(src,cap){ $('lbImg').src=src; $('lbImg').alt=cap; $('lbCap').textContent=cap; lb.classList.add('show'); document.body.style.overflow='hidden'; }
+  function closeLB(){ lb.classList.remove('show'); $('lbImg').removeAttribute('src'); document.body.style.overflow=''; }
+  $('lbClose').addEventListener('click',closeLB);
+  lb.addEventListener('click',function(ev){ if(ev.target!==$('lbImg')) closeLB(); });
+  document.addEventListener('keydown',function(ev){ if(ev.key==='Escape' && lb.classList.contains('show')) closeLB(); });
+
+  function flaggedNames(){
+    return data.filter(function(e){return flags[e.id];}).map(function(e){return e.name;});
+  }
+  $('copyBtn').addEventListener('click',function(){
+    var txt=flaggedNames().join(', ');
+    function fallback(){
+      var ta=document.createElement('textarea'); ta.value=txt; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+      document.body.removeChild(ta); return ok;
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast('Copied: '+txt); }, function(){ toast(fallback()?'Copied: '+txt:'Copy failed — '+txt); });
+    }else{ toast(fallback()?'Copied: '+txt:'Copy failed — '+txt); }
+  });
+  $('clearBtn').addEventListener('click',function(){ flags={}; saveFlags(); renderGrid(); updateTray(); });
+
+  fetch('assets/roster-gallery/roster.json',{cache:'no-cache'}).then(function(r){ if(!r.ok) throw new Error('roster.json '+r.status); return r.json(); }).then(function(j){
+    data=j.entries||[];
+    // drop flags for ids no longer present
+    Object.keys(flags).forEach(function(k){ if(!data.some(function(e){return e.id===k;})) delete flags[k]; });
+    renderTabs(); renderGrid(); updateTray();
+    window.__rosterReady=true;
+  }).catch(function(err){ grid.innerHTML='<div class="empty">Could not load the roster list ('+esc(err.message)+').</div>'; window.__rosterError=String(err); });
+})();
+</script>
+</body>
+</html>
