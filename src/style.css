@@ -782,3 +782,52 @@ html, body {
 }
 
 .dialogue-box { z-index: 45 !important; }
+
+
+/* INTERACTIVE MAP TOOLBAR */
+.map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.map-zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-tool-btn {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(230, 190, 108, 0.16);
+  color: var(--gold-bright);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.map-tool-btn:active { background: rgba(230, 190, 108, 0.34); }
+.map-reset-btn { font-size: 12px; }
+.map-zoom-val {
+  min-width: 40px;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff4d6;
+}
+.map-tip {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--muted);
+}
+#fullmap-canvas {
+  touch-action: none;
+  cursor: grab;
+}
+#fullmap-canvas:active { cursor: grabbing; }

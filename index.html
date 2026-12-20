@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>7 Keys: The Broken Crown — Pour Farm (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261219m" />
+  <link rel="stylesheet" href="./src/style.css?v=20261219n" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -54,7 +54,7 @@
       <button id="btn-play" class="play-btn" type="button">Loading Pour Farm…</button>
       <div id="boot-status" style="margin-top:8px;font-size:12px;color:#e8c987;min-height:16px;text-align:center;">Initializing 3D world…</div>
       <div class="controls-hint">
-        Touch: Left Stick + Action Buttons · Pinch to Zoom &nbsp;|&nbsp; Desktop: WASD · Space Attack · E Interact · I Pack · M Map
+        Touch: Stick Move · Swipe Turn · Pinch Zoom &nbsp;|&nbsp; Desktop: WASD · Drag / Q·E Turn · Space Attack · E Use · M Map
       </div>
     </div>
   </div>
@@ -180,6 +180,15 @@
         <h2>🗺️ Pour Farm — Homestead Map</h2>
         <button class="close-btn" data-close="map-modal" type="button">✕</button>
       </div>
+      <div class="map-toolbar">
+        <div class="map-zoom-group">
+          <button id="btn-map-zoom-out" class="map-tool-btn" type="button" aria-label="Zoom Out">−</button>
+          <span id="map-zoom-val" class="map-zoom-val">1.0×</span>
+          <button id="btn-map-zoom-in" class="map-tool-btn" type="button" aria-label="Zoom In">+</button>
+          <button id="btn-map-reset" class="map-tool-btn map-reset-btn" type="button">Reset</button>
+        </div>
+        <span class="map-tip">Pinch / drag to zoom &amp; pan · Tap a pin to travel</span>
+      </div>
       <canvas id="fullmap-canvas" width="520" height="520"></canvas>
       <div class="map-legend">
         <span><i class="dot dot-hero"></i>You</span>
@@ -201,6 +210,6 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261219m"></script>
+  <script type="module" src="./src/main.js?v=20261219n"></script>
 </body>
 </html>

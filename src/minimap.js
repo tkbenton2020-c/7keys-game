@@ -1,169 +1,363 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219m';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219n';
 
-function drawHomesteadMap(ctx, w, h, state, expanded = false) {
-  const span = LANDMARKS.worldHalf * 2; // 84m
-  const toX = (wx) => ((wx + LANDMARKS.worldHalf) / span) * w;
-  const toY = (wz) => ((wz + LANDMARKS.worldHalf) / span) * h;
-  const sc  = (m)  => (m / span) * w;
+export const MAP_LANDMARKS = [
+  {
+    id: 'farmhouse',
+    label: 'Farmhouse',
+    short: 'House',
+    x: LANDMARKS.farmhouse.x,
+    z: LANDMARKS.farmhouse.z,
+    tx: -6.8,
+    tz: -2.6,
+    tyaw: Math.PI,
+    color: '#d9b06c'
+  },
+  {
+    id: 'well',
+    label: 'Stone Well',
+    short: 'Well',
+    x: LANDMARKS.well.x,
+    z: LANDMARKS.well.z,
+    tx: 3.2,
+    tz: 0.6,
+    tyaw: 0.8,
+    color: '#6ec5e9'
+  },
+  {
+    id: 'barn',
+    label: 'Smoking Barn',
+    short: 'Barn',
+    x: LANDMARKS.barn.x,
+    z: LANDMARKS.barn.z,
+    tx: 7.4,
+    tz: -4.6,
+    tyaw: 1.2,
+    color: '#ff9642'
+  },
+  {
+    id: 'pond',
+    label: 'Farm Pond',
+    short: 'Pond',
+    x: LANDMARKS.pond.x,
+    z: LANDMARKS.pond.z,
+    tx: -8.6,
+    tz: 20.5,
+    tyaw: -1.1,
+    color: '#49b6d6'
+  },
+  {
+    id: 'pasture',
+    label: 'West Pasture',
+    short: 'Pasture',
+    x: LANDMARKS.pasture.x,
+    z: LANDMARKS.pasture.z,
+    tx: -13.6,
+    tz: 3.5,
+    tyaw: -1.5,
+    color: '#8fd168'
+  }
+];
 
-  ctx.clearRect(0, 0, w, h);
+function worldToBase(wx, wz, size) {
+  const span = LANDMARKS.worldHalf * 2;
+  return {
+    x: ((wx + LANDMARKS.worldHalf) / span) * size,
+    y: ((wz + LANDMARKS.worldHalf) / span) * size
+  };
+}
 
-  // Lush golden-hour meadow map background
-  const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.08, w * 0.5, h * 0.5, w * 0.68);
-  bg.addColorStop(0, '#5d7c46');
-  bg.addColorStop(0.75, '#3e5930');
-  bg.addColorStop(1, '#23351c');
+export function clampMapPan(view, size) {
+  const z = Math.max(1, Math.min(3.5, view.zoom || 1));
+  const maxPan = ((z - 1) * size) * 0.5;
+  view.zoom = z;
+  view.panX = Math.max(-maxPan, Math.min(maxPan, view.panX || 0));
+  view.panY = Math.max(-maxPan, Math.min(maxPan, view.panY || 0));
+  return view;
+}
+
+export function worldToMapScreen(wx, wz, size, view) {
+  const base = worldToBase(wx, wz, size);
+  if (!view || view.zoom <= 1.001) return base;
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  return {
+    x: cx + (base.x - cx) * view.zoom + view.panX,
+    y: cy + (base.y - cy) * view.zoom + view.panY
+  };
+}
+
+export function hitTestMapLandmark(canvas, clientX, clientY, view) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const px = ((clientX - rect.left) / rect.width) * canvas.width;
+  const py = ((clientY - rect.top) / rect.height) * canvas.height;
+  let best = null;
+  let bestD = 34; // generous tap radius in canvas pixels
+  for (const lm of MAP_LANDMARKS) {
+    const pt = worldToMapScreen(lm.x, lm.z, canvas.width, view);
+    const d = Math.hypot(px - pt.x, py - pt.y);
+    if (d < bestD) {
+      bestD = d;
+      best = lm;
+    }
+  }
+  return best;
+}
+
+function drawPill(ctx, text, x, y, bg = 'rgba(18,14,10,0.82)', fg = '#fff4d6', fontSize = 10) {
+  ctx.font = 'bold ' + fontSize + 'px system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  const padX = 5;
+  const h = fontSize + 5;
+  const rx = x - tw * 0.5 - padX;
+  const ry = y - h * 0.5;
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, tw + padX * 2, h, 4);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(218,174,92,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+}
 
-  // Treeline border frame
-  ctx.strokeStyle = 'rgba(24, 42, 18, 0.92)';
-  ctx.lineWidth = sc(6.5);
-  ctx.strokeRect(0, 0, w, h);
+function drawMap(canvas, state, full, view) {
+  const ctx = canvas.getContext('2d');
+  const size = canvas.width;
+  const scale = size / (LANDMARKS.worldHalf * 2);
+  ctx.clearRect(0, 0, size, size);
 
-  // West Pasture tint
-  const pas = LANDMARKS.pasture;
-  ctx.fillStyle = 'rgba(186, 170, 96, 0.25)';
-  ctx.strokeStyle = 'rgba(176, 134, 74, 0.85)';
-  ctx.lineWidth = expanded ? 2.5 : 1.5;
-  ctx.fillRect(toX(pas.x - pas.w / 2), toY(pas.z - pas.d / 2), sc(pas.w), sc(pas.d));
-  ctx.strokeRect(toX(pas.x - pas.w / 2), toY(pas.z - pas.d / 2), sc(pas.w), sc(pas.d));
+  ctx.save();
+  if (full && view) {
+    clampMapPan(view, size);
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    ctx.translate(cx + view.panX, cy + view.panY);
+    ctx.scale(view.zoom, view.zoom);
+    ctx.translate(-cx, -cy);
+  }
 
-  // Dirt Trails
-  const drawPath = (pts, widthM) => {
+  // Meadow backdrop
+  const bg = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.08, size * 0.5, size * 0.5, size * 0.72);
+  bg.addColorStop(0, '#4f7a38');
+  bg.addColorStop(0.68, '#365827');
+  bg.addColorStop(1, '#22391a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Forest rim border
+  ctx.strokeStyle = 'rgba(26, 46, 20, 0.9)';
+  ctx.lineWidth = size * 0.075;
+  ctx.strokeRect(size * 0.037, size * 0.037, size * 0.926, size * 0.926);
+
+  // West pasture fenced paddock
+  const pas = worldToBase(LANDMARKS.pasture.x, LANDMARKS.pasture.z, size);
+  ctx.fillStyle = 'rgba(132, 168, 72, 0.34)';
+  ctx.fillRect(
+    pas.x - (LANDMARKS.pasture.w * scale) / 2,
+    pas.y - (LANDMARKS.pasture.d * scale) / 2,
+    LANDMARKS.pasture.w * scale,
+    LANDMARKS.pasture.d * scale
+  );
+  ctx.strokeStyle = '#9b7549';
+  ctx.lineWidth = full ? 2 : 1.2;
+  ctx.strokeRect(
+    pas.x - (LANDMARKS.pasture.w * scale) / 2,
+    pas.y - (LANDMARKS.pasture.d * scale) / 2,
+    LANDMARKS.pasture.w * scale,
+    LANDMARKS.pasture.d * scale
+  );
+
+  // Dirt paths
+  ctx.strokeStyle = '#b49263';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = full ? 12 : 5;
+  const drawRoad = (pts) => {
     ctx.beginPath();
-    ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(toX(pts[i][0]), toY(pts[i][1]));
-    ctx.strokeStyle = '#b99664';
-    ctx.lineWidth = Math.max(expanded ? 5 : 2.5, sc(widthM));
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+    pts.forEach(([wx, wz], i) => {
+      const p = worldToBase(wx, wz, size);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
     ctx.stroke();
   };
-  drawPath([[0, 2], [-3.5, -2], [-8.2, -6.4]], 3.4);
-  drawPath([[0, 2], [5.4, -1.6], [10.0, -6.5], [19.5, -8.5], [22.4, -11.8]], 3.2);
-  drawPath([[0, 2], [-3.5, 9], [-6.5, 17], [-7.6, 24.5]], 3.0);
-  drawPath([[0, 2], [-8, 3], [-14.5, 3.5]], 2.8);
+  drawRoad([[-7, -4], [0, 1], [5.4, -1.6], [11.5, -6.5]]);
+  drawRoad([[0, 1], [-5, 11], [-8, 22.5]]);
+  drawRoad([[0, 1], [-14.5, 3.5]]);
+  drawRoad([[12, -7], [19.8, -10.0]]);
 
-  // Courtyard cobblestone circle
-  ctx.fillStyle = 'rgba(165, 152, 132, 0.72)';
+  // Cobblestone center courtyard
+  const yard = worldToBase(0.5, 0.6, size);
+  ctx.fillStyle = 'rgba(180, 174, 158, 0.48)';
   ctx.beginPath();
-  ctx.arc(toX(1.2), toY(0.4), sc(5.2), 0, Math.PI * 2);
+  ctx.arc(yard.x, yard.y, 6.2 * scale, 0, Math.PI * 2);
   ctx.fill();
 
   // Farm Pond
-  const pond = LANDMARKS.pond;
-  ctx.fillStyle = '#267899';
-  ctx.strokeStyle = '#84c5d6';
-  ctx.lineWidth = expanded ? 2.5 : 1.5;
+  const pond = worldToBase(LANDMARKS.pond.x, LANDMARKS.pond.z, size);
+  ctx.fillStyle = '#2d8bb5';
   ctx.beginPath();
-  ctx.arc(toX(pond.x), toY(pond.z), sc(pond.r), 0, Math.PI * 2);
+  ctx.arc(pond.x, pond.y, LANDMARKS.pond.r * scale, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#89d4ee';
+  ctx.lineWidth = full ? 2 : 1;
   ctx.stroke();
 
-  // Farmhouse
-  const fh = LANDMARKS.farmhouse;
-  ctx.fillStyle = '#9b5838';
-  ctx.strokeStyle = '#f3d28c';
-  ctx.lineWidth = expanded ? 2 : 1.2;
-  ctx.fillRect(toX(fh.x - 4.4), toY(fh.z - 3.3), sc(8.8), sc(6.6));
-  ctx.strokeRect(toX(fh.x - 4.4), toY(fh.z - 3.3), sc(8.8), sc(6.6));
+  // Farmhouse footprint
+  const fh = worldToBase(LANDMARKS.farmhouse.x, LANDMARKS.farmhouse.z, size);
+  ctx.fillStyle = '#8b5d3b';
+  ctx.fillRect(
+    fh.x - (LANDMARKS.farmhouse.w * scale) / 2,
+    fh.y - (LANDMARKS.farmhouse.d * scale) / 2,
+    LANDMARKS.farmhouse.w * scale,
+    LANDMARKS.farmhouse.d * scale
+  );
+  ctx.strokeStyle = '#f2d08b';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(
+    fh.x - (LANDMARKS.farmhouse.w * scale) / 2,
+    fh.y - (LANDMARKS.farmhouse.d * scale) / 2,
+    LANDMARKS.farmhouse.w * scale,
+    LANDMARKS.farmhouse.d * scale
+  );
 
-  // Smoking Barn
-  const barn = LANDMARKS.barn;
-  ctx.fillStyle = state.quest.barnSaved ? '#6a7d44' : '#a63822';
-  ctx.strokeStyle = state.quest.barnSaved ? '#b7eb8f' : '#ffaa44';
-  ctx.fillRect(toX(barn.x - 4.8), toY(barn.z - 3.5), sc(9.6), sc(7.0));
-  ctx.strokeRect(toX(barn.x - 4.8), toY(barn.z - 3.5), sc(9.6), sc(7.0));
+  // Smoking Barn footprint
+  const bn = worldToBase(LANDMARKS.barn.x, LANDMARKS.barn.z, size);
+  ctx.fillStyle = state.quest.barnSaved ? '#7d4d32' : '#b83c24';
+  ctx.fillRect(
+    bn.x - (LANDMARKS.barn.w * scale) / 2,
+    bn.y - (LANDMARKS.barn.d * scale) / 2,
+    LANDMARKS.barn.w * scale,
+    LANDMARKS.barn.d * scale
+  );
+  ctx.strokeStyle = state.quest.barnSaved ? '#d8b47c' : '#ffaa44';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(
+    bn.x - (LANDMARKS.barn.w * scale) / 2,
+    bn.y - (LANDMARKS.barn.d * scale) / 2,
+    LANDMARKS.barn.w * scale,
+    LANDMARKS.barn.d * scale
+  );
 
   // Stone Well
-  const well = LANDMARKS.well;
-  ctx.fillStyle = '#6ec8e8';
-  ctx.strokeStyle = '#e6eef2';
-  ctx.lineWidth = expanded ? 2 : 1.2;
+  const wl = worldToBase(LANDMARKS.well.x, LANDMARKS.well.z, size);
+  ctx.fillStyle = '#6ec5e9';
   ctx.beginPath();
-  ctx.arc(toX(well.x), toY(well.z), Math.max(expanded ? 6.5 : 3.5, sc(well.r)), 0, Math.PI * 2);
+  ctx.arc(wl.x, wl.y, full ? 7.5 : 3.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#e7f8ff';
+  ctx.lineWidth = 1.3;
   ctx.stroke();
 
-  // Storage Chest
-  ctx.fillStyle = '#e6b84c';
-  ctx.fillRect(toX(LANDMARKS.chest.x) - (expanded ? 4.5 : 2.5), toY(LANDMARKS.chest.z) - (expanded ? 3.5 : 2), expanded ? 9 : 5, expanded ? 7 : 4);
-
-  // Uncollected pickups
-  const drawDot = (x, z, color, r) => {
+  // Quest items (uncollected)
+  const drawQuestDot = (wx, wz, color) => {
+    const p = worldToBase(wx, wz, size);
     ctx.fillStyle = color;
-    ctx.strokeStyle = '#1b140d';
-    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(toX(x), toY(z), r, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, full ? 6.5 : 3, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#1b140d';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   };
-  if (!state.collected.bucket) drawDot(LANDMARKS.bucket.x, LANDMARKS.bucket.z, '#f7d859', expanded ? 6 : 3.5);
-  if (!state.collected.rope)   drawDot(LANDMARKS.rope.x,   LANDMARKS.rope.z,   '#f7d859', expanded ? 6 : 3.5);
+  if (!state.collected.bucket) drawQuestDot(LANDMARKS.bucket.x, LANDMARKS.bucket.z, '#5ce0ff');
+  if (!state.collected.rope) drawQuestDot(LANDMARKS.rope.x, LANDMARKS.rope.z, '#5ce0ff');
 
-  // NPCs
+  // Living NPCs (live positions from world!)
   for (const n of POUR_FARM_NPCS) {
-    drawDot(n.x, n.z, n.id === 'rowdy' ? '#d99a5b' : '#7ae896', expanded ? 5 : 2.8);
+    const live = state.npcPos && state.npcPos[n.id];
+    const p = worldToBase(live ? live.x : n.x, live ? live.z : n.z, size);
+    ctx.fillStyle = n.id === 'rowdy' ? '#f6b868' : '#7ef28a';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, full ? 4.8 : 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#102112';
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
 
-  if (expanded) {
-    ctx.font = 'bold 13px Georgia, serif';
-    ctx.textAlign = 'center';
-    const label = (txt, wx, wz, dy = 0, color = '#fff7e0') => {
-      ctx.fillStyle = 'rgba(18, 13, 9, 0.78)';
-      const m = ctx.measureText(txt);
-      ctx.fillRect(toX(wx) - m.width / 2 - 5, toY(wz) + dy - 11, m.width + 10, 16);
-      ctx.fillStyle = color;
-      ctx.fillText(txt, toX(wx), toY(wz) + dy + 1);
-    };
-    label('Farmhouse (Ed & Leslie)', fh.x, fh.z - 5.0);
-    label('Chest', LANDMARKS.chest.x + 1.5, LANDMARKS.chest.z - 2.8, 0, '#f5d276');
-    label('Stone Well', well.x, well.z - 3.6, 0, '#9ae6ff');
-    label(state.quest.barnSaved ? 'Barn (Saved!)' : 'Smoking Barn 🔥', barn.x, barn.z - 5.2, 0, state.quest.barnSaved ? '#b7f5a3' : '#ffb36b');
-    label('Farm Pond', pond.x, pond.z + 1, 0, '#d9f6ff');
-    label('West Pasture', pas.x, pas.z, 0, '#f7e6a8');
-    if (!state.collected.bucket) label('Wooden Bucket', LANDMARKS.bucket.x, LANDMARKS.bucket.z + 4.2, 0, '#ffe37a');
-    if (!state.collected.rope)   label('Coil of Rope',  LANDMARKS.rope.x - 1, LANDMARKS.rope.z - 4.0, 0, '#ffe37a');
+  ctx.restore();
+
+  // Crisp screen-space pins & Hero directional arrow (stay sharp & readable at any zoom!)
+  const activeView = full ? view : null;
+
+  if (full) {
+    for (const lm of MAP_LANDMARKS) {
+      const pt = worldToMapScreen(lm.x, lm.z, size, activeView);
+      if (pt.x < -30 || pt.x > size + 30 || pt.y < -20 || pt.y > size + 20) continue;
+      // Pin dot
+      ctx.fillStyle = lm.id === 'barn' && state.quest.barnSaved ? '#7dd87d' : lm.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1b140c';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      const lbl = (lm.id === 'barn' && state.quest.barnSaved) ? 'Barn (Safe)' : lm.label;
+      drawPill(ctx, lbl, pt.x, pt.y - 16, 'rgba(18,14,10,0.84)', '#fff4d6', 11);
+    }
+
+    // Quest pickup pills when uncollected
+    if (!state.collected.bucket) {
+      const bp = worldToMapScreen(LANDMARKS.bucket.x, LANDMARKS.bucket.z, size, activeView);
+      drawPill(ctx, 'Bucket', bp.x, bp.y + 15, 'rgba(12,42,56,0.88)', '#9ef0ff', 10);
+    }
+    if (!state.collected.rope) {
+      const rp = worldToMapScreen(LANDMARKS.rope.x, LANDMARKS.rope.z, size, activeView);
+      drawPill(ctx, 'Rope', rp.x, rp.y + 15, 'rgba(12,42,56,0.88)', '#9ef0ff', 10);
+    }
   } else {
-    ctx.font = 'bold 9px system-ui, sans-serif';
+    // Compact minimap labels
+    ctx.font = 'bold 8px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff5d6';
-    ctx.fillText('House', toX(fh.x), toY(fh.z) - 6);
-    ctx.fillText(state.quest.barnSaved ? 'Barn' : '🔥Barn', toX(barn.x), toY(barn.z) - 6);
-    ctx.fillText('Well', toX(well.x), toY(well.z) - 5);
-    ctx.fillText('Pond', toX(pond.x), toY(pond.z) + 3);
+    ctx.fillStyle = 'rgba(255, 245, 220, 0.92)';
+    const lHouse = worldToBase(LANDMARKS.farmhouse.x, LANDMARKS.farmhouse.z - 5.2, size);
+    const lBarn  = worldToBase(LANDMARKS.barn.x, LANDMARKS.barn.z - 5.2, size);
+    const lPond  = worldToBase(LANDMARKS.pond.x, LANDMARKS.pond.z + 1.5, size);
+    ctx.fillText('House', lHouse.x, lHouse.y);
+    ctx.fillText(state.quest.barnSaved ? 'Barn' : 'Barn!', lBarn.x, lBarn.y);
+    ctx.fillText('Pond', lPond.x, lPond.y);
   }
 
-  // Hero directional arrow
-  const hx = toX(state.hero.x);
-  const hy = toY(state.hero.z);
+  // Hero directional arrow pin + subtle camera look cone
+  const hp = worldToMapScreen(state.hero.x, state.hero.z, size, activeView);
   ctx.save();
-  ctx.translate(hx, hy);
-  ctx.rotate(Math.atan2(Math.sin(state.hero.yaw), Math.cos(state.hero.yaw)));
-  const s = expanded ? 10 : 6.5;
+  ctx.translate(hp.x, hp.y);
+
+  // Subtle camera forward wedge
+  const camYaw = typeof state.camYaw === 'number' ? state.camYaw : 0;
+  // Camera looks toward (-sin(camYaw), -cos(camYaw)) in XZ -> in canvas (x, y)=(X, Z)
+  const lookAng = Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw));
+  ctx.fillStyle = 'rgba(255, 232, 150, 0.18)';
   ctx.beginPath();
-  ctx.moveTo(0, s);
-  ctx.lineTo(-s * 0.72, -s * 0.75);
-  ctx.lineTo(0, -s * 0.35);
-  ctx.lineTo(s * 0.72, -s * 0.75);
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, full ? 26 : 14, lookAng - 0.45, lookAng + 0.45);
   ctx.closePath();
-  ctx.fillStyle = '#ffd659';
-  ctx.strokeStyle = '#1a120a';
-  ctx.lineWidth = 2;
+  ctx.fill();
+
+  // Hero arrow pointing along hero facing (sin(yaw), cos(yaw))
+  const heroAng = Math.atan2(Math.cos(state.hero.yaw), Math.sin(state.hero.yaw));
+  ctx.rotate(heroAng);
+  const r = full ? 9.5 : 5.5;
+  ctx.fillStyle = '#ffd859';
+  ctx.strokeStyle = '#1b1207';
+  ctx.lineWidth = full ? 2.0 : 1.4;
+  ctx.beginPath();
+  ctx.moveTo(r * 1.25, 0);
+  ctx.lineTo(-r * 0.85, -r * 0.78);
+  ctx.lineTo(-r * 0.38, 0);
+  ctx.lineTo(-r * 0.85, r * 0.78);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
 
-export function renderMaps(miniCanvas, fullCanvas, state, isFullOpen) {
-  if (miniCanvas) {
-    const ctx = miniCanvas.getContext('2d');
-    drawHomesteadMap(ctx, miniCanvas.width, miniCanvas.height, state, false);
-  }
-  if (isFullOpen && fullCanvas) {
-    const ctx = fullCanvas.getContext('2d');
-    drawHomesteadMap(ctx, fullCanvas.width, fullCanvas.height, state, true);
-  }
+export function renderMaps(miniCanvas, fullCanvas, state, showFull, mapView) {
+  if (miniCanvas) drawMap(miniCanvas, state, false, null);
+  if (showFull && fullCanvas) drawMap(fullCanvas, state, true, mapView);
 }

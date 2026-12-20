@@ -1,9 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219m';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219m';
-import { renderMaps } from './minimap.js?v=20261219m';
-import { sfx } from './audio.js?v=20261219m';
+import { DIFFICULTIES, HEROES, ITEMS, LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219n';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261219n';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261219n';
+import { sfx } from './audio.js?v=20261219n';
+import { collectHumanoidRig, applyNaturalHumanoidPose } from './anim.js?v=20261219n';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -62,7 +63,11 @@ const state = {
   combineFirst: null,
   dialogue: null,
   nearest: null,
-  zoomDist: 13.4
+  zoomDist: 13.4,
+  camYaw: 0.14,
+  camPitch: 0.68,
+  npcPos: {},
+  mapView: { zoom: 1.0, panX: 0, panY: 0 }
 };
 
 // ---- THREE.JS SETUP ----
@@ -112,9 +117,15 @@ heroRoot.rotation.y = state.hero.yaw;
 scene.add(heroRoot);
 
 let heroMeshGroup = null;
+let heroRig = null;
 let heroMixer = null;
 let heroActions = {};
 let activeHeroAction = null;
+let heroActiveClip = 'idle';
+let heroIdleWeight = 1.0;
+let heroSwordGltf = null;
+let attackComboStep = 0;
+const ATTACK_DURATION = 0.36;
 
 const slashGeo = new THREE.RingGeometry(0.9, 1.85, 18, 1, -Math.PI * 0.45, Math.PI * 0.9);
 slashGeo.rotateX(-Math.PI / 2);
@@ -143,7 +154,12 @@ async function loadHeroModel(heroId) {
     btn.classList.toggle('selected', btn.dataset.hero === def.id);
   });
 
-  const gltf = await loadGLTF(def.model);
+  const [gltf, swordGltf] = await Promise.all([
+    loadGLTF(def.model),
+    heroSwordGltf ? Promise.resolve(heroSwordGltf) : loadGLTF('./assets/models/weapons/militia_longsword.glb').catch(() => null)
+  ]);
+  if (swordGltf) heroSwordGltf = swordGltf;
+
   if (heroMeshGroup) {
     heroRoot.remove(heroMeshGroup);
     heroMeshGroup = null;
@@ -151,6 +167,30 @@ async function loadHeroModel(heroId) {
   const cloned = SkeletonUtils.clone(gltf.scene);
   heroMeshGroup = normalizeModel(cloned, def.height);
   heroRoot.add(heroMeshGroup);
+  heroRig = collectHumanoidRig(cloned, gltf.animations);
+
+  // Attach Militia Longsword cleanly to Hero's RightHand bone!
+  if (heroSwordGltf && heroRig.rightHand) {
+    const swordMesh = heroSwordGltf.scene.clone();
+    const sBox = new THREE.Box3().setFromObject(swordMesh);
+    const sSize = new THREE.Vector3();
+    sBox.getSize(sSize);
+    const maxDim = Math.max(sSize.x, sSize.y, sSize.z) || 1;
+    // Scale relative to un-normalized bone space (heroMeshGroup scales root by ~def.height/rawHeight)
+    const rootScale = heroMeshGroup.children[0] ? (heroMeshGroup.children[0].scale.y || 1) : 1;
+    const targetLen = 1.05 / rootScale;
+    const s = targetLen / maxDim;
+    swordMesh.scale.setScalar(s);
+    const sBox2 = new THREE.Box3().setFromObject(swordMesh);
+    const sCenter = new THREE.Vector3();
+    sBox2.getCenter(sCenter);
+    // Position hilt in palm so blade extends out from hand
+    swordMesh.position.set(-sCenter.x, -sBox2.min.y - 0.12 * targetLen, -sCenter.z);
+    const grip = new THREE.Group();
+    grip.add(swordMesh);
+    grip.rotation.set(-Math.PI * 0.48, 0, Math.PI * 0.06);
+    heroRig.rightHand.add(grip);
+  }
 
   heroMixer = new THREE.AnimationMixer(cloned);
   heroActions = {};
@@ -162,6 +202,8 @@ async function loadHeroModel(heroId) {
   if (idle) {
     idle.play();
     activeHeroAction = idle;
+    heroActiveClip = 'idle';
+    heroIdleWeight = 1.0;
   }
 }
 
@@ -171,16 +213,18 @@ function setHeroAnim(name) {
   if (activeHeroAction) activeHeroAction.fadeOut(0.14);
   next.reset().fadeIn(0.14).play();
   activeHeroAction = next;
+  heroActiveClip = name;
 }
 
 function triggerAttack() {
   if (attackTimer > 0) return;
   sfx.unlock();
   sfx.swing();
-  attackTimer = 0.36;
+  attackComboStep = (attackComboStep + 1) % 3;
+  attackTimer = ATTACK_DURATION;
   slashMesh.visible = true;
   slashMat.opacity = 0.85;
-  slashMesh.rotation.y = -0.6;
+  slashMesh.rotation.y = attackComboStep === 1 ? 0.9 : -0.8;
 }
 
 // ---- TOAST ----
@@ -255,6 +299,9 @@ function setDifficulty(diffId) {
   document.querySelectorAll('.diff-btn').forEach(b => {
     b.classList.toggle('selected', b.dataset.diff === d.id);
   });
+  if (world && world.squireRingsGroup) {
+    world.squireRingsGroup.visible = (d.id === 'squire');
+  }
   updateHud();
 }
 
@@ -511,7 +558,7 @@ window.addEventListener('keydown', (e) => {
   keys[k] = true;
   if (!state.started) return;
   if (k === ' ' || k === 'j') { e.preventDefault(); triggerAttack(); }
-  if (k === 'e' || k === 'enter') {
+  if ((k === 'e' || k === 'f' || k === 'enter') && !e.repeat) {
     if (state.dialogue) advanceDialogue();
     else if (state.nearest) interactWith(state.nearest);
   }
@@ -556,24 +603,180 @@ const resetStick = (e) => {
 stickZone.addEventListener('pointerup', resetStick);
 stickZone.addEventListener('pointercancel', resetStick);
 
+// 360° Camera Orbit (1-finger swipe / desktop drag / Q&E) + 2-finger Pinch-to-Zoom + Wheel Zoom
 let pinchStartDist = null;
 let pinchStartZoom = state.zoomDist;
+let camTouchId = null;
+let camTouchLast = { x: 0, y: 0 };
+let camMouseDown = false;
+let camMouseLast = { x: 0, y: 0 };
+
+function rotateCameraBy(dYaw, dPitch = 0) {
+  state.camYaw += dYaw;
+  // Normalize camYaw to [-PI, PI]
+  while (state.camYaw > Math.PI) state.camYaw -= Math.PI * 2;
+  while (state.camYaw < -Math.PI) state.camYaw += Math.PI * 2;
+  state.camPitch = Math.max(0.56, Math.min(0.95, state.camPitch + dPitch));
+}
+
 canvas.addEventListener('touchstart', (e) => {
   if (e.touches.length === 2) {
+    camTouchId = null;
     pinchStartDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     pinchStartZoom = state.zoomDist;
+  } else if (e.touches.length === 1) {
+    const t = e.touches[0];
+    camTouchId = t.identifier;
+    camTouchLast.x = t.clientX;
+    camTouchLast.y = t.clientY;
   }
 }, { passive: true });
+
 canvas.addEventListener('touchmove', (e) => {
   if (e.touches.length === 2 && pinchStartDist) {
     const cur = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    state.zoomDist = Math.max(9.0, Math.min(21.0, pinchStartZoom * (pinchStartDist / Math.max(20, cur))));
+    state.zoomDist = Math.max(8.5, Math.min(22.0, pinchStartZoom * (pinchStartDist / Math.max(20, cur))));
+  } else if (e.touches.length === 1 && camTouchId !== null) {
+    const t = Array.from(e.touches).find(tt => tt.identifier === camTouchId) || e.touches[0];
+    const dx = t.clientX - camTouchLast.x;
+    const dy = t.clientY - camTouchLast.y;
+    camTouchLast.x = t.clientX;
+    camTouchLast.y = t.clientY;
+    rotateCameraBy(-dx * 0.0075, dy * 0.0042);
   }
 }, { passive: true });
-canvas.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinchStartDist = null; });
+
+canvas.addEventListener('touchend', (e) => {
+  if (e.touches.length < 2) pinchStartDist = null;
+  if (e.touches.length === 0) camTouchId = null;
+});
+canvas.addEventListener('touchcancel', () => { pinchStartDist = null; camTouchId = null; });
+
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  camMouseDown = true;
+  camMouseLast.x = e.clientX;
+  camMouseLast.y = e.clientY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!camMouseDown) return;
+  const dx = e.clientX - camMouseLast.x;
+  const dy = e.clientY - camMouseLast.y;
+  camMouseLast.x = e.clientX;
+  camMouseLast.y = e.clientY;
+  rotateCameraBy(-dx * 0.0065, dy * 0.0038);
+});
+window.addEventListener('mouseup', () => { camMouseDown = false; });
+
 canvas.addEventListener('wheel', (e) => {
-  state.zoomDist = Math.max(9.0, Math.min(21.0, state.zoomDist + e.deltaY * 0.008));
+  state.zoomDist = Math.max(8.5, Math.min(22.0, state.zoomDist + e.deltaY * 0.008));
 }, { passive: true });
+
+// ---- INTERACTIVE FULL-SCREEN MAP CONTROLS (Zoom, Pan, Tap-to-Travel) ----
+const mapZoomValEl = document.getElementById('map-zoom-val');
+function updateMapZoomUI() {
+  clampMapPan(state.mapView, fullCanvas.width);
+  if (mapZoomValEl) mapZoomValEl.textContent = state.mapView.zoom.toFixed(1) + '×';
+  renderMaps(miniCanvas, fullCanvas, state, !mapModal.classList.contains('hidden'), state.mapView);
+}
+
+function setMapZoom(z) {
+  state.mapView.zoom = Math.max(1.0, Math.min(3.5, z));
+  if (state.mapView.zoom <= 1.01) {
+    state.mapView.panX = 0;
+    state.mapView.panY = 0;
+  }
+  updateMapZoomUI();
+}
+
+function travelToLandmark(id) {
+  const lm = MAP_LANDMARKS.find(l => l.id === id);
+  if (!lm) return false;
+  state.hero.x = lm.tx;
+  state.hero.z = lm.tz;
+  state.hero.yaw = lm.tyaw;
+  heroRoot.position.set(lm.tx, 0, lm.tz);
+  heroRoot.rotation.y = lm.tyaw;
+  closeModals();
+  updateCamera(1, true);
+  renderer.render(scene, camera);
+  sfx.ui();
+  showToast('🧭 Traveled to ' + lm.label);
+  return true;
+}
+
+const btnMapZoomIn = document.getElementById('btn-map-zoom-in');
+const btnMapZoomOut = document.getElementById('btn-map-zoom-out');
+const btnMapReset = document.getElementById('btn-map-reset');
+if (btnMapZoomIn) btnMapZoomIn.addEventListener('click', () => { sfx.ui(); setMapZoom(state.mapView.zoom + 0.5); });
+if (btnMapZoomOut) btnMapZoomOut.addEventListener('click', () => { sfx.ui(); setMapZoom(state.mapView.zoom - 0.5); });
+if (btnMapReset) btnMapReset.addEventListener('click', () => { sfx.ui(); state.mapView = { zoom: 1.0, panX: 0, panY: 0 }; updateMapZoomUI(); });
+
+let mapDrag = null;
+let mapPinch = null;
+
+fullCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setMapZoom(state.mapView.zoom + (e.deltaY < 0 ? 0.3 : -0.3));
+}, { passive: false });
+
+fullCanvas.addEventListener('pointerdown', (e) => {
+  if (mapPinch) return;
+  fullCanvas.setPointerCapture(e.pointerId);
+  mapDrag = {
+    id: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    lastX: e.clientX,
+    lastY: e.clientY,
+    moved: 0
+  };
+});
+fullCanvas.addEventListener('pointermove', (e) => {
+  if (!mapDrag || e.pointerId !== mapDrag.id || mapPinch) return;
+  const dx = e.clientX - mapDrag.lastX;
+  const dy = e.clientY - mapDrag.lastY;
+  mapDrag.lastX = e.clientX;
+  mapDrag.lastY = e.clientY;
+  mapDrag.moved += Math.hypot(dx, dy);
+  if (state.mapView.zoom > 1.01) {
+    const rect = fullCanvas.getBoundingClientRect();
+    const sx = fullCanvas.width / Math.max(1, rect.width);
+    const sy = fullCanvas.height / Math.max(1, rect.height);
+    state.mapView.panX += dx * sx;
+    state.mapView.panY += dy * sy;
+    updateMapZoomUI();
+  }
+});
+fullCanvas.addEventListener('pointerup', (e) => {
+  if (!mapDrag || e.pointerId !== mapDrag.id) return;
+  const wasTap = mapDrag.moved < 10;
+  mapDrag = null;
+  if (wasTap) {
+    const lm = hitTestMapLandmark(fullCanvas, e.clientX, e.clientY, state.mapView);
+    if (lm) travelToLandmark(lm.id);
+  }
+});
+fullCanvas.addEventListener('pointercancel', () => { mapDrag = null; });
+
+fullCanvas.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    mapDrag = null;
+    mapPinch = {
+      dist: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY),
+      zoom: state.mapView.zoom
+    };
+  }
+}, { passive: true });
+fullCanvas.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 2 && mapPinch) {
+    const cur = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    setMapZoom(mapPinch.zoom * (cur / Math.max(20, mapPinch.dist)));
+  }
+}, { passive: true });
+fullCanvas.addEventListener('touchend', (e) => {
+  if (e.touches.length < 2) mapPinch = null;
+});
 
 // ---- UI BUTTONS ----
 document.querySelectorAll('.hero-option').forEach(btn => {
@@ -646,9 +849,6 @@ window.addEventListener('resize', () => {
 // ---- MAIN LOOP ----
 const clock = new THREE.Clock();
 let mapFrame = 0;
-// Camera azimuth = 8 deg East of South, elevation = 41 deg
-const ISO_FWD = new THREE.Vector2(-0.14, -0.99).normalize();
-const ISO_RIGHT = new THREE.Vector2(0.99, -0.14).normalize();
 const camTarget = new THREE.Vector3(state.hero.x, 1.05, state.hero.z);
 
 function updateCamera(dt, instant = false) {
@@ -656,8 +856,12 @@ function updateCamera(dt, instant = false) {
   const lerp = instant ? 1 : Math.min(1, dt * 8.0);
   camTarget.x += (state.hero.x - camTarget.x) * lerp;
   camTarget.z += (state.hero.z - camTarget.z) * lerp;
-  camera.position.set(camTarget.x + z * 0.11, z * 0.602, camTarget.z + z * 0.799);
-  camera.lookAt(camTarget.x, 1.38, camTarget.z - 0.8);
+  const horiz = z * Math.cos(state.camPitch);
+  const vert  = z * Math.sin(state.camPitch);
+  const sinY = Math.sin(state.camYaw);
+  const cosY = Math.cos(state.camYaw);
+  camera.position.set(camTarget.x + sinY * horiz, 0.85 + vert, camTarget.z + cosY * horiz);
+  camera.lookAt(camTarget.x - sinY * 0.65, 1.36, camTarget.z - cosY * 0.65);
   sunLight.position.set(camTarget.x + 20, 24, camTarget.z + 14);
   sunLight.target.position.set(camTarget.x, 0, camTarget.z);
   sunLight.target.updateMatrixWorld();
@@ -689,6 +893,8 @@ function animate() {
     if (keys['s'] || keys['arrowdown'])  iy += 1;
     if (keys['a'] || keys['arrowleft'])  ix -= 1;
     if (keys['d'] || keys['arrowright']) ix += 1;
+    if (keys['q']) rotateCameraBy(-1.9 * dt, 0);
+    if (keys['e']) rotateCameraBy(1.9 * dt, 0);
     ix += stickVec.x;
     iy += stickVec.y;
   }
@@ -697,8 +903,13 @@ function animate() {
   if (mag > 0.12 && world) {
     const clamped = Math.min(1, mag);
     const nx = ix / mag, ny = iy / mag;
-    const wx = (ISO_RIGHT.x * nx - ISO_FWD.x * ny) * clamped;
-    const wz = (ISO_RIGHT.y * nx - ISO_FWD.y * ny) * clamped;
+    // Camera-relative horizontal movement for full 360° orbit!
+    const fwdX = -Math.sin(state.camYaw);
+    const fwdZ = -Math.cos(state.camYaw);
+    const rightX = Math.cos(state.camYaw);
+    const rightZ = -Math.sin(state.camYaw);
+    const wx = (rightX * nx - fwdX * ny) * clamped;
+    const wz = (rightZ * nx - fwdZ * ny) * clamped;
     const speed = 7.4;
     const res = world.collision.resolve(state.hero.x + wx * speed * dt, state.hero.z + wz * speed * dt, 0.55);
     state.hero.x = res.x;
@@ -719,16 +930,28 @@ function animate() {
   heroRoot.rotation.y = state.hero.yaw;
 
   if (attackHeld && !uiLocked && attackTimer <= 0) triggerAttack();
+  let atkProgress = 0;
   if (attackTimer > 0) {
     attackTimer -= dt;
-    const t = 1 - Math.max(0, attackTimer / 0.36);
-    slashMesh.rotation.y = -0.8 + t * 1.9;
-    slashMat.opacity = Math.max(0, (1 - t) * 0.85);
+    atkProgress = 1 - Math.max(0, attackTimer / ATTACK_DURATION);
+    slashMesh.rotation.y = attackComboStep === 1 ? (0.9 - atkProgress * 1.9) : (-0.8 + atkProgress * 1.9);
+    slashMat.opacity = Math.max(0, (1 - atkProgress) * 0.85);
     if (attackTimer <= 0) slashMesh.visible = false;
   }
 
   if (heroMixer) heroMixer.update(dt);
-  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire');
+  const targetHeroIdle = heroActiveClip === 'idle' ? 1.0 : 0.0;
+  heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
+  if (heroRig) {
+    applyNaturalHumanoidPose(heroRig, elapsed, 0.25, heroIdleWeight, {
+      armed: true,
+      attackProgress: atkProgress,
+      comboStep: attackComboStep
+    });
+  }
+
+  const talkingId = state.dialogue ? state.dialogue.npcId : null;
+  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos);
 
   state.nearest = uiLocked ? null : findNearestInteractable();
   if (state.nearest) {
@@ -742,7 +965,7 @@ function animate() {
 
   updateCamera(dt, false);
   renderer.render(scene, camera);
-  if (++mapFrame % 4 === 0) renderMaps(miniCanvas, fullCanvas, state, !mapModal.classList.contains('hidden'));
+  if (++mapFrame % 4 === 0) renderMaps(miniCanvas, fullCanvas, state, !mapModal.classList.contains('hidden'), state.mapView);
 }
 
 // ---- BOOT ----
@@ -769,7 +992,7 @@ async function boot() {
   if (bootStatus) bootStatus.textContent = 'Ready — tap Enter Pour Farm!';
   updateCamera(1, true);
   renderer.render(scene, camera);
-  renderMaps(miniCanvas, fullCanvas, state, false);
+  renderMaps(miniCanvas, fullCanvas, state, false, state.mapView);
   animate();
   if (pendingStart) {
     pendingStart = false;
@@ -815,7 +1038,17 @@ async function boot() {
     openDialogue,
     advanceDialogue,
     damageHero,
-    setZoom: (d) => { state.zoomDist = d; updateCamera(1, true); renderer.render(scene, camera); }
+    setZoom: (d) => { state.zoomDist = Math.max(8.5, Math.min(22.0, d)); updateCamera(1, true); renderer.render(scene, camera); },
+    rotateCamera: (dYaw, dPitch = 0) => { rotateCameraBy(dYaw, dPitch); updateCamera(1, true); renderer.render(scene, camera); },
+    getCameraState: () => ({ yaw: +state.camYaw.toFixed(3), pitch: +state.camPitch.toFixed(3), zoomDist: +state.zoomDist.toFixed(2) }),
+    getLivingStates: () => ({
+      hero: { x: +state.hero.x.toFixed(3), z: +state.hero.z.toFixed(3), yaw: +state.hero.yaw.toFixed(3), clip: heroActiveClip, idleWeight: +heroIdleWeight.toFixed(2) },
+      ...(world ? world.getLivingStates() : {})
+    }),
+    setMapZoom: (z) => setMapZoom(z),
+    getMapState: () => ({ ...state.mapView }),
+    travelTo: (id) => travelToLandmark(id),
+    triggerAttack: () => triggerAttack()
   };
 }
 

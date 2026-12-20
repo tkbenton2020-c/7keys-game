@@ -2,8 +2,9 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219m';
-import { CollisionWorld } from './collision.js?v=20261219m';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261219n';
+import { CollisionWorld } from './collision.js?v=20261219n';
+import { collectHumanoidRig, applyNaturalHumanoidPose } from './anim.js?v=20261219n';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -1028,7 +1029,10 @@ export async function buildPourFarmWorld(scene) {
     { x: 20.5, z: -12.2, rotY: 0.3, scale: 1.25 },
     { x: 22.2, z: -10.8, rotY: 1.1, scale: 1.15 },
     { x: 19.2, z: -13.6, rotY: 2.0, scale: 1.1 },
-    { x: 16.5, z: -12.0, rotY: 0.7, scale: 1.05 }
+    { x: 16.5, z: -12.0, rotY: 0.7, scale: 1.05 },
+    // West Pasture corral hay stack
+    { x: -26.8, z: -0.6, rotY: 0.5, scale: 1.18 },
+    { x: -27.4, z: 1.1,  rotY: 1.4, scale: 1.05 }
   ];
   for (const h of hayTransforms) collision.addCircle(h.x, h.z, 1.05, 'hay_bale');
 
@@ -1119,6 +1123,145 @@ export async function buildPourFarmWorld(scene) {
   scene.add(createWildflowers(avoidZones));
   scene.add(createPondReeds());
 
+  // 7b. LIVED-IN AREA DETAILS (Lily Pads & Lotus, Porch Flowerbeds, Water Troughs, Mossy Kerbs)
+  // Floating Lily Pads + Lotus Blossoms on Farm Pond (2 instanced draw calls)
+  {
+    const lRand = mulberry32(4242);
+    const padGeo = new THREE.CircleGeometry(0.42, 12, 0.25, Math.PI * 1.84);
+    padGeo.rotateX(-Math.PI / 2);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x3b7a36, roughness: 0.65, side: THREE.DoubleSide });
+    const padCount = 16;
+    const pads = new THREE.InstancedMesh(padGeo, padMat, padCount);
+    const lotusGeo = new THREE.ConeGeometry(0.11, 0.14, 6);
+    const lotusMat = new THREE.MeshStandardMaterial({ color: 0xfbe3e8, emissive: 0x331820, roughness: 0.5 });
+    const lotuses = new THREE.InstancedMesh(lotusGeo, lotusMat, 6);
+    const dObj = new THREE.Object3D();
+    for (let i = 0; i < padCount; i++) {
+      const ang = lRand() * Math.PI * 2;
+      const r = 1.6 + lRand() * (LANDMARKS.pond.r - 2.3);
+      const px = LANDMARKS.pond.x + Math.cos(ang) * r;
+      const pz = LANDMARKS.pond.z + Math.sin(ang) * r;
+      const sc = 0.72 + lRand() * 0.65;
+      dObj.position.set(px, 0.04, pz);
+      dObj.rotation.set(0, lRand() * Math.PI * 2, 0);
+      dObj.scale.set(sc, 1, sc);
+      dObj.updateMatrix();
+      pads.setMatrixAt(i, dObj.matrix);
+      if (i < 6) {
+        dObj.position.set(px, 0.11, pz);
+        dObj.scale.set(1, 1, 1);
+        dObj.updateMatrix();
+        lotuses.setMatrixAt(i, dObj.matrix);
+      }
+    }
+    pads.instanceMatrix.needsUpdate = true;
+    lotuses.instanceMatrix.needsUpdate = true;
+    scene.add(pads, lotuses);
+  }
+
+  // Farmhouse Porch Flowerbeds & Herb Planters (2 instanced draw calls)
+  {
+    const boxGeo = new THREE.BoxGeometry(1.35, 0.36, 0.55);
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x6b4628, roughness: 0.88 });
+    const planterSpots = [
+      { x: -11.4, z: -5.3, rotY: 0.0 },
+      { x: -5.0,  z: -5.3, rotY: 0.0 },
+      { x: -13.4, z: -6.8, rotY: Math.PI / 2 }
+    ];
+    const planters = new THREE.InstancedMesh(boxGeo, boxMat, planterSpots.length);
+    planters.castShadow = true;
+    planters.receiveShadow = true;
+    const bloomGeo = new THREE.DodecahedronGeometry(0.14, 0);
+    const bloomMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
+    const blooms = new THREE.InstancedMesh(bloomGeo, bloomMat, planterSpots.length * 7);
+    const bColors = [new THREE.Color(0xf4c44e), new THREE.Color(0xe9705b), new THREE.Color(0xd7a8ff), new THREE.Color(0x63a645)];
+    const dObj = new THREE.Object3D();
+    let bi = 0;
+    for (let i = 0; i < planterSpots.length; i++) {
+      const p = planterSpots[i];
+      dObj.position.set(p.x, 0.18, p.z);
+      dObj.rotation.set(0, p.rotY, 0);
+      dObj.scale.set(1, 1, 1);
+      dObj.updateMatrix();
+      planters.setMatrixAt(i, dObj.matrix);
+      for (let j = 0; j < 7; j++) {
+        const ox = ((j - 3) * 0.17);
+        const oz = ((j % 2) - 0.5) * 0.18;
+        const rx = ox * Math.cos(p.rotY) - oz * Math.sin(p.rotY);
+        const rz = ox * Math.sin(p.rotY) + oz * Math.cos(p.rotY);
+        dObj.position.set(p.x + rx, 0.42 + (j % 3) * 0.05, p.z + rz);
+        dObj.scale.setScalar(0.85 + (j % 3) * 0.2);
+        dObj.updateMatrix();
+        blooms.setMatrixAt(bi, dObj.matrix);
+        blooms.setColorAt(bi, bColors[j % bColors.length]);
+        bi++;
+      }
+    }
+    planters.instanceMatrix.needsUpdate = true;
+    blooms.instanceMatrix.needsUpdate = true;
+    if (blooms.instanceColor) blooms.instanceColor.needsUpdate = true;
+    scene.add(planters, blooms);
+  }
+
+  // Rustic Wooden Water Troughs (1 in West Pasture for Cow, 1 near Stone Well) (2 instanced draw calls)
+  {
+    const troughGeo = new THREE.BoxGeometry(1.9, 0.52, 0.85);
+    const troughMat = new THREE.MeshStandardMaterial({ color: 0x5f4228, roughness: 0.9 });
+    const watGeo = new THREE.PlaneGeometry(1.66, 0.64);
+    watGeo.rotateX(-Math.PI / 2);
+    const watMat = new THREE.MeshStandardMaterial({ color: 0x3b8fb8, roughness: 0.18, metalness: 0.1 });
+    const troughSpots = [
+      { x: -17.0, z: 7.4, rotY: 0.15 },  // West Pasture
+      { x: 7.4,   z: 0.6, rotY: -0.35 }  // Beside Stone Well
+    ];
+    const troughs = new THREE.InstancedMesh(troughGeo, troughMat, troughSpots.length);
+    troughs.castShadow = true;
+    troughs.receiveShadow = true;
+    const waters = new THREE.InstancedMesh(watGeo, watMat, troughSpots.length);
+    const dObj = new THREE.Object3D();
+    for (let i = 0; i < troughSpots.length; i++) {
+      const t = troughSpots[i];
+      dObj.position.set(t.x, 0.26, t.z);
+      dObj.rotation.set(0, t.rotY, 0);
+      dObj.scale.set(1, 1, 1);
+      dObj.updateMatrix();
+      troughs.setMatrixAt(i, dObj.matrix);
+      dObj.position.set(t.x, 0.53, t.z);
+      dObj.updateMatrix();
+      waters.setMatrixAt(i, dObj.matrix);
+      collision.addBox(t.x, t.z, 2.0, 0.95, 'water_trough');
+    }
+    troughs.instanceMatrix.needsUpdate = true;
+    waters.instanceMatrix.needsUpdate = true;
+    scene.add(troughs, waters);
+  }
+
+  // Mossy Cobble Kerb Stones framing courtyard & well plaza (1 instanced draw call)
+  {
+    const kerbGeo = new THREE.BoxGeometry(0.68, 0.18, 0.34);
+    const kerbMat = new THREE.MeshStandardMaterial({ color: 0x7c7b72, roughness: 0.92 });
+    const kerbPts = [];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      // Leave walking openings toward house, barn & south trail
+      if (Math.abs(ang - 1.2) < 0.45 || Math.abs(ang - 3.6) < 0.55 || Math.abs(ang - 5.2) < 0.5) continue;
+      kerbPts.push({ x: 0.6 + Math.cos(ang) * 5.8, z: 0.8 + Math.sin(ang) * 5.8, rotY: -ang + Math.PI / 2 });
+    }
+    const kerbs = new THREE.InstancedMesh(kerbGeo, kerbMat, kerbPts.length);
+    kerbs.receiveShadow = true;
+    const dObj = new THREE.Object3D();
+    for (let i = 0; i < kerbPts.length; i++) {
+      const k = kerbPts[i];
+      dObj.position.set(k.x, 0.08, k.z);
+      dObj.rotation.set(0, k.rotY, 0);
+      dObj.scale.set(1, 1, 1);
+      dObj.updateMatrix();
+      kerbs.setMatrixAt(i, dObj.matrix);
+    }
+    kerbs.instanceMatrix.needsUpdate = true;
+    scene.add(kerbs);
+  }
+
   // Sunlit golden floating dust motes (1 draw call!)
   const moteCount = 90;
   const motePos = new Float32Array(moteCount * 3);
@@ -1144,7 +1287,49 @@ export async function buildPourFarmWorld(scene) {
   const dustMotes = new THREE.Points(moteGeo, moteMat);
   scene.add(dustMotes);
 
-  // 8. CANON NPCS (Ed, Leslie, Mel, Rowdy)
+  // 8. LIVING CANON NPCS (Ed, Leslie, Mel, Rowdy — real Walk/Idle mixers + natural breathing + patrol + face-hero!)
+  const npcWaypoints = {
+    ed: [
+      { x: -7.5, z: -4.0 },
+      { x: -5.4, z: -3.2 },
+      { x: -9.4, z: -3.1 },
+      { x: -6.8, z: -4.2 }
+    ],
+    leslie: [
+      { x: -10.8, z: -4.3 },
+      { x: -12.1, z: -3.0 },
+      { x: -9.6,  z: -4.5 }
+    ],
+    mel: [
+      { x: -3.8, z: -1.6 },
+      { x: -1.4, z: -0.3 },
+      { x: -4.9, z: -2.4 },
+      { x: -2.6, z: 1.1 }
+    ],
+    rowdy: [
+      { x: -2.4, z: 3.1 },
+      { x: 1.2,  z: 3.4 },
+      { x: -0.8, z: -0.6 },
+      { x: -4.2, z: 2.2 }
+    ]
+  };
+
+  function smoothYaw(cur, target, rate) {
+    let d = target - cur;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return cur + d * Math.min(1, rate);
+  }
+
+  function switchAction(entity, clipName, fade = 0.22) {
+    const next = entity.actions[clipName] || entity.actions.idle || Object.values(entity.actions)[0];
+    if (!next || next === entity.activeAction) return;
+    if (entity.activeAction) entity.activeAction.fadeOut(fade);
+    next.reset().fadeIn(fade).play();
+    entity.activeAction = next;
+    entity.activeClip = clipName;
+  }
+
   const npcGltfs = await Promise.all(POUR_FARM_NPCS.map(n => loadGLTF(n.model)));
   for (let i = 0; i < POUR_FARM_NPCS.length; i++) {
     const def = POUR_FARM_NPCS[i];
@@ -1155,48 +1340,150 @@ export async function buildPourFarmWorld(scene) {
     wrapped.rotation.y = def.yaw;
     scene.add(wrapped);
 
+    const actions = {};
     let mixer = null;
     if (gltf.animations && gltf.animations.length) {
       mixer = new THREE.AnimationMixer(cloned);
-      const idleClip = gltf.animations.find(a => /idle/i.test(a.name)) || gltf.animations[0];
-      mixer.clipAction(idleClip).play();
+      for (const clip of gltf.animations) {
+        actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+      }
       animatedMixers.push(mixer);
     }
 
-    collision.addCircle(def.x, def.z, def.id === 'rowdy' ? 0.52 : 0.62, 'npc_' + def.id);
-    npcObjects.push({ def, root: wrapped, baseY: 0, phase: i * 1.4 });
-    interactables.push({
+    const isHuman = def.id !== 'rowdy';
+    const rig = isHuman ? collectHumanoidRig(cloned, gltf.animations) : null;
+    const inter = {
       id: 'npc_' + def.id,
       type: 'npc',
       npcId: def.id,
       label: def.name,
       x: def.x,
       z: def.z,
-      radius: 2.8
-    });
+      radius: 2.9
+    };
+    interactables.push(inter);
+
+    const entity = {
+      def,
+      isHuman,
+      root: wrapped,
+      cloned,
+      rig,
+      mixer,
+      actions,
+      activeAction: null,
+      activeClip: 'idle',
+      idleWeight: 1.0,
+      phase: i * 1.55,
+      waypoints: npcWaypoints[def.id] || [{ x: def.x, z: def.z }],
+      wpIdx: (npcWaypoints[def.id] && npcWaypoints[def.id].length > 1) ? 1 : 0,
+      mode: 'walk', // start lively so players immediately see life in Pour Farm!
+      timer: 0.4 + i * 0.6,
+      speed: def.id === 'rowdy' ? 2.65 : 1.42,
+      inter
+    };
+    const startClip = isHuman ? (actions.walk ? 'walk' : 'idle') : 'idle';
+    if (actions[startClip]) {
+      actions[startClip].play();
+      entity.activeAction = actions[startClip];
+      entity.activeClip = startClip;
+      entity.idleWeight = startClip === 'idle' ? 1 : 0;
+    }
+    npcObjects.push(entity);
   }
 
-  // 9. PASTURE ANIMALS (1 Cow + 3 Chickens in West Pasture)
+  // 9. LIVING PASTURE ANIMALS (1 Cow + 3 Chickens in West Pasture with REAL skeletal clips!)
   const [cowGltf, chickenGltf] = await Promise.all([
     loadGLTF('./assets/animals/cow.glb'),
     loadGLTF('./assets/animals/chicken.glb')
   ]);
-  const cow = normalizeModel(SkeletonUtils.clone(cowGltf.scene), 1.55);
-  cow.position.set(-22.5, 0, 3.0);
-  cow.rotation.y = 0.8;
-  scene.add(cow);
-  animalEntities.push({ mesh: cow, cx: -22.5, cz: 3.0, rx: 3.2, rz: 2.6, speed: 0.22, phase: 0.3, hop: false });
 
-  const chickenSpots = [
-    { cx: -19.2, cz: 1.5, phase: 0.5 },
-    { cx: -20.8, cz: 6.2, phase: 2.1 },
-    { cx: -24.5, cz: 5.5, phase: 4.0 }
+  // Cow with Walk / Eating / Idle_Headlow / Idle
+  {
+    const cowCloned = SkeletonUtils.clone(cowGltf.scene);
+    const cowWrap = normalizeModel(cowCloned, 1.55);
+    cowWrap.position.set(-22.5, 0, 3.0);
+    cowWrap.rotation.y = 0.8;
+    scene.add(cowWrap);
+
+    const mixer = new THREE.AnimationMixer(cowCloned);
+    const actions = {};
+    for (const clip of cowGltf.animations || []) {
+      actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+    }
+    animatedMixers.push(mixer);
+    const cowEntity = {
+      id: 'cow',
+      kind: 'cow',
+      mesh: cowWrap,
+      mixer,
+      actions,
+      activeAction: null,
+      activeClip: 'walk',
+      waypoints: [
+        { x: -22.5, z: 3.0 },
+        { x: -19.2, z: 4.8 },
+        { x: -24.8, z: 6.2 },
+        { x: -24.2, z: 1.0 }
+      ],
+      wpIdx: 1,
+      mode: 'walk',
+      timer: 0,
+      speed: 1.05,
+      phase: 0.3
+    };
+    const initClip = actions.walk ? 'walk' : (actions.eating ? 'eating' : 'idle');
+    if (actions[initClip]) {
+      actions[initClip].play();
+      cowEntity.activeAction = actions[initClip];
+      cowEntity.activeClip = initClip;
+    }
+    animalEntities.push(cowEntity);
+  }
+
+  // 3 Chickens with Run / Idle_Peck / Idle
+  const chickenDefs = [
+    { id: 'chicken_1', wps: [{ x: -19.2, z: 1.5 }, { x: -17.4, z: 3.2 }, { x: -20.5, z: 0.4 }], phase: 0.5 },
+    { id: 'chicken_2', wps: [{ x: -20.8, z: 6.2 }, { x: -18.8, z: 7.5 }, { x: -22.6, z: 7.0 }], phase: 2.1 },
+    { id: 'chicken_3', wps: [{ x: -24.5, z: 5.5 }, { x: -22.8, z: 4.1 }, { x: -25.8, z: 3.6 }], phase: 4.0 }
   ];
-  for (const ch of chickenSpots) {
-    const m = normalizeModel(SkeletonUtils.clone(chickenGltf.scene), 0.56);
-    m.position.set(ch.cx, 0, ch.cz);
-    scene.add(m);
-    animalEntities.push({ mesh: m, cx: ch.cx, cz: ch.cz, rx: 1.8, rz: 1.6, speed: 0.65, phase: ch.phase, hop: true });
+  for (let i = 0; i < chickenDefs.length; i++) {
+    const cd = chickenDefs[i];
+    const chCloned = SkeletonUtils.clone(chickenGltf.scene);
+    const chWrap = normalizeModel(chCloned, 0.56);
+    chWrap.position.set(cd.wps[0].x, 0, cd.wps[0].z);
+    scene.add(chWrap);
+
+    const mixer = new THREE.AnimationMixer(chCloned);
+    const actions = {};
+    for (const clip of chickenGltf.animations || []) {
+      actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+    }
+    animatedMixers.push(mixer);
+    const chEntity = {
+      id: cd.id,
+      kind: 'chicken',
+      mesh: chWrap,
+      mixer,
+      actions,
+      activeAction: null,
+      activeClip: 'run',
+      waypoints: cd.wps,
+      wpIdx: 1,
+      mode: i % 2 === 0 ? 'walk' : 'peck',
+      timer: 1.4 + i * 0.7,
+      speed: 1.65,
+      phase: cd.phase
+    };
+    const initClip = chEntity.mode === 'walk'
+      ? (actions.run ? 'run' : 'idle')
+      : (actions.idle_peck ? 'idle_peck' : 'idle');
+    if (actions[initClip]) {
+      actions[initClip].play();
+      chEntity.activeAction = actions[initClip];
+      chEntity.activeClip = initClip;
+    }
+    animalEntities.push(chEntity);
   }
 
   // 10. SQUIRE-ONLY GROUND HELPER RINGS (Strictly hidden on Normal & Hero!)
@@ -1213,28 +1500,176 @@ export async function buildPourFarmWorld(scene) {
   squireRingsGroup.visible = false;
   scene.add(squireRingsGroup);
 
-  function update(dt, elapsed, questState, isSquire) {
+  function getLivingStates() {
+    const out = {};
+    for (const n of npcObjects) {
+      out[n.def.id] = {
+        x: +n.root.position.x.toFixed(3),
+        z: +n.root.position.z.toFixed(3),
+        yaw: +n.root.rotation.y.toFixed(3),
+        mode: n.mode,
+        clip: n.activeClip
+      };
+    }
+    for (const a of animalEntities) {
+      out[a.id] = {
+        x: +a.mesh.position.x.toFixed(3),
+        z: +a.mesh.position.z.toFixed(3),
+        yaw: +a.mesh.rotation.y.toFixed(3),
+        mode: a.mode,
+        clip: a.activeClip
+      };
+    }
+    return out;
+  }
+
+  function update(dt, elapsed, questState, isSquire, heroPos, talkingNpcId, npcPosOut) {
     shaderUniforms.uTime.value = elapsed;
 
-    // Animate NPC mixers & subtle idle breathing
+    // 1. Advance all character & animal AnimationMixers
     for (const mx of animatedMixers) mx.update(dt);
+
+    // 2. Living NPCs (Ed, Leslie, Mel, Rowdy)
     for (const n of npcObjects) {
-      if (n.def.id === 'rowdy') {
-        n.root.position.y = Math.abs(Math.sin(elapsed * 3.8)) * 0.07;
+      const pos = n.root.position;
+      const distHero = heroPos ? Math.hypot(heroPos.x - pos.x, heroPos.z - pos.z) : 99;
+      const isTalking = talkingNpcId === n.def.id;
+
+      if (n.isHuman) {
+        // Humanoid NPCs pause & smoothly turn to face Hero when close or talking
+        if (isTalking || distHero < 3.6) {
+          n.mode = 'greet';
+          switchAction(n, 'idle', 0.2);
+          if (heroPos) {
+            const faceYaw = Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z);
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, faceYaw, dt * 6.5);
+          }
+        } else {
+          if (n.mode === 'greet') {
+            n.mode = 'idle';
+            n.timer = 1.6;
+          }
+          if (n.mode === 'idle') {
+            switchAction(n, 'idle', 0.22);
+            n.timer -= dt;
+            if (n.timer <= 0) {
+              n.wpIdx = (n.wpIdx + 1) % n.waypoints.length;
+              n.mode = 'walk';
+            }
+          } else {
+            const wp = n.waypoints[n.wpIdx];
+            const dx = wp.x - pos.x;
+            const dz = wp.z - pos.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 0.25) {
+              n.mode = 'idle';
+              n.timer = 2.6 + ((n.wpIdx * 1.3 + n.phase) % 2.4);
+              switchAction(n, 'idle', 0.22);
+            } else {
+              switchAction(n, 'walk', 0.2);
+              const step = Math.min(d, n.speed * dt);
+              pos.x += (dx / d) * step;
+              pos.z += (dz / d) * step;
+              n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(dx, dz), dt * 6.0);
+            }
+          }
+        }
+
+        // Smoothly blend natural relaxed arms-down idle pose (ZERO A-pose!)
+        const targetIdleW = n.activeClip === 'idle' ? 1.0 : 0.0;
+        n.idleWeight += (targetIdleW - n.idleWeight) * Math.min(1, dt * 7.0);
+        applyNaturalHumanoidPose(n.rig, elapsed, n.phase, n.idleWeight);
+      } else {
+        // Rowdy the farm dog: lively courtyard trot + playful companion near Hero!
+        let tx = n.waypoints[n.wpIdx].x;
+        let tz = n.waypoints[n.wpIdx].z;
+        let followingHero = false;
+
+        if (!isTalking && heroPos && distHero > 4.2 && distHero < 14.0) {
+          // Trot playfully toward a spot right beside the hero
+          const ang = Math.atan2(pos.z - heroPos.z, pos.x - heroPos.x);
+          tx = heroPos.x + Math.cos(ang) * 2.5;
+          tz = heroPos.z + Math.sin(ang) * 2.5;
+          followingHero = true;
+          n.mode = 'trot';
+        }
+
+        if (isTalking || (heroPos && distHero < 2.6 && !followingHero)) {
+          n.mode = 'happy_idle';
+          if (heroPos) {
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z), dt * 7.5);
+          }
+          pos.y = Math.abs(Math.sin(elapsed * 5.2)) * 0.055;
+          n.root.rotation.z = Math.sin(elapsed * 7.5) * 0.04;
+        } else if (n.mode === 'idle') {
+          n.timer -= dt;
+          pos.y = Math.abs(Math.sin(elapsed * 3.8)) * 0.03;
+          n.root.rotation.z = Math.sin(elapsed * 5.5) * 0.03;
+          if (n.timer <= 0) {
+            n.wpIdx = (n.wpIdx + 1) % n.waypoints.length;
+            n.mode = 'trot';
+          }
+        } else {
+          const dx = tx - pos.x;
+          const dz = tz - pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.35) {
+            n.mode = 'idle';
+            n.timer = 1.6 + (n.wpIdx % 3) * 0.7;
+            pos.y = 0;
+            n.root.rotation.z = 0;
+          } else {
+            const spd = followingHero ? 3.4 : n.speed;
+            const step = Math.min(d, spd * dt);
+            const resolved = collision.resolve(pos.x + (dx / d) * step, pos.z + (dz / d) * step, 0.45);
+            pos.x = resolved.x;
+            pos.z = resolved.z;
+            n.root.rotation.y = smoothYaw(n.root.rotation.y, Math.atan2(dx, dz), dt * 8.5);
+            // Lively trotting stride bounce + slight side roll
+            pos.y = Math.abs(Math.sin(elapsed * 10.5)) * 0.095;
+            n.root.rotation.z = Math.sin(elapsed * 10.5) * 0.05;
+          }
+        }
       }
+
+      // Sync interactable & live minimap position
+      n.inter.x = pos.x;
+      n.inter.z = pos.z;
+      if (npcPosOut) npcPosOut[n.def.id] = { x: pos.x, z: pos.z };
     }
 
-    // Gentle animal pasture wandering
+    // 3. Living West Pasture Animals (Cow + 3 Chickens with real skeletal animations!)
     for (const a of animalEntities) {
-      const t = elapsed * a.speed + a.phase;
-      const nx = a.cx + Math.cos(t) * a.rx;
-      const nz = a.cz + Math.sin(t * 0.8) * a.rz;
-      const dx = nx - a.mesh.position.x;
-      const dz = nz - a.mesh.position.z;
-      a.mesh.position.x = nx;
-      a.mesh.position.z = nz;
-      a.mesh.position.y = a.hop ? Math.abs(Math.sin(elapsed * 6.5 + a.phase)) * 0.06 : 0;
-      if (Math.hypot(dx, dz) > 0.0005) a.mesh.rotation.y = Math.atan2(dx, dz);
+      const pos = a.mesh.position;
+      if (a.mode === 'walk') {
+        const wp = a.waypoints[a.wpIdx];
+        const dx = wp.x - pos.x;
+        const dz = wp.z - pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3) {
+          a.mode = a.kind === 'cow' ? 'graze' : 'peck';
+          a.timer = a.kind === 'cow' ? (3.5 + (a.wpIdx % 3) * 1.1) : (1.8 + (a.wpIdx % 3) * 0.8);
+          if (a.kind === 'cow') {
+            const grazeClip = (a.wpIdx % 2 === 0 && a.actions.eating) ? 'eating' : (a.actions.idle_headlow ? 'idle_headlow' : 'idle');
+            switchAction(a, grazeClip, 0.3);
+          } else {
+            switchAction(a, a.actions.idle_peck ? 'idle_peck' : 'idle', 0.2);
+          }
+        } else {
+          switchAction(a, a.kind === 'cow' ? 'walk' : 'run', 0.22);
+          const step = Math.min(d, a.speed * dt);
+          pos.x += (dx / d) * step;
+          pos.z += (dz / d) * step;
+          a.mesh.rotation.y = smoothYaw(a.mesh.rotation.y, Math.atan2(dx, dz), dt * 5.0);
+        }
+      } else {
+        a.timer -= dt;
+        if (a.timer <= 0) {
+          a.wpIdx = (a.wpIdx + 1) % a.waypoints.length;
+          a.mode = 'walk';
+          switchAction(a, a.kind === 'cow' ? 'walk' : 'run', 0.25);
+        }
+      }
     }
 
     // Pond gentle shimmer rotation
@@ -1304,6 +1739,7 @@ export async function buildPourFarmWorld(scene) {
     collision,
     interactables,
     squireRingsGroup,
+    getLivingStates,
     update
   };
 }
