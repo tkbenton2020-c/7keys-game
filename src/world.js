@@ -1,18 +1,18 @@
-import { createHawkSystem } from './hawk.js?v=20261220i';
-import { buildVillageAndRavine } from './village.js?v=20261220i';
-import { createMurphySystem } from './murphy.js?v=20261220i';
-import { createCompanionSystem } from './companions.js?v=20261220i';
+import { createHawkSystem } from './hawk.js?v=20261220j';
+import { buildVillageAndRavine } from './village.js?v=20261220j';
+import { createMurphySystem } from './murphy.js?v=20261220j';
+import { createCompanionSystem } from './companions.js?v=20261220j';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220i';
-import { CollisionWorld } from './collision.js?v=20261220i';
-import { setupHumanoidAnimation } from './anim.js?v=20261220i';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220i';
-import { createBreakablesSystem } from './breakables.js?v=20261220i';
-import { buildOverlandZones } from './overland.js?v=20261220i';
-import { createEnemySystem } from './enemies.js?v=20261220i';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220j';
+import { CollisionWorld } from './collision.js?v=20261220j';
+import { setupHumanoidAnimation } from './anim.js?v=20261220j';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220j';
+import { createBreakablesSystem } from './breakables.js?v=20261220j';
+import { buildOverlandZones } from './overland.js?v=20261220j';
+import { createEnemySystem } from './enemies.js?v=20261220j';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -1569,7 +1569,7 @@ export async function buildPourFarmWorld(scene) {
   const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getTerrainHeight);
   const village = buildVillageAndRavine(scene, collision, getTerrainHeight);
   const murphy = createMurphySystem(scene, getTerrainHeight, loadGLTF);
-  const hawk = createHawkSystem(scene, getTerrainHeight);
+  const hawk = createHawkSystem(scene, getTerrainHeight, loadGLTF);
   doors.village_store = village.doors.village_store;
   doors.village_smithy = village.doors.village_smithy;
   interactables.push(

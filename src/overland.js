@@ -1,4 +1,4 @@
-import { LANDMARKS } from './data.js?v=20261220i';
+import { LANDMARKS } from './data.js?v=20261220j';
 // Overland Destinations & Landmarks:
 // 1. Pour Farm Cove / Ocean Shore (west of Pour Farm: shimmering ocean, white foam, wooden fishing dock, bobbing rowboat, driftwood)
 // 2. Hogback Road Trailhead Archway & Roadside Mileposts

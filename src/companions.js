@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220i';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220j';
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie.glb');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220j');
   const cloned = SkeletonUtils.clone(gltf.scene);
-  const norm = normalizeModel(cloned, 0.78);
+  const norm = normalizeModel(cloned, 0.74);
   const root = new THREE.Group();
   root.add(norm);
   scene.add(root);
@@ -117,6 +117,10 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
         root.position.set(maggie.x, y + Math.abs(Math.sin(elapsed * 5.2)) * 0.08, maggie.z);
         if (heroPos) maggie.yaw = Math.atan2(heroPos.x - maggie.x, heroPos.z - maggie.z);
         root.rotation.y = maggie.yaw;
+    const bob = maggie.mode === "trapped" ? Math.sin(elapsed * 2.5) * 0.015 : Math.abs(Math.sin(elapsed * 12.5)) * 0.065;
+    maggie.norm.position.y = bob;
+    maggie.norm.rotation.z = maggie.mode === "trapped" ? 0 : Math.sin(elapsed * 6.2) * 0.055;
+    maggie.norm.rotation.x = maggie.lungeTimer > 0 ? 0.24 : 0;
       }
       if (walkAct) walkAct.setEffectiveTimeScale(0.35);
       return;

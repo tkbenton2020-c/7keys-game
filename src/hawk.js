@@ -1,70 +1,42 @@
-// The Hawk — Sculpted Feathered 3D Hawk Companion (Eagle Ridge Peak Rescue + Aerial Swoop Combat + Secret Location Reveal)
+// The Hawk — Custom Meshy 3D Red-Tailed Mountain Hawk (Soaring Companion + Dive Combat + Secret Reveals)
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261220i';
+import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
+import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261220j';
 
-function makeHawkFeatherTex() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, '#5a361a'); g.addColorStop(0.5, '#8c5a2b'); g.addColorStop(1, '#e8d9be');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-  for (let y = 8; y < 256; y += 16) {
-    for (let x = (y % 32 === 0 ? 8 : 0); x < 256; x += 20) {
-      ctx.fillStyle = y > 155 ? 'rgba(84, 52, 24, 0.58)' : 'rgba(218, 178, 118, 0.34)';
-      ctx.beginPath(); ctx.ellipse(x, y, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildSculptedHawk() {
-  const featherTex = makeHawkFeatherTex();
-  const bodyMat = new THREE.MeshStandardMaterial({ map: featherTex, roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide });
-  const darkFeatherMat = new THREE.MeshStandardMaterial({ color: 0x5c381c, roughness: 0.76, side: THREE.DoubleSide });
-  const beakMat = new THREE.MeshStandardMaterial({ color: 0xe6b53c, roughness: 0.38, metalness: 0.25 });
-  const grp = new THREE.Group();
-  const pts = [
-    new THREE.Vector2(0.01, -0.34), new THREE.Vector2(0.11, -0.22), new THREE.Vector2(0.17, -0.04),
-    new THREE.Vector2(0.16, 0.14), new THREE.Vector2(0.12, 0.26), new THREE.Vector2(0.09, 0.36), new THREE.Vector2(0.02, 0.42)
-  ];
-  const bodyGeo = new THREE.LatheGeometry(pts, 12);
-  bodyGeo.rotateX(Math.PI * 0.5);
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  bodyMesh.scale.set(0.95, 0.85, 1.0); bodyMesh.castShadow = true;
-  grp.add(bodyMesh);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 8), darkFeatherMat);
-  head.position.set(0, 0.06, 0.36); grp.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.12, 7), beakMat);
-  beak.rotation.x = Math.PI * 0.62; beak.position.set(0, 0.04, 0.48); grp.add(beak);
-  const tailShape = new THREE.Shape();
-  tailShape.moveTo(-0.06, 0); tailShape.lineTo(-0.22, -0.36); tailShape.quadraticCurveTo(0, -0.44, 0.22, -0.36); tailShape.lineTo(0.06, 0);
-  const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.018, bevelEnabled: false });
-  tailGeo.rotateX(Math.PI * 0.5);
-  const tailMesh = new THREE.Mesh(tailGeo, darkFeatherMat);
-  tailMesh.position.set(0, 0.02, -0.26); grp.add(tailMesh);
-  function makeWing(side) {
-    const sh = new THREE.Shape();
-    sh.moveTo(0, 0.12); sh.quadraticCurveTo(side * 0.38, 0.22, side * 0.82, 0.05);
-    sh.lineTo(side * 0.94, -0.08); sh.quadraticCurveTo(side * 0.55, -0.20, side * 0.22, -0.14); sh.lineTo(0, -0.12);
-    const wGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1 });
-    wGeo.rotateX(Math.PI * 0.5);
-    const wMesh = new THREE.Mesh(wGeo, bodyMat); wMesh.castShadow = true;
-    const pivot = new THREE.Group(); pivot.position.set(side * 0.11, 0.05, 0.04); pivot.add(wMesh);
-    return pivot;
-  }
-  const leftWing = makeWing(-1), rightWing = makeWing(1);
-  grp.add(leftWing, rightWing);
-  return { grp, leftWing, rightWing };
-}
-
-export function createHawkSystem(scene, getHeight) {
-  const { grp: hawkRoot, leftWing, rightWing } = buildSculptedHawk();
-  hawkRoot.scale.setScalar(1.38);
+export function createHawkSystem(scene, getHeight, loadGLTF) {
+  const hawkRoot = new THREE.Group();
+  const hawkBody = new THREE.Group();
+  hawkRoot.add(hawkBody);
   hawkRoot.visible = false;
   scene.add(hawkRoot);
+
+  if (loadGLTF) {
+    loadGLTF('./assets/models/hawk_meshy.glb?v=20261220j').then((gltf) => {
+      const model = SkeletonUtils.clone(gltf.scene);
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      // ~1.55m majestic mountain hawk wingspan, centered at origin, facing +Z
+      const s = 1.55 / Math.max(0.01, size.x);
+      model.scale.setScalar(s);
+      model.updateMatrixWorld(true);
+      const box2 = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      box2.getCenter(center);
+      model.position.set(-center.x, -center.y, -center.z);
+      model.traverse((obj) => {
+        if (obj.isMesh || obj.isSkinnedMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.frustumCulled = false;
+        }
+      });
+      hawkBody.add(model);
+    }).catch((err) => console.warn('Failed to load hawk_meshy.glb:', err));
+  }
+
+  // Hunter's snare stump + rope coil + 1-draw-call alpine pine/crag vista at Eagle Ridge Peak
   const snareGroup = new THREE.Group();
   const sp = LANDMARKS.eagleRidgePeak;
   const sy = getHeight(sp.x, sp.z);
@@ -72,6 +44,7 @@ export function createHawkSystem(scene, getHeight) {
   stump.position.set(sp.x, sy + 0.36, sp.z); stump.castShadow = true; snareGroup.add(stump);
   const snareRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.04, 6, 14), new THREE.MeshStandardMaterial({ color: 0xc8a464, roughness: 0.88 }));
   snareRing.rotation.x = Math.PI * 0.5; snareRing.position.set(sp.x, sy + 0.78, sp.z); snareGroup.add(snareRing);
+
   const peakParts = [];
   const addP = (geom, hex, px, py, pz, ry = 0) => {
     const g = geom.index ? geom.toNonIndexed() : geom.clone();
@@ -81,16 +54,14 @@ export function createHawkSystem(scene, getHeight) {
     for (let i = 0; i < cnt; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); g.computeVertexNormals(); peakParts.push(g);
   };
-  const pineCoords = [[98, 196], [103, 193], [112, 192], [118, 203], [114, 211], [100, 213], [95, 209]];
-  for (const [px, pz] of pineCoords) {
+  for (const [px, pz] of [[98, 196], [103, 193], [112, 192], [118, 203], [114, 211], [100, 213], [95, 209]]) {
     const py = getHeight(px, pz);
     addP(new THREE.CylinderGeometry(0.18, 0.28, 1.8, 6), 0x5c3e26, px, py + 0.9, pz);
     addP(new THREE.ConeGeometry(1.5, 3.0, 7), 0x264b33, px, py + 2.8, pz);
     addP(new THREE.ConeGeometry(1.15, 2.5, 7), 0x315e3f, px, py + 4.3, pz);
     addP(new THREE.ConeGeometry(0.75, 1.9, 7), 0x3c6e4b, px, py + 5.5, pz);
   }
-  const cragCoords = [[109, 196, 1.8], [117, 195, 2.2], [105, 212, 1.6], [97, 200, 1.5]];
-  for (const [cx, cz, sc] of cragCoords) {
+  for (const [cx, cz, sc] of [[109, 196, 1.8], [117, 195, 2.2], [105, 212, 1.6], [97, 200, 1.5]]) {
     const cy = getHeight(cx, cz);
     addP(new THREE.DodecahedronGeometry(sc, 0), 0x6f757a, cx, cy + sc * 0.45, cz, cx * 0.3);
   }
@@ -107,6 +78,7 @@ export function createHawkSystem(scene, getHeight) {
   snareGroup.visible = false;
   scene.add(snareGroup);
 
+  // 2 Hidden Secret Location Caches
   const secretMeshes = HAWK_SECRETS.map((sec) => {
     const g = new THREE.Group();
     g.position.set(sec.x, getHeight(sec.x, sec.z), sec.z);
@@ -120,12 +92,11 @@ export function createHawkSystem(scene, getHeight) {
     const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0xffe07d, emissive: 0xd99b26, emissiveIntensity: 0.75, roughness: 0.2 }));
     beacon.position.y = 1.25;
     chestGroup.add(box, band, beacon); chestGroup.visible = false; g.add(chestGroup);
-    g.visible = false;
-    scene.add(g);
+    g.visible = false; scene.add(g);
     return { sec, group: g, rockSeal, chestGroup, beacon };
   });
 
-  const hawk = { x: sp.x, y: sy + 0.92, z: sp.z, yaw: 0, orbitAngle: 0, diveCooldown: 0, diveTimer: 0, diveTarget: null, mode: 'snared' };
+  const hawk = { x: sp.x, y: sy + 1.08, z: sp.z, yaw: 0, orbitAngle: 0, diveCooldown: 0, diveTimer: 0, diveTarget: null, mode: 'snared' };
 
   function update(dt, elapsed, heroPos, state, enemies, onCompanionKill, onHawkScreech, onSecretRevealed) {
     const rescued = !!(state.quest && state.quest.hawkRescued);
@@ -151,21 +122,19 @@ export function createHawkSystem(scene, getHeight) {
       }
     }
     if (!rescued) {
-      hawk.mode = 'snared'; hawk.x = sp.x; hawk.z = sp.z; hawk.y = sy + 0.92;
-      hawkRoot.position.set(hawk.x, hawk.y, hawk.z);
-      hawkRoot.rotation.set(0, Math.sin(elapsed * 2.2) * 0.4, 0);
-      const flutter = Math.sin(elapsed * 14) * 0.42;
-      leftWing.rotation.z = 0.25 + flutter; rightWing.rotation.z = -0.25 - flutter;
+      hawk.mode = 'snared'; hawk.x = sp.x; hawk.z = sp.z; hawk.y = sy + 1.08;
+      hawkRoot.position.set(hawk.x, hawk.y + Math.sin(elapsed * 8.0) * 0.06, hawk.z);
+      hawkRoot.rotation.set(0.1, Math.sin(elapsed * 2.2) * 0.35, Math.sin(elapsed * 12) * 0.14);
+      hawkBody.scale.set(1, 0.92 + Math.abs(Math.sin(elapsed * 12)) * 0.18, 1);
       hawkRoot.visible = Math.hypot(heroPos.x - sp.x, heroPos.z - sp.z) < 62;
       return;
     }
     if (state.activeCompanion !== 'hawk') {
       hawk.mode = 'sanctuary';
       const sx = LANDMARKS.shanleeSanctuary.x - 4.2, sz = LANDMARKS.shanleeSanctuary.z - 2.2;
-      hawkRoot.position.set(sx, getHeight(sx, sz) + 2.4 + Math.sin(elapsed * 2.1) * 0.15, sz);
-      hawkRoot.rotation.set(0, 0.7, 0);
-      leftWing.rotation.z = 0.12 + Math.sin(elapsed * 3) * 0.08;
-      rightWing.rotation.z = -0.12 - Math.sin(elapsed * 3) * 0.08;
+      hawkRoot.position.set(sx, getHeight(sx, sz) + 2.5 + Math.sin(elapsed * 2.1) * 0.15, sz);
+      hawkRoot.rotation.set(0, 0.7, Math.sin(elapsed * 1.8) * 0.08);
+      hawkBody.scale.set(1, 1, 1);
       hawkRoot.visible = Math.hypot(heroPos.x - sx, heroPos.z - sz) < 55;
       return;
     }
@@ -190,7 +159,9 @@ export function createHawkSystem(scene, getHeight) {
       hawk.z += (tz - hawk.z) * Math.min(1, dt * 8.5);
       hawk.y += (ty - hawk.y) * Math.min(1, dt * 8.5);
       hawk.yaw = Math.atan2(tx - hawk.x, tz - hawk.z);
-      leftWing.rotation.z = -0.35; rightWing.rotation.z = 0.35;
+      hawkRoot.position.set(hawk.x, hawk.y, hawk.z);
+      hawkRoot.rotation.set(0.55, hawk.yaw, 0);
+      hawkBody.scale.set(0.86, 1.05, 1.08);
       if (Math.hypot(tx - hawk.x, tz - hawk.z) < 1.35) {
         const res = enemies.damageEnemy ? enemies.damageEnemy(hawk.diveTarget, 16, hawk.x, hawk.z) : null;
         if (res && res.killed && onCompanionKill) onCompanionKill(hawk.diveTarget, res);
@@ -199,18 +170,17 @@ export function createHawkSystem(scene, getHeight) {
     } else {
       hawk.mode = 'soaring';
       hawk.orbitAngle += dt * 1.15;
-      const tx = heroPos.x + Math.cos(hawk.orbitAngle) * 3.2;
-      const tz = heroPos.z + Math.sin(hawk.orbitAngle) * 3.2;
-      const ty = getHeight(heroPos.x, heroPos.z) + 2.85 + Math.sin(elapsed * 2.2) * 0.35;
+      const tx = heroPos.x + Math.cos(hawk.orbitAngle) * 2.8;
+      const tz = heroPos.z + Math.sin(hawk.orbitAngle) * 2.8;
+      const ty = getHeight(heroPos.x, heroPos.z) + 2.75 + Math.sin(elapsed * 2.2) * 0.28;
       hawk.x += (tx - hawk.x) * Math.min(1, dt * 4.5);
       hawk.z += (tz - hawk.z) * Math.min(1, dt * 4.5);
       hawk.y += (ty - hawk.y) * Math.min(1, dt * 4.5);
       hawk.yaw = Math.atan2(-Math.sin(hawk.orbitAngle), Math.cos(hawk.orbitAngle));
-      const flap = Math.sin(elapsed * 7.2) * 0.38;
-      leftWing.rotation.z = flap; rightWing.rotation.z = -flap;
+      hawkRoot.position.set(hawk.x, hawk.y, hawk.z);
+      hawkRoot.rotation.set(-0.08, hawk.yaw, 0.24 + Math.sin(elapsed * 2.4) * 0.12);
+      hawkBody.scale.set(1, 0.90 + Math.sin(elapsed * 6.4) * 0.14, 1);
     }
-    hawkRoot.position.set(hawk.x, hawk.y, hawk.z);
-    hawkRoot.rotation.set(hawk.diveTimer > 0 ? 0.35 : 0, hawk.yaw, 0);
   }
 
   return {

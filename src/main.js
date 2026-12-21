@@ -1,12 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220i';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220i';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220i';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220i';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220i';
-import { sfx } from './audio.js?v=20261220i';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220i';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220j';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220j';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220j';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220j';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220j';
+import { sfx } from './audio.js?v=20261220j';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220j';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -572,7 +572,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220i',
+    version: '20261220j',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -651,7 +651,7 @@ async function loadGameFromSlot(slotId) {
   state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
   state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.86 : 0), state.hero.z);
+  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.82 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
   if (world) {
@@ -1492,7 +1492,7 @@ function travelToLandmark(id) {
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
-  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.86 : 0), lm.tz);
+  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.82 : 0), lm.tz);
   heroRoot.rotation.y = lm.tyaw;
   closeModals();
   updateCamera(1, true);
@@ -1848,7 +1848,7 @@ function animate() {
   }
 
   const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.86 : 0), state.hero.z);
+  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.82 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
   if (heroInvulnTimer > 0) heroInvulnTimer = Math.max(0, heroInvulnTimer - dt);
   if (state.started) checkDiscoveryZones();
@@ -2039,7 +2039,7 @@ async function boot() {
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
       const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
-      heroRoot.position.set(x, ty + (state.mounted ? 0.86 : 0), z); heroRoot.rotation.y = yaw;
+      heroRoot.position.set(x, ty + (state.mounted ? 0.82 : 0), z); heroRoot.rotation.y = yaw;
       checkDiscoveryZones();
       checkDiscoveryZones();
       if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
