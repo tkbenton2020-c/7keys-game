@@ -263,7 +263,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
       // Distance visibility: rock-solid within 64m (frustumCulled=false prevents SkinnedMesh glitching/flicker!),
       // and cleanly culled beyond fog distance (>64m) to stay strictly under mobile <80 calls / <150k tris budgets!
       const dHero = heroPos ? Math.hypot(heroPos.x - e.x, heroPos.z - e.z) : 999;
-      if (dHero > 66) {
+      if (dHero > 52) {
         e.root.visible = false;
         continue;
       }

@@ -78,7 +78,7 @@ export function hogbackRoadX(z) {
 const TERRAIN_SPAN = 380;
 const TERRAIN_ORIGIN_X = 12;
 const TERRAIN_ORIGIN_Z = 88;
-const TERRAIN_SEGS = 48;
+const TERRAIN_SEGS = 56;
 let _terrainGridY = null;
 
 function smoothstep01(t) {
@@ -572,8 +572,6 @@ function createInstancedGrass(uniforms, avoidZones) {
     { angle: 0.0,   lean: 0.14, h: 0.44, w: 0.075, ox: 0.0,   oz: 0.0 },
     { angle: 1.25,  lean: 0.17, h: 0.38, w: 0.068, ox: 0.06,  oz: 0.04 },
     { angle: 2.5,   lean: 0.15, h: 0.48, w: 0.072, ox: -0.05, oz: 0.05 },
-    { angle: 3.8,   lean: 0.18, h: 0.36, w: 0.066, ox: -0.06, oz: -0.04 },
-    { angle: 5.05,  lean: 0.16, h: 0.42, w: 0.070, ox: 0.05,  oz: -0.05 },
   ];
 
   const baseCol = new THREE.Color(0x4a732a);
