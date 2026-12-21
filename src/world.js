@@ -1,19 +1,19 @@
-import { createHawkSystem } from './hawk.js?v=20261221a';
-import { buildVillageAndRavine } from './village.js?v=20261221a';
-import { createMurphySystem } from './murphy.js?v=20261221a';
-import { createCompanionSystem } from './companions.js?v=20261221a';
+import { createHawkSystem } from './hawk.js?v=20261221b';
+import { buildVillageAndRavine } from './village.js?v=20261221b';
+import { createMurphySystem } from './murphy.js?v=20261221b';
+import { createCompanionSystem } from './companions.js?v=20261221b';
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261221a';
-import { CollisionWorld } from './collision.js?v=20261221a';
-import { setupHumanoidAnimation } from './anim.js?v=20261221a';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261221a';
-import { createBreakablesSystem } from './breakables.js?v=20261221a';
-import { buildOverlandZones } from './overland.js?v=20261221a';
-import { createEnemySystem } from './enemies.js?v=20261221a';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261221b';
+import { CollisionWorld } from './collision.js?v=20261221b';
+import { setupHumanoidAnimation } from './anim.js?v=20261221b';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261221b';
+import { createBreakablesSystem } from './breakables.js?v=20261221b';
+import { buildOverlandZones } from './overland.js?v=20261221b';
+import { createEnemySystem } from './enemies.js?v=20261221b';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -219,7 +219,7 @@ export function rawTerrainHeight(x, z) {
 }
 
 // Exact barycentric triangle lookup against the rendered PlaneGeometry vertex grid!
-// v=20261221a: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
+// v=20261221b: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
 // well above the beach/water terrain beneath it, so anything standing on the planks must use the deck.
 export const COVE_DOCK = { x0: -73.05, x1: -59.2, z: 24.0, halfW: 1.42, deckY: 0.61 };
 export function isOnCoveDock(x, z) {
@@ -742,7 +742,7 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   return tex;
 }
 
-// v=20261221a: warm painterly sand for the cove beach
+// v=20261221b: warm painterly sand for the cove beach
 function createSandTexture() {
   const size = 256;
   const c = document.createElement('canvas');
@@ -1404,9 +1404,9 @@ export async function buildPourFarmWorld(scene) {
   // Layered perimeter valley forest on the rolling outer berms (optimized <150k tris!)
   for (let i = -42; i <= 42; i += 14.0) {
     // North treeline (framing behind farmhouse & barn!)
-    if (!(i <= -42 || i >= 42)) addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15); // v16 budget: drop the two far corner trees
+    if (i > -28 && i < 28) addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15); // v19 budget: <150k tris even with companion active
     // v16 budget: thin the far back row of the north treeline (behind the farm, off-path) 
-    if (Math.round((i + 42) / 14) % 3 === 0) addTree(pineTransforms, i + 5.0, -42.5, 1.3);
+    // v19 budget: keep pour_farm <150k tris even with active companion (Maggie/Murphy) rendered alongside hero
     // South treeline (OPEN wide gate at x in [2..16] for Hogback Road!)
     if (i < 2 || i > 16) {
       if (!(i <= -42 || i >= 42)) addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15); // v16 budget: drop far south corners
@@ -1859,7 +1859,7 @@ export async function buildPourFarmWorld(scene) {
   // Build Pour Farm Cove, Hogback Trailhead & Aaron's Training Yard + Canon Chapter 1 Trail Enemies
   const overland = buildOverlandZones(scene, collision, getTerrainHeight, breakables);
   const enemies = await createEnemySystem(scene, collision, getTerrainHeight, loadGLTF, normalizeModel, breakables);
-  const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getTerrainHeight);
+  const companions = await createCompanionSystem(scene, loadGLTF, normalizeModel, getWalkHeight);
   const village = buildVillageAndRavine(scene, collision, getTerrainHeight);
   const murphy = createMurphySystem(scene, getTerrainHeight, loadGLTF);
   const hawk = createHawkSystem(scene, getTerrainHeight, loadGLTF);

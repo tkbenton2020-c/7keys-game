@@ -1,6 +1,6 @@
 // 2D Circle-vs-AABB, Circle-vs-OrientedBox, and Circle-vs-Circle collision solver
 // Scene-scoped so hidden scenes' colliders NEVER block the player in open grass!
-import { sceneOf } from './scenes.js?v=20261221a';
+import { sceneOf } from './scenes.js?v=20261221b';
 
 export const SCENE_WALK_BOUNDS = {
   pour_farm:      { minX: -72.5, maxX: 34.5,  minZ: -29.0, maxZ: 47.6 },
@@ -66,11 +66,19 @@ export class CollisionWorld {
     let rz = Math.max(minZ, Math.min(maxZ, z));
     let hitTag = null;
 
-    // Training Woods has a visible Millbrook border fence along x=12.6 for z>=178.5
-    // (with an open road-gate archway at z in [191..201])
-    if (sc === 'training_woods' && rz > 178.0 && rx > 12.2 && !(rz >= 190.5 && rz <= 201.5)) {
-      rx = 12.2;
-      hitTag = 'scene_border';
+    // Training Woods borders Millbrook along z=178.5 (x>12.6, open Millstone Road gate at x in [21.5..31.5])
+    // and along x=12.6 (z>178.5, open Sanctuary trail gate at z in [190.5..201.5]).
+    // Clamp against whichever visible fence edge the hero is closer to — NEVER teleport sideways!
+    if (sc === 'training_woods' && rz > 178.0 && rx > 12.2) {
+      const inNorthGate = (rx >= 21.5 && rx <= 31.5 && rz <= 181.0);
+      const inWestGate  = (rz >= 190.5 && rz <= 201.5 && rx <= 14.5);
+      if (!inNorthGate && !inWestGate) {
+        const dNorth = rz - 178.0;
+        const dWest  = rx - 12.2;
+        if (dNorth <= dWest) rz = 178.0;
+        else rx = 12.2;
+        hitTag = 'scene_border';
+      }
     }
     // Pour Farm northwest pasture fence along x=-35.0 for z < 10.5 (guides to Cove trail)
     if (sc === 'pour_farm' && rz < 10.5 && rx < -34.6) {

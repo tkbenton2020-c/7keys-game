@@ -1,4 +1,4 @@
-import { LANDMARKS } from './data.js?v=20261221a';
+import { LANDMARKS } from './data.js?v=20261221b';
 // Overland Destinations & Landmarks:
 // 1. Pour Farm Cove / Ocean Shore (west of Pour Farm: shimmering ocean, white foam, wooden fishing dock, bobbing rowboat, driftwood)
 // 2. Hogback Road Trailhead Archway & Roadside Mileposts
@@ -117,7 +117,7 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
   const coveGroup = new THREE.Group();
   scene.add(coveGroup);
 
-  // v=20261221a: ocean + surf rebuilt as a shoreline-following mesh.
+  // v=20261221b: ocean + surf rebuilt as a shoreline-following mesh.
   // The old flat PlaneGeometry(54,150) ended in straight rectangular edges (z=-51 / z=99 / x=-66)
   // that cut across the beach and the grassy headlands. Now every row of the mesh follows the
   // natural waterline (where the rendered terrain crosses sea level), and the outer edges sit

@@ -3,7 +3,7 @@
 // 3 vertex-colored InstancedMeshes + 1 pooled splinter/shard/spark InstancedMesh = 4 draw calls total!
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
-import { sceneOf } from './scenes.js?v=20261221a';
+import { sceneOf } from './scenes.js?v=20261221b';
 
 function makeColoredGeo(parts) {
   const list = [];
@@ -145,7 +145,7 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
       inst.setMatrixAt(i, dummy.matrix);
     }
     inst.instanceMatrix.needsUpdate = true;
-    // v=20261221a: keep this InstancedMesh whole. The scene manager must NOT split it into
+    // v=20261221b: keep this InstancedMesh whole. The scene manager must NOT split it into
     // per-scene clones, otherwise breaking a prop hides it on the detached original only.
     inst.userData.dynamicBreakable = true;
     inst.frustumCulled = false;

@@ -3,8 +3,8 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261221a';
-import { sceneOf } from './scenes.js?v=20261221a';
+import { setupHumanoidAnimation } from './anim.js?v=20261221b';
+import { sceneOf } from './scenes.js?v=20261221b';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -71,8 +71,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261221a'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261221a')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261221b'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261221b')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -203,8 +203,10 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     const fwdZ = Math.cos(heroYaw);
     const results = [];
 
+    const activeScene = (typeof window !== 'undefined' && window.__sceneMgr) ? window.__sceneMgr.active : null;
     for (const e of enemies) {
       if (!e.alive) continue;
+      if (activeScene && e.root.userData.homeScene !== activeScene) continue;
       const dx = e.x - heroX;
       const dz = e.z - heroZ;
       const dist = Math.hypot(dx, dz);
@@ -414,14 +416,26 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     }));
   }
 
+  function getAliveEnemies() {
+    const activeScene = (typeof window !== 'undefined' && window.__sceneMgr) ? window.__sceneMgr.active : null;
+    return enemies.filter(e => e.alive && (!activeScene || e.root.userData.homeScene === activeScene));
+  }
+
   function findNearestAlive(x, z, maxRange = 12) {
+    const activeScene = (typeof window !== 'undefined' && window.__sceneMgr) ? window.__sceneMgr.active : null;
     let best = null, bestD = maxRange;
     for (const e of enemies) {
       if (!e.alive) continue;
+      if (activeScene && e.root.userData.homeScene !== activeScene) continue;
       const d = Math.hypot(e.x - x, e.z - z);
       if (d < bestD) { bestD = d; best = e; }
     }
     return best;
+  }
+
+  function damageEnemy(enemy, dmg, srcX = null, srcZ = null) {
+    if (!enemy) return null;
+    return damageEnemyById(enemy.id, dmg, (srcX !== null && srcZ !== null) ? { x: srcX, z: srcZ } : null);
   }
 
   function damageEnemyById(id, dmg, srcPos = null) {
@@ -454,5 +468,5 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     return enemies.filter(e => e.alive && e.group === groupName).length;
   }
 
-  return { checkPlayerSwordHit, findNearestAlive, damageEnemyById, countAliveInGroup, update, getStatus };
+  return { checkPlayerSwordHit, findNearestAlive, getAliveEnemies, damageEnemy, damageEnemyById, countAliveInGroup, update, getStatus };
 }

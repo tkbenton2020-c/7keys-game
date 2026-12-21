@@ -4,7 +4,7 @@
 // and automatic roof cutaways when stepping inside.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
-import { upgradeMaterial, decorateFarmhouse, decorateBarn, getDetailMaterials } from './building_detail.js?v=20261221a';
+import { upgradeMaterial, decorateFarmhouse, decorateBarn, getDetailMaterials } from './building_detail.js?v=20261221b';
 
 function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
@@ -340,7 +340,7 @@ function mergeDescendantMeshes(container, skip = new Set()) {
 }
 function skipDoor(child) { return null; }
 
-// v=20261221a: merge static sibling meshes that share one material into a single draw call.
+// v=20261221b: merge static sibling meshes that share one material into a single draw call.
 // Skips animated/toggled meshes (chest, barn embers, doors live under their own pivots).
 function mergeStaticSiblings(group, skip = new Set()) {
   for (const child of [...group.children]) {

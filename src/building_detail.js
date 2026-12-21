@@ -1,4 +1,4 @@
-// Rich painterly building-detail toolkit for 7 Keys (v=20261221a)
+// Rich painterly building-detail toolkit for 7 Keys (v=20261221b)
 // - High-detail canvas textures (half-timber plaster, fieldstone, shingles, barn boards, leaded glass, painted signs)
 //   each with a matching bump map, shared across every building.
 // - Builders that paint every box/prism with WORLD-SCALE planar UVs, so merged detail meshes

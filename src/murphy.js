@@ -1,15 +1,16 @@
 // Murphy — Custom Meshy 3D Blueish-White Appaloosa Spotted Mare (Saddle-Ready Mount + Gallop Animation)
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS } from './data.js?v=20261221a';
+import { LANDMARKS } from './data.js?v=20261221b';
 
 export function createMurphySystem(scene, getHeight, loadGLTF) {
   const root = new THREE.Group();
+  root.userData.isCompanionRoot = true;
   const bodyHolder = new THREE.Group();
   root.add(bodyHolder);
 
   if (loadGLTF) {
-    loadGLTF('./assets/models/murphy_meshy.glb?v=20261221a').then((gltf) => {
+    loadGLTF('./assets/models/murphy_meshy.glb?v=20261221b').then((gltf) => {
       const model = SkeletonUtils.clone(gltf.scene);
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);

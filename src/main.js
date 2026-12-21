@@ -1,14 +1,14 @@
-import { applyMountedRiderPose } from './anim.js?v=20261221a';
-import { createSceneManager, buildScenePerimeters, sceneOf } from './scenes.js?v=20261221a';
+import { applyMountedRiderPose } from './anim.js?v=20261221b';
+import { createSceneManager, buildScenePerimeters, sceneOf } from './scenes.js?v=20261221b';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261221a';
-import { createHeroEquipmentManager } from './equipment.js?v=20261221a';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261221a';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261221a';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261221a';
-import { sfx } from './audio.js?v=20261221a';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261221a';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261221b';
+import { createHeroEquipmentManager } from './equipment.js?v=20261221b';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261221b';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261221b';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261221b';
+import { sfx } from './audio.js?v=20261221b';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261221b';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -575,7 +575,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261221a',
+    version: '20261221b',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -595,6 +595,8 @@ function buildSavePayload() {
     activeCompanion: state.activeCompanion,
     mounted: !!state.mounted,
     dugSecrets: { ...state.dugSecrets },
+    secretsOpened: { ...(state.secretsOpened || {}) },
+    secretsRevealed: { ...(state.secretsRevealed || {}) },
     collected: { ...state.collected },
     doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false },
     brokenProps: world && world.breakables && world.breakables.getBrokenIds ? world.breakables.getBrokenIds() : []
@@ -632,7 +634,7 @@ async function loadGameFromSlot(slotId) {
     ...(data.equipped || {})
   };
   state.discovered = {
-    pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
+    pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, brackenHollow: false, shanleeSanctuary: false, homeHollows: false, ridgebackRavine: false, eagleRidge: false,
     ...(data.discovered || {})
   };
   state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieCrateUnlocked: false, maggieRescued: false, murphyRopeCut: false, murphyRescued: false, hawkRescued: false, ...(data.quest || {}) };
@@ -640,6 +642,8 @@ async function loadGameFromSlot(slotId) {
   state.unlockedCompanions = { maggie: false, murphy: false, hawk: false, ...(data.unlockedCompanions || {}) };
   state.activeCompanion = data.activeCompanion || null;
   state.dugSecrets = { ...(data.dugSecrets || {}) };
+  state.secretsOpened = { ...(data.secretsOpened || {}) };
+  state.secretsRevealed = { ...(data.secretsRevealed || {}) };
   state.collected = { bucket: false, rope: false, ...(data.collected || {}) };
 
   recalcMaxHp(false);
@@ -776,11 +780,20 @@ function setActiveCompanion(compId) {
   }
   if (compId !== 'murphy' && state.mounted) setMounted(false);
   state.activeCompanion = compId || null;
-  if (compId === 'murphy' && world && world.murphy) { world.murphy.teleportToHero(state.hero); sfx.horseWhinny(); showToast('🐎 Murphy is now your active companion! Walk up & tap Use to Mount!', 2800); }
-  if (compId === 'maggie' && world && world.companions) {
-    world.companions.teleportToHero(state.hero);
+  if (compId === 'maggie') {
+    state.quest.maggieRescued = true;
+    if (world && world.companions) world.companions.teleportToHero(state.hero);
     sfx.dogBark();
     showToast('🐕 Maggie is now your active companion! (1 animal at a time)', 2600);
+  } else if (compId === 'murphy') {
+    state.quest.murphyRescued = true;
+    if (world && world.murphy) world.murphy.teleportToHero(state.hero);
+    sfx.horseWhinny();
+    showToast('🐎 Murphy is now your active companion! Walk up & tap Use to Mount!', 2800);
+  } else if (compId === 'hawk') {
+    state.quest.hawkRescued = true;
+    sfx.hawkScreech();
+    showToast('🦅 The Hawk is now soaring overhead as your active companion!', 2600);
   } else {
     sfx.ui();
     showToast('🏡 Companion is resting safely at Shanlee\'s Companion Post.', 2200);
@@ -901,9 +914,14 @@ function damageHero(amount) {
       showToast('🧪 Healing Potion used automatically — half health restored.');
     } else {
       state.hp = state.maxHp;
+      applyScene('pour_farm');
       state.hero.x = LANDMARKS.spawn.x;
       state.hero.z = LANDMARKS.spawn.z;
-      heroRoot.position.set(state.hero.x, 0, state.hero.z);
+      const ry = getWalkHeight(state.hero.x, state.hero.z);
+      heroRoot.position.set(state.hero.x, ry + (state.mounted ? 0.48 : 0), state.hero.z);
+      if (world && world.companions && state.activeCompanion === 'maggie') world.companions.teleportToHero(state.hero);
+      if (world && world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero(state.hero);
+      updateCamera(1, true);
       showToast('You fainted with no potions left — revived at the Pour Farm clearing.');
     }
   }
@@ -950,6 +968,16 @@ function updateHud() {
 function openDialogue(npcId) {
   const npc = POUR_FARM_NPCS.find(n => n.id === npcId);
   if (!npc) return;
+  if (npc.id === 'leslie' && state.hp < state.maxHp) {
+    state.hp = state.maxHp;
+    updateHud();
+    sfx.pickup();
+    if (world && world.breakables) {
+      const hy = getWalkHeight(state.hero.x, state.hero.z);
+      world.breakables.spawnBurst(state.hero.x, hy + 1.05, state.hero.z, 'spark', 12);
+    }
+    showToast('❤️ Leslie tended your wounds — full health restored!', 3200);
+  }
   const stage = getQuestStage();
   let lines = npc.dialogue[stage] || npc.dialogue.start;
   if (npc.id === 'aaron' && state.quest.dummyTrialDone && npc.dialogue.trialDone) lines = npc.dialogue.trialDone;
@@ -1214,21 +1242,28 @@ function interactWith(target) {
     state.xp += 120;
     sfx.hawkScreech();
     showToast('🦅 You cut the snare and freed The Hawk! (+120 XP) Soars overhead & reveals secret locations!', 3800);
-    saveGameToSlot('auto', true);
+    autoSaveGame();
     updateHud();
     return;
   }
   if (target.type === 'hawk_secret' && target.secret) {
     const sec = target.secret;
     if (!state.secretsOpened) state.secretsOpened = {};
-    if (state.secretsOpened[sec.id]) return;
+    if (state.secretsOpened[sec.id]) {
+      showToast("Already opened this treasure chest!", 1800);
+      return;
+    }
     state.secretsOpened[sec.id] = true;
-    if (sec.rewardItem) addItem(sec.rewardItem);
+    if (sec.rewardItem) addItem(sec.rewardItem, 1);
     if (sec.rewardGold) state.gold += sec.rewardGold;
-    if (sec.rewardPotions) state.potions += sec.rewardPotions;
+    if (sec.rewardPotions) addItem('healing_potion', sec.rewardPotions);
+    if (world && world.breakables) {
+      const sy = getWalkHeight(sec.x, sec.z);
+      world.breakables.spawnBurst(sec.x, sy + 0.65, sec.z, 'spark', 16);
+    }
     sfx.pickup();
-    showToast('✨ ' + sec.desc, 3800);
-    saveGameToSlot('auto', true);
+    showToast('🪙 ' + sec.desc, 4200);
+    autoSaveGame();
     updateHud();
     return;
   }
@@ -1527,12 +1562,14 @@ function travelToLandmark(id) {
     return false;
   }
   applyScene(sceneOf(lm.tx, lm.tz));
+  if (world && world.companions && state.activeCompanion === 'maggie') world.companions.teleportToHero({ x: lm.tx, z: lm.tz, yaw: state.hero.yaw });
+  if (world && world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero({ x: lm.tx, z: lm.tz, yaw: state.hero.yaw });
   state.hero.x = lm.tx;
   state.hero.z = lm.tz;
-  state.hero.yaw = lm.tyaw;
-  const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
+  state.hero.yaw = typeof lm.tyaw === 'number' ? lm.tyaw : 0.35;
+  const ty = getWalkHeight(lm.tx, lm.tz);
   heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.48 : 0), lm.tz);
-  heroRoot.rotation.y = lm.tyaw;
+  heroRoot.rotation.y = state.hero.yaw;
   closeModals();
   updateCamera(1, true);
   renderer.render(scene, camera);
@@ -1589,7 +1626,7 @@ fullCanvas.addEventListener('pointerup', (e) => {
   const wasTap = mapDrag.moved < 10;
   mapDrag = null;
   if (wasTap) {
-    const lm = hitTestMapLandmark(fullCanvas, e.clientX, e.clientY, state.mapView);
+    const lm = hitTestMapLandmark(fullCanvas, e.clientX, e.clientY, state.mapView, state);
     if (lm) travelToLandmark(lm.id);
   }
 });
@@ -1791,7 +1828,7 @@ function interactPriority(it) {
     if (state.quest.barnSaved) return 99; // Barn already safe; use Barn Doors instead
     return hasItem('full_well_bucket') ? 1 : 3; // Holding water -> TOP priority douse!
   }
-  if (it.type === 'item') return 1;
+  if (it.type === 'pickup' || it.type === 'hawk_secret') return 1;
   if (it.type === 'door' || it.type === 'chest' || it.type === 'well') return 2;
   if (it.type === 'npc') return it.isDog ? 5 : 4; // Dogs ALWAYS lowest priority — never block commands!
   return 4;
@@ -1802,6 +1839,13 @@ function findNearestInteractable() {
   let best = null, bestPri = Infinity, bestD = Infinity;
   for (const it of world.interactables) {
     if (it.collected) continue;
+    if (sceneOf(it.x, it.z) !== state.currentScene) continue;
+    if (it.type === 'hawk_secret' && it.secret) {
+      if (state.secretsOpened && state.secretsOpened[it.secret.id]) continue;
+      const isBeachChest = it.secret.id === 'smuggler_cove_shrine';
+      if (!isBeachChest && !(state.secretsRevealed && state.secretsRevealed[it.secret.id])) continue;
+      it.label = isBeachChest ? "🪙 Open Smuggler's Chest" : ('✨ Open ' + it.secret.name);
+    }
     if (it.type === 'maggie_cage') {
       if (state.quest.maggieRescued) continue;
       if (!state.quest.maggieCrateUnlocked) {
@@ -1861,9 +1905,11 @@ function applyScene(id) {
   window.__sceneMgr.setScene(id);
   if (world && world.breakables && world.breakables.setActiveScene) world.breakables.setActiveScene(id);
 }
+let sceneGateCooldown = 0;
 function transitionToScene(id, x, z, yaw) {
   if (sceneTransitioning || !window.__sceneMgr || id === state.currentScene) return;
   sceneTransitioning = true;
+  sceneGateCooldown = 1.6;
   const fade = document.getElementById('scene-fade');
   const title = document.getElementById('scene-title');
   if (fade) fade.style.opacity = '1';
@@ -1872,22 +1918,32 @@ function transitionToScene(id, x, z, yaw) {
     state.hero.x = x; state.hero.z = z;
     if (typeof yaw === 'number') state.hero.yaw = yaw;
     const ty = getWalkHeight(x, z);
-    heroRoot.position.set(x, ty, z);
+    heroRoot.position.set(x, ty + (state.mounted ? 0.48 : 0), z);
+    heroRoot.rotation.y = state.hero.yaw;
+    if (world && world.companions && state.activeCompanion === 'maggie') world.companions.teleportToHero(state.hero);
+    if (world && world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero(state.hero);
+    updateCamera(1, true);
     if (title) { title.textContent = SCENE_TITLES[id] || id; title.style.opacity = '1'; }
     if (fade) fade.style.opacity = '0';
     setTimeout(() => { if (title) title.style.opacity = '0'; sceneTransitioning = false; }, 900);
   }, 360);
 }
 function checkSceneGates() {
-  if (!state.started || sceneTransitioning) return;
+  if (!state.started || sceneTransitioning || sceneGateCooldown > 0) return;
   const x = state.hero.x, z = state.hero.z;
   const sc = state.currentScene || 'pour_farm';
-  if (sc === 'pour_farm' && z > 45.2 && x > 2.5 && x < 15.5) transitionToScene('training_woods', 9.0, 53.5, 0);
-  else if (sc === 'training_woods' && z < 52.8 && x > 2.5 && x < 15.5) transitionToScene('pour_farm', 9.0, 43.5, Math.PI);
-  else if (sc === 'training_woods' && x > 10.6 && z > 190.0 && z < 202.0) transitionToScene('home_hollows', 16.5, 196.0, Math.PI / 2);
-  else if (sc === 'home_hollows' && x < 14.8 && z > 190.0 && z < 202.0) transitionToScene('training_woods', 8.5, 196.0, -Math.PI / 2);
-  else if (sc === 'home_hollows' && x > 54.0 && z > 202.5 && z < 214.5) transitionToScene('ridgeback', 58.8, 208.5, Math.PI / 2);
-  else if (sc === 'ridgeback' && x < 56.8 && z > 202.5 && z < 214.5) transitionToScene('home_hollows', 51.5, 208.5, -Math.PI / 2);
+  // 1. Pour Farm <-> Training Woods (right on Hogback Road centerline x=22.0)
+  if (sc === 'pour_farm' && z > 46.2 && x > 16.5 && x < 27.5) transitionToScene('training_woods', 22.8, 53.5, 0.25);
+  else if (sc === 'training_woods' && z < 52.0 && x > 16.5 && x < 27.5) transitionToScene('pour_farm', 20.6, 44.0, Math.PI - 0.25);
+  // 2. Training Woods <-> Millbrook via North Millstone Woods Road (x=26.5, z=178.5)
+  else if (sc === 'training_woods' && z > 176.5 && x > 21.0 && x < 32.0) transitionToScene('home_hollows', 27.5, 182.0, 0.35);
+  else if (sc === 'home_hollows' && z < 180.0 && x > 21.0 && x < 32.0) transitionToScene('training_woods', 25.0, 174.5, Math.PI - 0.35);
+  // 3. Training Woods <-> Millbrook via West Sanctuary Trail (x=12.5, z=196.0)
+  else if (sc === 'training_woods' && x > 10.8 && z > 190.0 && z < 202.0) transitionToScene('home_hollows', 16.5, 196.0, Math.PI / 2);
+  else if (sc === 'home_hollows' && x < 14.5 && z > 190.0 && z < 202.0) transitionToScene('training_woods', 8.5, 196.0, -Math.PI / 2);
+  // 4. Millbrook <-> Ridgeback Ravine (x=55.5, z=208.5)
+  else if (sc === 'home_hollows' && x > 54.0 && z > 202.5 && z < 214.5) transitionToScene('ridgeback', 59.0, 208.5, Math.PI / 2);
+  else if (sc === 'ridgeback' && x < 56.4 && z > 202.5 && z < 214.5) transitionToScene('home_hollows', 51.5, 208.5, -Math.PI / 2);
 }
 
 function animate() {
@@ -1897,7 +1953,10 @@ function animate() {
   const uiLocked = !state.started || !!state.dialogue ||
     !packModal.classList.contains('hidden') ||
     !chestModal.classList.contains('hidden') ||
-    !mapModal.classList.contains('hidden');
+    !mapModal.classList.contains('hidden') ||
+    !shopModal.classList.contains('hidden') ||
+    !companionModal.classList.contains('hidden') ||
+    !pauseModal.classList.contains('hidden');
 
   let ix = 0, iy = 0;
   if (!uiLocked) {
@@ -2017,8 +2076,23 @@ function animate() {
   const targetHeroIdle = heroActiveClip === 'idle' ? 1.0 : 0.0;
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
 
-  const talkingId = state.dialogue ? state.dialogue.npcId : null;
-  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId, onEnemyHitHero, camera);
+  if (sceneGateCooldown > 0) sceneGateCooldown = Math.max(0, sceneGateCooldown - dt);
+  const talkingId = (state.dialogue && state.dialogue.npc) ? state.dialogue.npc.id : null;
+  if (world) {
+    world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId, onEnemyHitHero, camera);
+    const onCompKill = (e) => {
+      state.xp += e.xp;
+      state.gold += e.gold;
+      if (e.isKeykeeper && !hasItem('brass_cage_key') && !state.quest.maggieCrateUnlocked && !state.quest.maggieRescued) {
+        addItem('brass_cage_key', 1);
+      }
+      updateHud();
+      showToast('🐾 Companion defeated ' + e.name + '! +' + e.xp + ' XP · +' + e.gold + ' Gold', 2600);
+    };
+    if (world.companions) world.companions.update(dt, elapsed, state.hero, state, world.enemies, world.breakables, onCompKill, () => sfx.dogBark && sfx.dogBark());
+    if (world.murphy) world.murphy.update(dt, elapsed, state.hero, state, world.enemies, world.breakables, onCompKill, () => sfx.horseWhinny && sfx.horseWhinny());
+    if (world.hawk) world.hawk.update(dt, elapsed, state.hero, state, world.enemies, onCompKill, () => sfx.hawkScreech && sfx.hawkScreech(), (sec) => showToast('🦅 The Hawk revealed ' + sec.name + '!', 3200));
+  }
 
   state.nearest = uiLocked ? null : findNearestInteractable();
   if (state.nearest) {

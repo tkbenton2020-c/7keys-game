@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261221a';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261221b';
 
 // Floating combat damage number sprite helper (e.g. "-6 🐾")
 function spawnFloatingDamage(scene, pool, x, y, z, text) {
@@ -28,13 +28,14 @@ function spawnFloatingDamage(scene, pool, x, y, z, text) {
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261221a');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261221b');
   const cloned = SkeletonUtils.clone(gltf.scene);
   const norm = normalizeModel(cloned, 0.74);
   norm.traverse((c) => {
     if (c.isMesh || c.isSkinnedMesh) c.frustumCulled = false;
   });
   const root = new THREE.Group();
+  root.userData.isCompanionRoot = true;
   root.add(norm);
   scene.add(root);
 
@@ -113,6 +114,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     if (!heroPos) return;
     maggie.x = heroPos.x - Math.sin(heroPos.yaw || 0) * 2.6 + 1.2;
     maggie.z = heroPos.z - Math.cos(heroPos.yaw || 0) * 2.6;
+    maggie.mode = 'follow';
+    maggie.root.visible = true;
     maggie.root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
   }
 
@@ -169,7 +172,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     }
 
     // 1. Trapped in Bracken Hollow padlocked crate (or trembling outside after unlocking before calming)
-    if (!state.quest.maggieRescued) {
+    const maggieUnlocked = !!(state.quest.maggieRescued || (state.unlockedCompanions && state.unlockedCompanions.maggie));
+    if (!maggieUnlocked) {
       const unlocked = !!(state.quest && state.quest.maggieCrateUnlocked);
       maggie.mode = unlocked ? 'calming' : 'trapped';
       maggie.x = LANDMARKS.maggieCage.x + (unlocked ? 1.45 : 0);

@@ -119,32 +119,34 @@ export function buildScenePerimeters(scene, getHeight) {
     return { addFenceRun, addGateArch, addRockWallRun, build };
   }
 
-  // 1. POUR FARM & COVE visible perimeter
+  // 1. POUR FARM & COVE visible perimeter (Hogback Road crosses z=48 at x=22.0!)
   const pf = makeBuilder();
   pf.addFenceRun(-35.2, -29.8, 35.2, -29.8); // North border behind farmhouse & barn
   pf.addFenceRun(35.2, -29.8, 35.2, 48.0);   // East border
   pf.addFenceRun(-35.2, -29.8, -35.2, 10.5); // Northwest border guiding to Cove trail
-  pf.addFenceRun(-54.0, 48.0, 35.2, 48.0, (x) => x > 3.0 && x < 15.0); // South border with open Hogback Road gate
-  pf.addGateArch(9.0, 47.4, 9.5, true); // Road gate to Training Woods
+  pf.addFenceRun(-54.0, 48.0, 35.2, 48.0, (x) => x > 16.5 && x < 27.5); // South border with open Hogback Road gate
+  pf.addGateArch(22.0, 47.6, 10.0, true); // Road gate to Training Woods right on Hogback Road
   pf.build('pour_farm');
 
   // 2. TRAINING YARD & BRACKEN HOLLOW visible perimeter
   const tw = makeBuilder();
-  tw.addFenceRun(-54.2, 50.2, 44.8, 50.2, (x) => x > 3.0 && x < 15.0); // North border back to Pour Farm
-  tw.addGateArch(9.0, 50.6, 9.5, true);
+  tw.addFenceRun(-54.2, 50.2, 44.8, 50.2, (x) => x > 16.5 && x < 27.5); // North border back to Pour Farm
+  tw.addGateArch(22.0, 50.4, 10.0, true);
   tw.addFenceRun(-54.2, 50.2, -54.2, 214.2); // West woods border
   tw.addFenceRun(44.8, 50.2, 44.8, 178.5);   // East woods border
-  tw.addFenceRun(12.6, 178.5, 44.8, 178.5);  // North of Millbrook
-  tw.addFenceRun(12.6, 178.5, 12.6, 214.2, (_, z) => z > 190.5 && z < 201.5); // Millbrook west gate border
-  tw.addGateArch(12.4, 196.0, 9.0, false);   // Road gate to Millbrook
+  tw.addFenceRun(12.6, 178.5, 44.8, 178.5, (x) => x > 21.5 && x < 31.5); // Millstone Road gate to Millbrook (x=26.5)
+  tw.addGateArch(26.5, 178.4, 9.5, true);
+  tw.addFenceRun(12.6, 178.5, 12.6, 214.2, (_, z) => z > 190.5 && z < 201.5); // Sanctuary west trail gate to Millbrook
+  tw.addGateArch(12.4, 196.0, 9.0, false);
   tw.addFenceRun(-54.2, 214.2, 12.6, 214.2); // South border
   tw.build('training_woods');
 
   // 3. MILLBROOK (home_hollows) visible perimeter
   const hh = makeBuilder();
-  hh.addFenceRun(12.2, 178.2, 56.2, 178.2);  // North town fence
+  hh.addFenceRun(12.2, 178.2, 56.2, 178.2, (x) => x > 21.5 && x < 31.5); // North Millstone Road gate back to Training Woods
+  hh.addGateArch(26.5, 178.4, 9.5, true);
   hh.addFenceRun(12.2, 221.8, 56.2, 221.8);  // South town fence
-  hh.addFenceRun(12.2, 178.2, 12.2, 221.8, (_, z) => z > 190.5 && z < 201.5); // West gate back to Training Woods
+  hh.addFenceRun(12.2, 178.2, 12.2, 221.8, (_, z) => z > 190.5 && z < 201.5); // West gate back to Sanctuary / Training Woods
   hh.addGateArch(12.6, 196.0, 9.0, false);
   hh.addFenceRun(56.2, 178.2, 56.2, 221.8, (_, z) => z > 203.0 && z < 214.0); // East gate to Ridgeback Ravine
   hh.addGateArch(55.8, 208.5, 9.0, false);
@@ -217,10 +219,24 @@ export function createSceneManager(scene, collision = null) {
       buckets[o.userData.explicitScene].push(o);
       continue;
     }
-    // The hero (and anything attached to the hero) must stay visible in every region.
-    let anc = o, isHero = false;
-    while (anc) { if (anc.userData && anc.userData.isHeroRoot) { isHero = true; break; } anc = anc.parent; }
-    if (isHero) continue;
+    // The hero and animal companions (Maggie, Murphy, Hawk) stay managed across all regions.
+    let anc = o, isPersistent = false;
+    while (anc) {
+      if (anc.userData && (anc.userData.isHeroRoot || anc.userData.isCompanionRoot)) { isPersistent = true; break; }
+      anc = anc.parent;
+    }
+    if (isPersistent) continue;
+    // Dynamic groups (secret chests, snare): bucket by group root so child visibility (rockSeal/beacon) stays intact.
+    let da = o, dynRoot = null;
+    while (da) { if (da.userData && da.userData.isDynamicSceneGroup) { dynRoot = da; break; } da = da.parent; }
+    if (dynRoot) {
+      if (!dynRoot.userData._bucketed) {
+        dynRoot.userData._bucketed = true;
+        worldPos(dynRoot, v);
+        buckets[dynRoot.userData.homeScene || sceneOf(v.x, v.z)].push(dynRoot);
+      }
+      continue;
+    }
     // Enemies: bucket by the enemy root's home region and toggle the ROOT, never individual skinned meshes.
     let ea = o, enemyRoot = null;
     while (ea) { if (ea.userData && ea.userData.isEnemyRoot) { enemyRoot = ea; break; } ea = ea.parent; }

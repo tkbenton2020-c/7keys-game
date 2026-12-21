@@ -1,17 +1,18 @@
 // The Hawk — Custom Meshy 3D Red-Tailed Mountain Hawk (Soaring Companion + Dive Combat + Secret Reveals)
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261221a';
+import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261221b';
 
 export function createHawkSystem(scene, getHeight, loadGLTF) {
   const hawkRoot = new THREE.Group();
+  hawkRoot.userData.isCompanionRoot = true;
   const hawkBody = new THREE.Group();
   hawkRoot.add(hawkBody);
   hawkRoot.visible = false;
   scene.add(hawkRoot);
 
   if (loadGLTF) {
-    loadGLTF('./assets/models/hawk_meshy.glb?v=20261221a').then((gltf) => {
+    loadGLTF('./assets/models/hawk_meshy.glb?v=20261221b').then((gltf) => {
       const model = SkeletonUtils.clone(gltf.scene);
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
@@ -75,25 +76,48 @@ export function createHawkSystem(scene, getHeight, loadGLTF) {
   pGeo.setAttribute('color', new THREE.BufferAttribute(pc, 3));
   const alpinePeakMesh = new THREE.Mesh(pGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90 }));
   alpinePeakMesh.castShadow = true; snareGroup.add(alpinePeakMesh);
+  snareGroup.userData.isDynamicSceneGroup = true;
+  snareGroup.userData.homeScene = 'ridgeback';
   snareGroup.visible = false;
   scene.add(snareGroup);
 
-  // 2 Hidden Secret Location Caches
+  // 2 Secret Treasure Chests (Smuggler's Cove beach chest is always visible & clear!)
   const secretMeshes = HAWK_SECRETS.map((sec) => {
+    const alwaysVisible = sec.id === 'smuggler_cove_shrine';
     const g = new THREE.Group();
+    g.userData.isDynamicSceneGroup = true;
     g.position.set(sec.x, getHeight(sec.x, sec.z), sec.z);
     const rockSeal = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 0), new THREE.MeshStandardMaterial({ color: 0x626b6e, roughness: 0.94 }));
-    rockSeal.scale.set(1.2, 0.7, 1.0); rockSeal.position.y = 0.42; g.add(rockSeal);
+    rockSeal.scale.set(1.2, 0.7, 1.0); rockSeal.position.y = 0.42;
+    rockSeal.visible = !alwaysVisible;
+    g.add(rockSeal);
+
     const chestGroup = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 0.62), new THREE.MeshStandardMaterial({ color: 0x6d3f1d, roughness: 0.72 }));
-    box.position.y = 0.28;
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.99, 0.14, 0.66), new THREE.MeshStandardMaterial({ color: 0xe6be4c, roughness: 0.34, metalness: 0.62 }));
-    band.position.y = 0.46;
-    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0xffe07d, emissive: 0xd99b26, emissiveIntensity: 0.75, roughness: 0.2 }));
-    beacon.position.y = 1.25;
-    chestGroup.add(box, band, beacon); chestGroup.visible = false; g.add(chestGroup);
-    g.visible = false; scene.add(g);
-    return { sec, group: g, rockSeal, chestGroup, beacon };
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x73421e, roughness: 0.72 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xe8c14e, roughness: 0.32, metalness: 0.68 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xb88618, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.8 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.48, 0.72), woodMat);
+    base.position.y = 0.24; base.castShadow = true; base.receiveShadow = true;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.11, 0.76), brassMat);
+    band.position.y = 0.42;
+    const coins = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 0.56), goldMat);
+    coins.position.y = 0.44;
+    // Hinged lid pivoting along back edge (z = -0.36)
+    const lidGroup = new THREE.Group();
+    lidGroup.position.set(0, 0.48, -0.36);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.22, 0.74), woodMat);
+    lid.position.set(0, 0.11, 0.36); lid.castShadow = true;
+    const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.18, 0.08), brassMat);
+    clasp.position.set(0, 0.02, 0.74);
+    lidGroup.add(lid, clasp);
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0xffe07d, emissive: 0xd99b26, emissiveIntensity: 0.85, roughness: 0.2 }));
+    beacon.position.y = 1.28;
+    chestGroup.add(base, band, coins, lidGroup, beacon);
+    chestGroup.visible = alwaysVisible;
+    g.add(chestGroup);
+    g.visible = alwaysVisible;
+    scene.add(g);
+    return { sec, alwaysVisible, group: g, rockSeal, chestGroup, lidGroup, beacon };
   });
 
   const hawk = { x: sp.x, y: sy + 1.08, z: sp.z, yaw: 0, orbitAngle: 0, diveCooldown: 0, diveTimer: 0, diveTarget: null, mode: 'snared' };
@@ -105,13 +129,15 @@ export function createHawkSystem(scene, getHeight, loadGLTF) {
     const revealedMap = state.secretsRevealed || {};
     const openedMap = state.secretsOpened || {};
     for (const item of secretMeshes) {
-      const isRev = !!revealedMap[item.sec.id];
+      const isRev = item.alwaysVisible || !!revealedMap[item.sec.id];
       const isOpen = !!openedMap[item.sec.id];
-      item.group.visible = Math.hypot(heroPos.x - item.sec.x, heroPos.z - item.sec.z) < 42;
+      item.group.visible = Math.hypot(heroPos.x - item.sec.x, heroPos.z - item.sec.z) < 55;
       item.rockSeal.visible = !isRev;
       item.chestGroup.visible = isRev;
+      const targetLid = isOpen ? -1.18 : 0;
+      item.lidGroup.rotation.x += (targetLid - item.lidGroup.rotation.x) * Math.min(1, dt * 8);
       item.beacon.visible = isRev && !isOpen;
-      if (item.beacon.visible) { item.beacon.rotation.y = elapsed * 2.4; item.beacon.position.y = 1.2 + Math.sin(elapsed * 3.5) * 0.16; }
+      if (item.beacon.visible) { item.beacon.rotation.y = elapsed * 2.4; item.beacon.position.y = 1.25 + Math.sin(elapsed * 3.5) * 0.16; }
       if (rescued && state.activeCompanion === 'hawk' && !isRev) {
         if (Math.hypot(heroPos.x - item.sec.x, heroPos.z - item.sec.z) < 13.0) {
           if (!state.secretsRevealed) state.secretsRevealed = {};

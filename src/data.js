@@ -306,7 +306,7 @@ export const POUR_FARM_NPCS = [
         "Careful not to spill! Run that Full Well Bucket straight to the east barn."
       ],
       saved: [
-        "Phew, the smoke is finally clearing! You did wonderfully. Push the farmhouse door open anytime if you want to warm up by the hearth—or take a walk west down to the ocean cove."
+        "Phew, the smoke is finally clearing! You did wonderfully. Stop by and talk to me anytime you're bruised—I'll patch you right back to full health for free!"
       ]
     }
   },
@@ -463,7 +463,7 @@ export const POUR_FARM_NPCS = [
 export const LANDMARKS = {
   worldHalf: 110,
   playBounds: { minX: -72.5, maxX: 124, minZ: -29, maxZ: 226 },
-  ravineApple:  { x: 56.5, z: 209.5 },
+  ravineApple:  { x: 60.5, z: 210.0 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
   farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
@@ -493,7 +493,7 @@ export const LANDMARKS = {
 
 // Discovery regions checked continuously as the player travels on foot!
 export const DISCOVERY_ZONES = [
-  { id: 'eagleRidge', label: 'Eagle Ridge Peak', x: 106.0, z: 204.0, r: 16.0 },
+  { id: 'eagleRidge', name: 'Eagle Ridge Peak', label: 'Eagle Ridge Peak', x: 106.0, z: 204.0, r: 16.0, startDiscovered: false },
   { id: 'pourFarm',     name: 'Pour Farm',             x: 0.0,   z: 2.0,   r: 28.0, startDiscovered: true },
   { id: 'cove',         name: 'Pour Farm Cove',        x: -58.0, z: 24.0,  r: 18.0, startDiscovered: false },
   { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
@@ -577,12 +577,12 @@ export const HAWK_SECRETS = [
   },
   {
     id: 'smuggler_cove_shrine',
-    name: "Hidden Smuggler's Cove Shrine",
+    name: "Smuggler's Treasure Chest",
     x: -54.0,
     z: 18.0,
     rewardItem: null,
     rewardGold: 45,
     rewardPotions: 2,
-    desc: "The Hawk revealed a hidden smuggler's sea-shrine (+45 Gold, +2 Healing Potions)!"
+    desc: "Opened Smuggler's Treasure Chest! +45 Gold & +2 Healing Potions!"
   }
 ];

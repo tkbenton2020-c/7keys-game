@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>7 Keys: The Broken Crown — Home Hollows (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261221a" />
+  <link rel="stylesheet" href="./src/style.css?v=20261221b" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -273,7 +273,7 @@
         </div>
         <span class="map-tip">Pinch / drag to zoom &amp; pan · Tap a pin to travel</span>
       </div>
-      <canvas id="fullmap-canvas" width="960" height="540"></canvas>
+      <canvas id="fullmap-canvas" width="640" height="640"></canvas>
       <div class="map-legend">
         <span><i class="dot dot-hero"></i>You</span>
         <span><i class="dot dot-item"></i>Discovered (Tap to Travel)</span>
@@ -293,7 +293,7 @@
     window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
     window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
   </script>
-  <script type="module" src="./src/main.js?v=20261221a"></script>
+  <script type="module" src="./src/main.js?v=20261221b"></script>
 <div id="scene-fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 350ms ease;z-index:80"></div>
 <div id="scene-title" style="position:fixed;left:50%;top:18%;transform:translateX(-50%);color:#f6e7b4;font:700 22px Georgia,serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity 300ms;z-index:81;pointer-events:none"></div>
 </body>

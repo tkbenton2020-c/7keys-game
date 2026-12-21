@@ -1,300 +1,191 @@
-import { LANDMARKS } from './data.js?v=20261221a';
+import { LANDMARKS } from './data.js?v=20261221b';
 
-// Hand-painted illustrated parchment World Map (16:9, assets/world-map.jpg)
-// Each landmark has its exact normalized (mx, my) coordinate on the illustration + fast-travel spawn (tx, tz).
+// Exact 1-to-1 orthographic world bounds matching assets/world-map.jpg (1024x1024, 280x280 world units)
+export const MAP_MIN_X = -120;
+export const MAP_MAX_X = 160;
+export const MAP_MIN_Z = -40;
+export const MAP_MAX_Z = 240;
+export const MAP_SPAN_X = MAP_MAX_X - MAP_MIN_X;
+export const MAP_SPAN_Z = MAP_MAX_Z - MAP_MIN_Z;
+
 export const MAP_LANDMARKS = [
-  {
-    id: 'pourFarm',
-    discoverId: 'pourFarm',
-    label: 'Pour Farm',
-    short: 'Pour Farm',
-    x: 0.0, z: 0.0,
-    mx: 0.265, my: 0.215,
-    tx: 0.0, tz: 2.0, tyaw: 0.0,
-    color: '#ffd978'
-  },
-  {
-    id: 'cove',
-    discoverId: 'cove',
-    label: 'Pour Farm Cove',
-    short: 'Ocean Cove',
-    x: LANDMARKS.cove.x, z: LANDMARKS.cove.z,
-    mx: 0.130, my: 0.675,
-    tx: -54.0, tz: 24.0, tyaw: -1.5,
-    color: '#48c6e0'
-  },
-  {
-    id: 'hogbackWoods',
-    discoverId: 'hogbackWoods',
-    label: 'Hogback Woods',
-    short: 'Hogback Woods',
-    x: LANDMARKS.hogbackWoods.x, z: LANDMARKS.hogbackWoods.z,
-    mx: 0.445, my: 0.265,
-    tx: 24.0, tz: 64.0, tyaw: 0.2,
-    color: '#8fd96c'
-  },
-  {
-    id: 'trainingYard',
-    discoverId: 'trainingYard',
-    label: "Aaron's Training Yard",
-    short: "Aaron's Yard",
-    x: LANDMARKS.trainingYard.x, z: LANDMARKS.trainingYard.z,
-    mx: 0.470, my: 0.430,
-    tx: 4.0, tz: 122.0, tyaw: Math.PI,
-    color: '#ff9f45'
-  },
-  {
-    id: 'brackenHollow',
-    discoverId: 'brackenHollow',
-    label: 'Bracken Hollow',
-    short: 'Bracken Hollow',
-    x: LANDMARKS.brackenHollow.x, z: LANDMARKS.brackenHollow.z,
-    mx: 0.355, my: 0.565,
-    tx: -16.0, tz: 158.0, tyaw: 0.4,
-    color: '#d98a5f'
-  },
-  {
-    id: 'shanleeSanctuary',
-    discoverId: 'shanleeSanctuary',
-    label: "Shanlee's Companion Post",
-    short: "Shanlee's Post",
-    x: LANDMARKS.shanleeSanctuary.x, z: LANDMARKS.shanleeSanctuary.z,
-    mx: 0.320, my: 0.790,
-    tx: -36.0, tz: 192.0, tyaw: 0.0,
-    color: '#c89cf5'
-  },
-  {
-    id: 'homeHollows',
-    discoverId: 'homeHollows',
-    label: 'Millbrook',
-    short: 'Millbrook',
-    x: LANDMARKS.homeHollows.x, z: LANDMARKS.homeHollows.z,
-    mx: 0.625, my: 0.665,
-    tx: 36.0, tz: 202.0, tyaw: Math.PI,
-    color: '#f2c86b'
-  },
-  {
-    id: 'ridgebackRavine',
-    discoverId: 'ridgebackRavine',
-    label: 'Ridgeback Ravine',
-    short: 'Ravine',
-    x: LANDMARKS.ridgebackRavine.x, z: LANDMARKS.ridgebackRavine.z,
-    mx: 0.745, my: 0.515,
-    tx: 61.0, tz: 210.0, tyaw: Math.PI * 0.5,
-    color: '#d48d6a'
-  },
-  {
-    id: 'eagleRidgePeak',
-    discoverId: 'eagleRidge',
-    label: 'Eagle Ridge Peak',
-    short: 'Eagle Ridge',
-    x: 106.0, z: 204.0,
-    mx: 0.840, my: 0.275,
-    tx: 100.0, tz: 205.0, tyaw: Math.PI * 0.5,
-    color: '#9ec5e8'
-  }
+  { id: 'pourFarm', discoverId: 'pourFarm', label: 'Pour Farm', short: 'Pour Farm',
+    x: LANDMARKS.spawn.x, z: LANDMARKS.spawn.z, tx: 0.0, tz: 3.5, tyaw: 0.35, alwaysUnlocked: true },
+  { id: 'cove', discoverId: 'cove', label: 'Pour Farm Cove', short: 'Ocean Cove',
+    x: LANDMARKS.cove.x, z: LANDMARKS.cove.z, tx: -51.5, tz: 24.0, tyaw: -Math.PI / 2, alwaysUnlocked: false },
+  { id: 'hogbackWoods', discoverId: 'hogbackWoods', label: 'Hogback Woods', short: 'Hogback',
+    x: LANDMARKS.hogbackWoods.x, z: LANDMARKS.hogbackWoods.z, tx: 22.8, tz: 53.5, tyaw: 0.25, alwaysUnlocked: false },
+  { id: 'trainingYard', discoverId: 'trainingYard', label: "Aaron's Training Yard", short: "Aaron's Yard",
+    x: LANDMARKS.trainingYard.x, z: LANDMARKS.trainingYard.z, tx: 4.0, tz: 118.0, tyaw: 0.2, alwaysUnlocked: false },
+  { id: 'brackenHollow', discoverId: 'brackenHollow', label: 'Bracken Hollow', short: 'Bracken Hollow',
+    x: LANDMARKS.brackenHollow.x, z: LANDMARKS.brackenHollow.z, tx: -18.0, tz: 162.0, tyaw: 0.0, alwaysUnlocked: false },
+  { id: 'shanleeSanctuary', discoverId: 'shanleeSanctuary', label: "Shanlee's Post", short: "Shanlee's Post",
+    x: LANDMARKS.shanleeSanctuary.x, z: LANDMARKS.shanleeSanctuary.z, tx: -34.0, tz: 196.0, tyaw: -0.4, alwaysUnlocked: false },
+  { id: 'homeHollows', discoverId: 'homeHollows', label: 'Millbrook', short: 'Millbrook',
+    x: LANDMARKS.homeHollows.x, z: LANDMARKS.homeHollows.z, tx: 36.0, tz: 204.0, tyaw: Math.PI, alwaysUnlocked: false },
+  { id: 'ridgebackRavine', discoverId: 'ridgebackRavine', label: 'Ridgeback Ravine', short: 'Ravine',
+    x: LANDMARKS.ridgebackRavine.x, z: LANDMARKS.ridgebackRavine.z, tx: 60.0, tz: 209.0, tyaw: Math.PI / 2, alwaysUnlocked: false }
 ];
 
 let _mapImg = null;
-let _mapImgReady = false;
+let _mapReady = false;
 function getMapImage() {
   if (!_mapImg) {
     _mapImg = new Image();
-    _mapImg.onload = () => { _mapImgReady = true; };
-    _mapImg.src = './assets/world-map.jpg?v=20261221a';
+    _mapImg.onload = () => { _mapReady = true; };
+    _mapImg.src = './assets/world-map.jpg?v=20261221b';
   }
-  return _mapImgReady ? _mapImg : null;
+  return _mapReady ? _mapImg : null;
 }
 
-// Smoothly map any world (wx, wz) to normalized illustrated map (mx, my) via inverse-distance weighting
-function worldToNorm(wx, wz) {
-  let wSum = 0, mxSum = 0, mySum = 0;
-  for (const lm of MAP_LANDMARKS) {
-    const d2 = (wx - lm.x) * (wx - lm.x) + (wz - lm.z) * (wz - lm.z);
-    if (d2 < 1.0) return { mx: lm.mx, my: lm.my };
-    const w = 1 / (d2 + 120);
-    wSum += w;
-    mxSum += lm.mx * w;
-    mySum += lm.my * w;
-  }
+export function worldToNorm(wx, wz) {
   return {
-    mx: Math.max(0.05, Math.min(0.95, mxSum / wSum)),
-    my: Math.max(0.05, Math.min(0.95, mySum / wSum))
+    mx: (wx - MAP_MIN_X) / MAP_SPAN_X,
+    my: (wz - MAP_MIN_Z) / MAP_SPAN_Z
   };
 }
 
 export function clampMapPan(view, fw, fh = fw) {
-  const z = Math.max(1.0, Math.min(2.0, view.zoom || 1.0));
-  const maxPanX = ((z - 1) * fw) * 0.5;
-  const maxPanY = ((z - 1) * fh) * 0.5;
-  view.zoom = z;
+  view.zoom = Math.max(1.0, Math.min(2.4, view.zoom || 1.0));
+  const maxPanX = (fw * (view.zoom - 1)) / 2;
+  const maxPanY = (fh * (view.zoom - 1)) / 2;
   view.panX = Math.max(-maxPanX, Math.min(maxPanX, view.panX || 0));
   view.panY = Math.max(-maxPanY, Math.min(maxPanY, view.panY || 0));
-  return view;
 }
 
-export function normToMapScreen(mx, my, fw, fh, view) {
-  const bx = mx * fw;
-  const by = my * fh;
-  if (!view || view.zoom <= 1.001) return { x: bx, y: by };
-  const cx = fw * 0.5;
-  const cy = fh * 0.5;
+function normToMapScreen(mx, my, fw, fh, view) {
+  const z = view.zoom || 1.0;
   return {
-    x: cx + (bx - cx) * view.zoom + (view.panX || 0),
-    y: cy + (by - cy) * view.zoom + (view.panY || 0)
+    sx: fw / 2 + view.panX + (mx - 0.5) * fw * z,
+    sy: fh / 2 + view.panY + (my - 0.5) * fh * z
   };
 }
 
-export function hitTestMapLandmark(canvas, clientX, clientY, view) {
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return null;
-  const px = ((clientX - rect.left) / rect.width) * canvas.width;
-  const py = ((clientY - rect.top) / rect.height) * canvas.height;
-  let best = null;
-  let bestD = 54;
+export function hitTestMapLandmark(canvasEl, clientX, clientY, view, state = null) {
+  if (!canvasEl) return null;
+  const rect = canvasEl.getBoundingClientRect();
+  const fw = canvasEl.width || 640;
+  const fh = canvasEl.height || 640;
+  const px = ((clientX - rect.left) / Math.max(1, rect.width)) * fw;
+  const py = ((clientY - rect.top) / Math.max(1, rect.height)) * fh;
+  const discovered = (state && state.discovered) || {};
   for (const lm of MAP_LANDMARKS) {
-    const pt = normToMapScreen(lm.mx, lm.my, canvas.width, canvas.height, view);
-    const d = Math.hypot(px - pt.x, py - pt.y);
-    if (d < bestD) {
-      bestD = d;
-      best = lm;
+    const n = worldToNorm(lm.x, lm.z);
+    const { sx, sy } = normToMapScreen(n.mx, n.my, fw, fh, view || { zoom: 1.0, panX: 0, panY: 0 });
+    if (Math.hypot(px - sx, py - sy) <= 26) {
+      return { ...lm, unlocked: !!(lm.alwaysUnlocked || discovered[lm.discoverId]) };
     }
   }
-  return best;
+  return null;
 }
 
-export function renderMaps(miniCanvas, fullCanvas, state, fullOpen, view) {
+function drawPlayerArrow(ctx, x, y, yaw, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Hero faces (sin(yaw), cos(yaw)) in (x, z); on map +x is right, +z is down
+  ctx.rotate(Math.atan2(Math.cos(yaw), Math.sin(yaw)) + Math.PI / 2);
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 1.25);
+  ctx.lineTo(size * 0.85, size * 0.95);
+  ctx.lineTo(0, size * 0.45);
+  ctx.lineTo(-size * 0.85, size * 0.95);
+  ctx.closePath();
+  ctx.fillStyle = '#ffe56b';
+  ctx.strokeStyle = '#1f1206';
+  ctx.lineWidth = Math.max(1.8, size * 0.24);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function renderMaps(miniCanvas, fullCanvas, state, drawFull = false, mapView = null) {
   const img = getMapImage();
-  const discovered = state.discovered || { pourFarm: true };
-  const heroN = worldToNorm(state.hero.x, state.hero.z);
+  const hx = state.hero ? state.hero.x : 0;
+  const hz = state.hero ? state.hero.z : 0;
+  const hyaw = state.hero ? state.hero.yaw : 0;
 
-  // ---- 1. TOP-RIGHT HUD MINIMAP (cropped illustrated parchment centered on Hero) ----
+  // ---- 1. CORNER MINIMAP (exact 1:1 ground-accurate zoomed window centered on hero) ----
   if (miniCanvas) {
-    const mctx = miniCanvas.getContext('2d');
     const mw = miniCanvas.width, mh = miniCanvas.height;
-    mctx.clearRect(0, 0, mw, mh);
-
+    const ctx = miniCanvas.getContext('2d');
+    ctx.clearRect(0, 0, mw, mh);
+    ctx.fillStyle = '#cbb88e';
+    ctx.fillRect(0, 0, mw, mh);
     if (img) {
-      const cropH = img.height * 0.42;
-      const cropW = cropH; // square crop for square minimap
-      const sx0 = Math.max(0, Math.min(img.width - cropW, heroN.mx * img.width - cropW * 0.5));
-      const sy0 = Math.max(0, Math.min(img.height - cropH, heroN.my * img.height - cropH * 0.5));
-      mctx.drawImage(img, sx0, sy0, cropW, cropH, 0, 0, mw, mh);
-
-      const toMini = (mx, my) => ({
-        x: ((mx * img.width - sx0) / cropW) * mw,
-        y: ((my * img.height - sy0) / cropH) * mh
-      });
-
-      for (const lm of MAP_LANDMARKS) {
-        const pt = toMini(lm.mx, lm.my);
-        if (pt.x < -8 || pt.x > mw + 8 || pt.y < -8 || pt.y > mh + 8) continue;
-        const isDisc = !!discovered[lm.discoverId];
-        mctx.fillStyle = isDisc ? lm.color : '#8b909a';
-        mctx.beginPath();
-        mctx.arc(pt.x, pt.y, isDisc ? 4.2 : 3.2, 0, Math.PI * 2);
-        mctx.fill();
-        mctx.strokeStyle = '#24180d';
-        mctx.lineWidth = 1.5;
-        mctx.stroke();
-      }
-
-      const hp = toMini(heroN.mx, heroN.my);
-      mctx.save();
-      mctx.translate(hp.x, hp.y);
-      mctx.rotate(-state.hero.yaw + Math.PI);
-      mctx.fillStyle = '#ffe588';
-      mctx.strokeStyle = '#1e140a';
-      mctx.lineWidth = 2;
-      mctx.beginPath();
-      mctx.moveTo(0, -7);
-      mctx.lineTo(5, 6);
-      mctx.lineTo(0, 3);
-      mctx.lineTo(-5, 6);
-      mctx.closePath();
-      mctx.fill();
-      mctx.stroke();
-      mctx.restore();
+      const iw = img.naturalWidth || 1024;
+      const ih = img.naturalHeight || 1024;
+      const n = worldToNorm(hx, hz);
+      // Show a crisp 68-world-unit window around the player
+      const winFrac = 68 / MAP_SPAN_X;
+      const sw = iw * winFrac;
+      const sh = ih * winFrac;
+      const sx = Math.max(0, Math.min(iw - sw, n.mx * iw - sw / 2));
+      const sy = Math.max(0, Math.min(ih - sh, n.my * ih - sh / 2));
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, mw, mh);
+      // Hero arrow at exact projected position inside the crop
+      const ax = ((n.mx * iw - sx) / sw) * mw;
+      const ay = ((n.my * ih - sy) / sh) * mh;
+      drawPlayerArrow(ctx, ax, ay, hyaw, 7.5);
     } else {
-      mctx.fillStyle = '#d9c293';
-      mctx.fillRect(0, 0, mw, mh);
+      drawPlayerArrow(ctx, mw / 2, mh / 2, hyaw, 7.5);
     }
+    // Subtle parchment inner frame
+    ctx.strokeStyle = 'rgba(54, 34, 16, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, mw - 3, mh - 3);
   }
 
-  // ---- 2. FULL ILLUSTRATED PARCHMENT WORLD MAP MODAL (16:9 Landscape, 1.0x default, max 2.0x) ----
-  if (fullOpen && fullCanvas) {
-    const fctx = fullCanvas.getContext('2d');
+  // ---- 2. FULL WORLD MAP MODAL ----
+  if (drawFull && fullCanvas) {
     const fw = fullCanvas.width, fh = fullCanvas.height;
-    fctx.clearRect(0, 0, fw, fh);
+    const view = mapView || { zoom: 1.0, panX: 0, panY: 0 };
+    clampMapPan(view, fw, fh);
+    const ctx = fullCanvas.getContext('2d');
+    ctx.clearRect(0, 0, fw, fh);
+    ctx.fillStyle = '#c9b487';
+    ctx.fillRect(0, 0, fw, fh);
 
-    const v = clampMapPan(view || { zoom: 1.0, panX: 0, panY: 0 }, fw, fh);
-    fctx.save();
-    fctx.translate(fw * 0.5 + v.panX, fh * 0.5 + v.panY);
-    fctx.scale(v.zoom, v.zoom);
     if (img) {
-      fctx.drawImage(img, -fw * 0.5, -fh * 0.5, fw, fh);
-    } else {
-      fctx.fillStyle = '#dfca9b';
-      fctx.fillRect(-fw * 0.5, -fh * 0.5, fw, fh);
+      const dw = fw * view.zoom;
+      const dh = fh * view.zoom;
+      const dx = fw / 2 + view.panX - dw / 2;
+      const dy = fh / 2 + view.panY - dh / 2;
+      ctx.drawImage(img, dx, dy, dw, dh);
     }
-    fctx.restore();
 
-    // Draw crisp clickable fast-travel pins
+    // Landmark pins & labels at EXACT world (x, z)
+    const discovered = (state && state.discovered) || {};
+    ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     for (const lm of MAP_LANDMARKS) {
-      const pt = normToMapScreen(lm.mx, lm.my, fw, fh, v);
-      const isDisc = !!discovered[lm.discoverId];
-
-      if (isDisc) {
-        fctx.fillStyle = 'rgba(255, 224, 125, 0.34)';
-        fctx.beginPath();
-        fctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
-        fctx.fill();
-      }
-
-      fctx.fillStyle = isDisc ? lm.color : '#5a5348';
-      fctx.strokeStyle = isDisc ? '#fff6db' : '#2b241c';
-      fctx.lineWidth = isDisc ? 3 : 2;
-      fctx.beginPath();
-      fctx.arc(pt.x, pt.y, isDisc ? 9.5 : 7.5, 0, Math.PI * 2);
-      fctx.fill();
-      fctx.stroke();
-
-      // Label pill
-      const tag = isDisc ? lm.short : ('🔒 ' + lm.short);
-      fctx.font = isDisc ? 'bold 16px Georgia, serif' : '600 14px Georgia, serif';
-      const tw = fctx.measureText(tag).width + 16;
-      const bx = Math.max(8, Math.min(fw - tw - 8, pt.x - tw * 0.5));
-      const by = Math.min(fh - 30, pt.y + 13);
-      fctx.fillStyle = isDisc ? 'rgba(32, 22, 12, 0.88)' : 'rgba(36, 30, 24, 0.78)';
-      fctx.strokeStyle = isDisc ? '#e8c26b' : '#8a7a62';
-      fctx.lineWidth = 1.6;
-      fctx.beginPath();
-      fctx.roundRect(bx, by, tw, 25, 7);
-      fctx.fill();
-      fctx.stroke();
-
-      fctx.fillStyle = isDisc ? '#fff4d4' : '#d2c8b4';
-      fctx.textAlign = 'center';
-      fctx.textBaseline = 'middle';
-      fctx.fillText(tag, bx + tw * 0.5, by + 13);
+      const unlocked = !!(lm.alwaysUnlocked || discovered[lm.discoverId]);
+      const n = worldToNorm(lm.x, lm.z);
+      const { sx, sy } = normToMapScreen(n.mx, n.my, fw, fh, view);
+      if (sx < -40 || sx > fw + 40 || sy < -30 || sy > fh + 30) continue;
+      // Pin dot
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = unlocked ? '#f6d155' : '#7b7467';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#241406';
+      ctx.stroke();
+      // Pill label below pin
+      const txt = (unlocked ? '' : '🔒 ') + lm.short;
+      const tw = ctx.measureText(txt).width + 12;
+      const ly = sy + 15;
+      ctx.fillStyle = 'rgba(26, 17, 9, 0.84)';
+      ctx.beginPath();
+      ctx.roundRect(sx - tw / 2, ly - 9, tw, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = unlocked ? '#fff4d2' : '#cfc5b4';
+      ctx.fillText(txt, sx, ly + 0.5);
     }
 
-    // Live Hero position arrow
-    const hp = normToMapScreen(heroN.mx, heroN.my, fw, fh, v);
-    fctx.save();
-    fctx.translate(hp.x, hp.y);
-    fctx.rotate(-state.hero.yaw + Math.PI);
-    fctx.fillStyle = '#ffe588';
-    fctx.strokeStyle = '#1b1208';
-    fctx.lineWidth = 2.6;
-    fctx.beginPath();
-    fctx.moveTo(0, -12);
-    fctx.lineTo(8.5, 9.5);
-    fctx.lineTo(0, 4.5);
-    fctx.lineTo(-8.5, 9.5);
-    fctx.closePath();
-    fctx.fill();
-    fctx.stroke();
-    fctx.restore();
+    // Live hero arrow at EXACT world (x, z)
+    const hn = worldToNorm(hx, hz);
+    const { sx: px, sy: py } = normToMapScreen(hn.mx, hn.my, fw, fh, view);
+    drawPlayerArrow(ctx, px, py, hyaw, 10.5);
   }
 }
