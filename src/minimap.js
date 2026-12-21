@@ -1,4 +1,4 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220l';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220m';
 
 // Map projection covering the full continuous overland region (Ocean Cove -> Pour Farm -> Hogback Woods -> Aaron's Training Yard -> South Road)
 const MAP_MIN_X = -86;
@@ -72,7 +72,7 @@ export const MAP_LANDMARKS = [
   {
     id: 'shanleeSanctuary',
     discoverId: 'shanleeSanctuary',
-    label: "Shanlee's Sanctuary",
+    label: "Shanlee's Companion Post",
     short: "Shanlee's",
     x: LANDMARKS.shanleeSanctuary.x,
     z: LANDMARKS.shanleeSanctuary.z,
@@ -179,18 +179,71 @@ function buildBaseMapCanvas() {
   const toPt = (wx, wz) => worldToBase(wx, wz, S);
   const sx = (m) => (m / MAP_SPAN_X) * S;
 
-  // 1. Lush parchment-valley meadow terrain
-  const bg = ctx.createRadialGradient(S * 0.55, S * 0.42, S * 0.08, S * 0.52, S * 0.5, S * 0.78);
-  bg.addColorStop(0, '#729448');
-  bg.addColorStop(0.5, '#547534');
-  bg.addColorStop(0.85, '#3b5625');
-  bg.addColorStop(1, '#26391a');
+  // 1. Aged illustrated parchment (warm vellum, mottled stains, burnt edges)
+  const bg = ctx.createRadialGradient(S * 0.5, S * 0.45, S * 0.05, S * 0.5, S * 0.5, S * 0.8);
+  bg.addColorStop(0, '#f1e0b4');
+  bg.addColorStop(0.55, '#e3cd9a');
+  bg.addColorStop(0.85, '#cdb07a');
+  bg.addColorStop(1, '#a8854f');
+  ctx.fillStyle = bg;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
 
+  // Parchment grain, stains and fibre
+  ctx.save();
+  for (let i = 0; i < 1400; i++) {
+    const x = hash2(i, 1.7) * S, y = hash2(i, 2.9) * S, r = 1 + hash2(i, 4.1) * 3.5;
+    ctx.fillStyle = i % 4 === 0 ? 'rgba(120, 84, 40, 0.07)' : 'rgba(255, 244, 214, 0.10)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = hash2(i, 5.3) * S, y = hash2(i, 6.7) * S, r = 30 + hash2(i, 8.1) * 90;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, 'rgba(140, 96, 44, 0.10)'); g.addColorStop(1, 'rgba(140, 96, 44, 0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Four illustrated scene regions: soft ink-wash tints + dashed ink borders (matches sceneOf)
+  const X = (wx) => toPt(wx, 0).x, Y = (wz) => toPt(0, wz).y;
+  const regions = [
+    { name: 'POUR FARM & COVE', tint: 'rgba(214, 176, 96, 0.16)', r: [-86, -38, 132, 52], lx: 70, lz: -26 },
+    { name: 'TRAINING YARD & BRACKEN HOLLOW', tint: 'rgba(120, 140, 70, 0.14)', r: [-86, 52, 132, 180], lx: 78, lz: 70 },
+    { name: 'TRAINING YARD & BRACKEN HOLLOW', tint: 'rgba(120, 140, 70, 0.14)', r: [-86, 180, 10, 250], lx: 0, lz: 0 },
+    { name: 'HOME HOLLOWS VILLAGE', tint: 'rgba(190, 120, 70, 0.15)', r: [10, 180, 56, 250], lx: 0, lz: 0 },
+    { name: 'RIDGEBACK RAVINE & EAGLE RIDGE', tint: 'rgba(140, 110, 90, 0.18)', r: [56, 180, 132, 186], lx: 0, lz: 0 },
+    { name: 'RIDGEBACK RAVINE & EAGLE RIDGE', tint: 'rgba(140, 110, 90, 0.18)', r: [56, 186, 132, 250], lx: 94, lz: 240 },
+    { name: 'HOME HOLLOWS VILLAGE', tint: 'rgba(190, 120, 70, 0.15)', r: [10, 180, 56, 250], lx: 30, lz: 240 },
+  ];
+  for (const rg of regions) {
+    const [x0, z0, x1, z1] = rg.r;
+    ctx.fillStyle = rg.tint;
+    ctx.fillRect(X(x0), Y(z0), X(x1) - X(x0), Y(z1) - Y(z0));
+  }
+  ctx.save();
+  ctx.strokeStyle = 'rgba(84, 52, 24, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([14, 9]);
+  const inkLine = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(X(a), Y(b)); ctx.lineTo(X(c), Y(d)); ctx.stroke(); };
+  inkLine(-86, 52, 132, 52);
+  inkLine(-86, 180, 56, 180);
+  inkLine(10, 180, 10, 250);
+  inkLine(56, 186, 132, 186);
+  inkLine(56, 186, 56, 250);
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = 'rgba(92, 56, 24, 0.62)';
+  ctx.font = 'bold 26px Georgia, serif';
+  ctx.textAlign = 'center';
+  for (const rg of regions) {
+    if (!rg.lx && !rg.lz) continue;
+    ctx.fillText(rg.name, X(rg.lx), Y(rg.lz));
+  }
+  ctx.restore();
+
   // Rolling topographic elevation contour rings around Hogback Hills
   ctx.save();
-  ctx.strokeStyle = 'rgba(232, 214, 158, 0.14)';
+  ctx.strokeStyle = 'rgba(110, 72, 34, 0.22)';
   ctx.lineWidth = 2;
   for (const [cx, cz, rx, ry] of [
     [36, 56, 26, 20], [-8, 72, 24, 24], [38, 92, 22, 18], [4, 120, 18, 14]
@@ -308,16 +361,39 @@ function buildBaseMapCanvas() {
     if (Math.abs(wx - roadApproxX) < 10) continue;
     const pt = toPt(wx, wz);
     const r = 9 + hash2(i, 3.3) * 11;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(32, 62, 26, 0.78)' : 'rgba(46, 82, 34, 0.72)';
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(62, 84, 40, 0.80)' : 'rgba(84, 106, 52, 0.76)';
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Subtle parchment vignette frame
-  ctx.strokeStyle = 'rgba(242, 212, 140, 0.35)';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(8, 8, S - 16, S - 16);
+  // Illustrated compass rose (top-right of the parchment)
+  ctx.save();
+  const crx = S * 0.93, cry = S * 0.08, cr = 34;
+  ctx.translate(crx, cry);
+  ctx.strokeStyle = 'rgba(80, 48, 20, 0.8)'; ctx.fillStyle = 'rgba(110, 66, 28, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, cr, 0, Math.PI * 2); ctx.stroke();
+  for (let k = 0; k < 4; k++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(0, -cr + 3); ctx.lineTo(7, 0); ctx.lineTo(-7, 0); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(70, 40, 16, 0.9)'; ctx.font = 'bold 18px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.fillText('N', 0, -cr - 6);
+  ctx.restore();
+
+  // Burnt-edge parchment vignette + ink border
+  const vg = ctx.createRadialGradient(S * 0.5, S * 0.5, S * 0.35, S * 0.5, S * 0.5, S * 0.72);
+  vg.addColorStop(0, 'rgba(90, 54, 20, 0)');
+  vg.addColorStop(1, 'rgba(80, 46, 16, 0.42)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = 'rgba(92, 56, 24, 0.75)';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, S - 20, S - 20);
+  ctx.strokeStyle = 'rgba(92, 56, 24, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, S - 48, S - 48);
 
   return c;
 }

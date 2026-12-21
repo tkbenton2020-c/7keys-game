@@ -3,41 +3,42 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220l';
+import { setupHumanoidAnimation } from './anim.js?v=20261220m';
+import { sceneOf } from './scenes.js?v=20261220m';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
-  { id: 'gob_1', kind: 'goblin', name: 'Goblin Scavenger', x: 16.5, z: 46.5, maxHp: 38, dmg: 1, xp: 18, gold: 3 },
-  { id: 'gob_2', kind: 'goblin', name: 'Goblin Scavenger', x: 21.0, z: 50.0, maxHp: 38, dmg: 1, xp: 18, gold: 3 },
+  { id: 'gob_1', kind: 'goblin', name: 'Goblin Scavenger', x: 16.5, z: 46.5, maxHp: 55, dmg: 2, xp: 18, gold: 3 },
+  { id: 'gob_2', kind: 'goblin', name: 'Goblin Scavenger', x: 21.0, z: 50.0, maxHp: 55, dmg: 2, xp: 18, gold: 3 },
 
   // Encounter 2: Hogback Ridge Bend
-  { id: 'wolf_1', kind: 'wolf', name: 'Timberfang Wolf', x: 27.5, z: 70.0, maxHp: 46, dmg: 1, xp: 24, gold: 4 },
-  { id: 'wolf_2', kind: 'wolf', name: 'Timberfang Wolf', x: 31.0, z: 74.5, maxHp: 46, dmg: 1, xp: 24, gold: 4 },
+  { id: 'wolf_1', kind: 'wolf', name: 'Timberfang Wolf', x: 27.5, z: 70.0, maxHp: 67, dmg: 2, xp: 24, gold: 4 },
+  { id: 'wolf_2', kind: 'wolf', name: 'Timberfang Wolf', x: 31.0, z: 74.5, maxHp: 67, dmg: 2, xp: 24, gold: 4 },
 
   // Encounter 3: South Woods Ambush (approaching Aaron's Training Yard)
-  { id: 'gob_3',  kind: 'goblin', name: 'Goblin Scavenger', x: 16.5, z: 92.5, maxHp: 42, dmg: 1, xp: 20, gold: 4 },
-  { id: 'gob_4',  kind: 'goblin', name: 'Goblin Scavenger', x: 12.5, z: 95.5, maxHp: 42, dmg: 1, xp: 20, gold: 4 },
-  { id: 'wolf_3', kind: 'wolf',   name: 'Timberfang Wolf',  x: 18.5, z: 97.0, maxHp: 50, dmg: 1, xp: 26, gold: 5 },
+  { id: 'gob_3',  kind: 'goblin', name: 'Goblin Scavenger', x: 16.5, z: 92.5, maxHp: 61, dmg: 2, xp: 20, gold: 4 },
+  { id: 'gob_4',  kind: 'goblin', name: 'Goblin Scavenger', x: 12.5, z: 95.5, maxHp: 61, dmg: 2, xp: 20, gold: 4 },
+  { id: 'wolf_3', kind: 'wolf',   name: 'Timberfang Wolf',  x: 18.5, z: 97.0, maxHp: 72, dmg: 2, xp: 26, gold: 5 },
 
   // Encounter 4: Bracken Hollow Poacher Camp (Bracken Keykeeper holds the Brass Cage Key for Maggie's padlock!)
-  { id: 'bracken_keykeeper', kind: 'goblin', group: 'bracken_ambush', isKeykeeper: true, name: 'Bracken Keykeeper', x: -21.0, z: 158.0, maxHp: 54, dmg: 1, xp: 35, gold: 8 },
-  { id: 'bracken_gob_2',     kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Poacher',   x: -14.5, z: 159.5, maxHp: 38, dmg: 1, xp: 22, gold: 4 },
-  { id: 'bracken_wolf_1',    kind: 'wolf',   group: 'bracken_ambush', name: 'Timberfang Wolf',  x: -18.0, z: 155.5, maxHp: 46, dmg: 1, xp: 26, gold: 5 },
+  { id: 'bracken_keykeeper', kind: 'goblin', group: 'bracken_ambush', isKeykeeper: true, name: 'Bracken Keykeeper', x: -21.0, z: 158.0, maxHp: 78, dmg: 2, xp: 35, gold: 8 },
+  { id: 'bracken_gob_2',     kind: 'goblin', group: 'bracken_ambush', name: 'Goblin Poacher',   x: -14.5, z: 159.5, maxHp: 55, dmg: 2, xp: 22, gold: 4 },
+  { id: 'bracken_wolf_1',    kind: 'wolf',   group: 'bracken_ambush', name: 'Timberfang Wolf',  x: -18.0, z: 155.5, maxHp: 67, dmg: 2, xp: 26, gold: 5 },
 
   // Encounter 5: Millstone Woods Road (Aaron's Yard -> Home Hollows Village)
-  { id: 'mill_gob_1',  kind: 'goblin', name: 'Goblin Scavenger', x: 19.0, z: 148.0, maxHp: 42, dmg: 1, xp: 22, gold: 4 },
-  { id: 'mill_wolf_1', kind: 'wolf',   name: 'Timberfang Wolf',  x: 25.0, z: 162.0, maxHp: 50, dmg: 1, xp: 28, gold: 5 },
-  { id: 'mill_gob_2',  kind: 'goblin', name: 'Goblin Scavenger', x: 29.0, z: 174.0, maxHp: 44, dmg: 1, xp: 24, gold: 5 },
+  { id: 'mill_gob_1',  kind: 'goblin', name: 'Goblin Scavenger', x: 19.0, z: 148.0, maxHp: 61, dmg: 2, xp: 22, gold: 4 },
+  { id: 'mill_wolf_1', kind: 'wolf',   name: 'Timberfang Wolf',  x: 25.0, z: 162.0, maxHp: 72, dmg: 2, xp: 28, gold: 5 },
+  { id: 'mill_gob_2',  kind: 'goblin', name: 'Goblin Scavenger', x: 29.0, z: 174.0, maxHp: 64, dmg: 2, xp: 24, gold: 5 },
 
   // Encounter 6: Ridgeback Ravine Wolf Pack (prowling around Murphy's snagged pine post!)
-  { id: 'ravine_wolf_1', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 63.5, z: 209.5, maxHp: 48, dmg: 1, xp: 28, gold: 5 },
-  { id: 'ravine_wolf_2', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 65.5, z: 215.0, maxHp: 48, dmg: 1, xp: 28, gold: 5 },
-  { id: 'ravine_gob_1',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 63.0, z: 212.5, maxHp: 42, dmg: 1, xp: 24, gold: 5 },
+  { id: 'ravine_wolf_1', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 63.5, z: 209.5, maxHp: 70, dmg: 2, xp: 28, gold: 5 },
+  { id: 'ravine_wolf_2', kind: 'wolf',   group: 'ravine_ambush', name: 'Timberfang Wolf',  x: 65.5, z: 215.0, maxHp: 70, dmg: 2, xp: 28, gold: 5 },
+  { id: 'ravine_gob_1',  kind: 'goblin', group: 'ravine_ambush', name: 'Goblin Scavenger', x: 63.0, z: 212.5, maxHp: 61, dmg: 2, xp: 24, gold: 5 },
 
   // Encounter 7: Eagle Ridge Peak Mountain Ambush (guarding the snared Hawk!)
-  { id: 'eagle_gob_1',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',   x: 101.0, z: 206.5, maxHp: 46, dmg: 1, xp: 28, gold: 6 },
-  { id: 'eagle_gob_2',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',   x: 103.5, z: 200.5, maxHp: 46, dmg: 1, xp: 28, gold: 6 },
-  { id: 'eagle_wolf_1', kind: 'wolf',   group: 'eagle_ambush', name: 'Alpine Timberfang', x: 108.0, z: 208.5, maxHp: 54, dmg: 1, xp: 34, gold: 8 }
+  { id: 'eagle_gob_1',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',   x: 101.0, z: 206.5, maxHp: 67, dmg: 2, xp: 28, gold: 6 },
+  { id: 'eagle_gob_2',  kind: 'goblin', group: 'eagle_ambush', name: 'Mountain Goblin',   x: 103.5, z: 200.5, maxHp: 67, dmg: 2, xp: 28, gold: 6 },
+  { id: 'eagle_wolf_1', kind: 'wolf',   group: 'eagle_ambush', name: 'Alpine Timberfang', x: 108.0, z: 208.5, maxHp: 78, dmg: 2, xp: 34, gold: 8 }
 ];
 
 function makeHpBarSprite() {
@@ -70,8 +71,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220l'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220l')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220m'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220m')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);
@@ -87,6 +88,11 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     const root = new THREE.Group();
     const y0 = getHeight(def.x, def.z);
     root.position.set(def.x, y0, def.z);
+    // Scene manager must not toggle this enemy's child meshes by their spawn position:
+    // gob_1/gob_2 spawn at z<52 (Pour Farm bucket) but live in the Hogback encounter, so their
+    // SkinnedMesh was hidden while the enemy root stayed 'visible' -> invisible/!popping enemies.
+    root.userData.isEnemyRoot = true;
+    root.userData.homeScene = sceneOf(def.x, def.z);
     scene.add(root);
 
     const cloned = SkeletonUtils.clone(gltf.scene);
@@ -116,7 +122,10 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
       root.add(keyOrb);
     }
 
-    const animSetup = setupHumanoidAnimation(cloned, gltf.animations, false);
+    // timberfang_wolf.glb walk/run clips deform the quadruped into an upright, twisted humanoid
+    // (bind pose is a correct wolf). Keep wolves in their bind pose instead of playing those clips.
+    const animSetup = setupHumanoidAnimation(cloned, def.kind === 'wolf' ? [] : gltf.animations, false);
+    if (def.kind === 'wolf') animSetup.actions = {};
     const idleAct = animSetup.actions.idle || animSetup.actions.walk || Object.values(animSetup.actions)[0];
     if (idleAct) {
       idleAct.enabled = true;
@@ -244,6 +253,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
     }
     for (const e of enemies) {
       if (!e.alive) {
+        e.root.visible = false; // scene switches re-show the root; keep corpses hidden
         e.respawnTimer -= dt;
         if (e.respawnTimer <= 0 && heroPos && Math.hypot(heroPos.x - e.homeX, heroPos.z - e.homeZ) > 26) {
           e.alive = true;
@@ -263,17 +273,26 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
       // Distance visibility: rock-solid within 64m (frustumCulled=false prevents SkinnedMesh glitching/flicker!),
       // and cleanly culled beyond fog distance (>64m) to stay strictly under mobile <80 calls / <150k tris budgets!
       const dHero = heroPos ? Math.hypot(heroPos.x - e.x, heroPos.z - e.z) : 999;
+      const activeScene = (typeof window !== 'undefined' && window.__sceneMgr) ? window.__sceneMgr.active : null;
+      if (activeScene && e.root.userData.homeScene !== activeScene) {
+        e.root.visible = false;
+        continue;
+      }
       if (dHero > 52) {
         e.root.visible = false;
         continue;
       }
+      // Camera-side culling with hysteresis: hide only when clearly behind the camera (dot < -0.05),
+      // and show again only once clearly back in front (dot > 0.15), so enemies at the screen edge
+      // do not flicker in and out.
       let inView = true;
       if (hasCam && dHero > 9.0) {
         const vx = e.x - _camPos.x;
         const vz = e.z - _camPos.z;
         const vd = Math.hypot(vx, vz) || 1;
         const dot = (vx * _camDir.x + vz * _camDir.z) / vd;
-        if (dot < 0.15) inView = false;
+        if (e.root.visible) inView = dot >= -0.05;
+        else inView = dot > 0.15;
       }
       e.root.visible = inView;
 
@@ -366,7 +385,9 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
           m.emissiveIntensity = 0.75 * (e.hitFlash / 0.22);
         } else if (e.state === 'windup') {
           m.emissive.setHex(0xff5a22);
-          m.emissiveIntensity = 0.28 + Math.sin(elapsed * 22) * 0.14;
+          // Gentle warm telegraph; the old 0.28-0.42 orange emissive washed wolves/goblins into a
+          // see-through red "ghost" silhouette that read as a glitch.
+          m.emissiveIntensity = 0.10 + Math.sin(elapsed * 14) * 0.04;
         } else {
           m.emissiveIntensity = 0;
         }
@@ -387,7 +408,7 @@ export async function createEnemySystem(scene, collision, getHeight, loadGLTF, n
   function getStatus() {
     return enemies.map((e) => ({
       id: e.id, name: e.name, kind: e.kind,
-      x: +e.x.toFixed(1), z: +e.z.toFixed(1),
+      x: +e.x.toFixed(3), z: +e.z.toFixed(3), y: +e.y.toFixed(3), vis: e.root.visible, ry: +e.root.rotation.y.toFixed(3),
       hp: e.hp, maxHp: e.maxHp, alive: e.alive, state: e.state,
       squireRingVisible: e.squireRing.visible
     }));

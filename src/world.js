@@ -1,18 +1,19 @@
-import { createHawkSystem } from './hawk.js?v=20261220l';
-import { buildVillageAndRavine } from './village.js?v=20261220l';
-import { createMurphySystem } from './murphy.js?v=20261220l';
-import { createCompanionSystem } from './companions.js?v=20261220l';
+import { createHawkSystem } from './hawk.js?v=20261220m';
+import { buildVillageAndRavine } from './village.js?v=20261220m';
+import { createMurphySystem } from './murphy.js?v=20261220m';
+import { createCompanionSystem } from './companions.js?v=20261220m';
 import * as THREE from '../vendor/three.module.js';
+import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220l';
-import { CollisionWorld } from './collision.js?v=20261220l';
-import { setupHumanoidAnimation } from './anim.js?v=20261220l';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220l';
-import { createBreakablesSystem } from './breakables.js?v=20261220l';
-import { buildOverlandZones } from './overland.js?v=20261220l';
-import { createEnemySystem } from './enemies.js?v=20261220l';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220m';
+import { CollisionWorld } from './collision.js?v=20261220m';
+import { setupHumanoidAnimation } from './anim.js?v=20261220m';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220m';
+import { createBreakablesSystem } from './breakables.js?v=20261220m';
+import { buildOverlandZones } from './overland.js?v=20261220m';
+import { createEnemySystem } from './enemies.js?v=20261220m';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -218,6 +219,31 @@ export function rawTerrainHeight(x, z) {
 }
 
 // Exact barycentric triangle lookup against the rendered PlaneGeometry vertex grid!
+// v=20261220m: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
+// well above the beach/water terrain beneath it, so anything standing on the planks must use the deck.
+export const COVE_DOCK = { x0: -73.05, x1: -59.2, z: 24.0, halfW: 1.42, deckY: 0.61 };
+export function isOnCoveDock(x, z) {
+  const D = COVE_DOCK;
+  return x >= D.x0 - 0.3 && x <= D.x1 + 0.6 && Math.abs(z - D.z) <= D.halfW - 0.15;
+}
+// Deep water west of the cove beach is not walkable; the dock planks are.
+export function isDeepCoveWater(x, z) {
+  if (x > -50) return false;
+  if (isOnCoveDock(x, z)) return false;
+  // Beside the dock (past the shore end, off the plank sides) is open water even where the
+  // terrain shelf is shallow, so the hero cannot step off the dock into the sea.
+  const D = COVE_DOCK;
+  if (x < D.x1 - 0.6 && x > D.x0 - 3.0 && Math.abs(z - D.z) < 9.0) return true;
+  return getTerrainHeight(x, z) < -0.58;
+}
+
+export function getWalkHeight(x, z) {
+  const t = getTerrainHeight(x, z);
+  const D = COVE_DOCK;
+  if (x >= D.x0 && x <= D.x1 && Math.abs(z - D.z) <= D.halfW) return Math.max(t, D.deckY);
+  return t;
+}
+
 export function getTerrainHeight(x, z) {
   if (!_terrainGridY) return rawTerrainHeight(x, z);
   const segs = TERRAIN_SEGS;
@@ -286,11 +312,165 @@ export function normalizeModel(sceneObj, targetHeight, castShadow = true, receiv
 }
 
 // Build InstancedMesh group from any single- or multi-primitive scenery GLB
+
+// v16: painted bark + foliage detail textures for the untextured oak / pine / autumn trees.
+let _treeTex = null;
+function treeTextures() {
+  if (_treeTex) return _treeTex;
+  const mk = (paint) => {
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    paint(ctx, size);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  let seed = 9137;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const bark = mk((ctx, S) => {
+    ctx.fillStyle = '#8a6a4a';
+    ctx.fillRect(0, 0, S, S);
+    // vertical painterly bark ridges
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * S;
+      const w = 2 + rnd() * 7;
+      const dark = rnd() < 0.55;
+      ctx.strokeStyle = dark ? `rgba(58,36,22,${0.35 + rnd() * 0.4})` : `rgba(196,160,116,${0.3 + rnd() * 0.4})`;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      for (let y = -10; y <= S + 10; y += 12) {
+        const xx = x + Math.sin(y * 0.05 + i) * 3.5;
+        if (y === -10) ctx.moveTo(xx, y); else ctx.lineTo(xx, y);
+      }
+      ctx.stroke();
+    }
+    // short horizontal cracks
+    for (let i = 0; i < 70; i++) {
+      ctx.strokeStyle = 'rgba(40,24,14,0.45)';
+      ctx.lineWidth = 1 + rnd() * 1.5;
+      const x = rnd() * S, y = rnd() * S;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 4 + rnd() * 10, y + (rnd() - 0.5) * 4); ctx.stroke();
+    }
+  });
+  const leaf = mk((ctx, S) => {
+    ctx.fillStyle = '#5f8a36';
+    ctx.fillRect(0, 0, S, S);
+    // clusters of painted leaf dabs, wrapped at edges so it tiles
+    for (let i = 0; i < 520; i++) {
+      const x = rnd() * S, y = rnd() * S;
+      const r = 5 + rnd() * 9;
+      const t = rnd();
+      const col = t < 0.3 ? '30,58,22' : t < 0.65 ? '70,112,40' : t < 0.88 ? '112,150,58' : '160,186,80';
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+        ctx.fillStyle = `rgba(${col},0.75)`;
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, r, r * 0.62, rnd() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+  _treeTex = { bark, leaf };
+  return _treeTex;
+}
+function applyTreeDetailShader(mat, kind) {
+  const tt = treeTextures();
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBarkTex = { value: tt.bark };
+    shader.uniforms.uLeafTex = { value: tt.leaf };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTreePos;\nvarying vec3 vTreeNrm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTreePos = position;\nvTreeNrm = normal;');
+    const pine = kind === 'pine' ? '1.0' : '0.0';
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGroundWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vTreePos;
+varying vec3 vTreeNrm;
+uniform sampler2D uBarkTex;
+uniform sampler2D uLeafTex;
+varying vec3 vGroundWPos;
+float vTreeBump = 0.5;
+vec3 triSample(sampler2D t, vec3 p, vec3 n, float sc) {
+  vec3 b = abs(n); b /= (b.x + b.y + b.z);
+  return texture2D(t, p.zy * sc).rgb * b.x + texture2D(t, p.xz * sc).rgb * b.y + texture2D(t, p.xy * sc).rgb * b.z;
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    // Vertex colour tells bark (reddish brown) from foliage (green / orange).
+    float barkness = ${kind === 'autumn' ? '1.0 - smoothstep(0.2, 0.3, vColor.r)' : '1.0 - smoothstep(0.004, 0.03, vColor.g - vColor.r)'};
+    #ifdef USE_COLOR
+    #endif
+    vec3 nT = normalize(vTreeNrm);
+    vec3 barkD = triSample(uBarkTex, vTreePos, nT, 0.9);
+    vec3 leafD = triSample(uLeafTex, vTreePos, nT, ${kind === 'pine' ? '1.3' : '0.75'});
+    float lb = dot(barkD, vec3(0.333));
+    float ll = dot(leafD, vec3(0.333));
+    // lift the very dark base colours into warm hand-painted bark and rich leafy greens
+    vec3 barkTint = vec3(0.46, 0.32, 0.20) * (0.55 + lb * 0.9);
+    vec3 leafBase = ${kind === 'autumn' ? 'vec3(0.86, 0.42, 0.12)' : (kind === 'pine' ? 'vec3(0.16, 0.36, 0.20)' : 'vec3(0.30, 0.50, 0.18)')};
+    vec3 leafTint = leafBase * (0.6 + ll * 0.85);
+    if (${pine} > 0.5) {
+      // pine needles: streak the foliage detail vertically
+      leafTint *= 0.85 + 0.3 * triSample(uBarkTex, vTreePos * vec3(1.0, 0.35, 1.0), nT, 1.6).r;
+    }
+    vec3 detail = mix(leafTint, barkTint, barkness);
+    // stronger painterly contrast between leaf-cluster dabs / bark ridges
+    float dl = dot(detail, vec3(0.333));
+    detail *= 0.72 + 0.62 * smoothstep(0.12, 0.55, dl);
+    vTreeBump = mix(ll, lb, barkness);
+    diffuseColor.rgb = mix(diffuseColor.rgb, detail * (0.55 + 0.45 * length(diffuseColor.rgb) * 1.6), 0.9);
+  }`);
+
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        float bh = vTreeBump;
+        vec3 q0 = vec3( dFdx( vGroundWPos.x ), dFdx( vGroundWPos.y ), dFdx( vGroundWPos.z ) );
+        vec3 q1 = vec3( dFdy( vGroundWPos.x ), dFdy( vGroundWPos.y ), dFdy( vGroundWPos.z ) );
+        vec3 px = cross( q1, normal );
+        vec3 py = cross( normal, q0 );
+        float det = dot( q0, px );
+        vec3 grad = sign( det ) * ( dFdx( bh ) * px + dFdy( bh ) * py );
+        normal = normalize( abs( det ) * normal - grad * 0.55 );
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'tree-detail-v16b-' + kind;
+}
+
 async function buildInstancedScenery(url, targetHeight, transforms, castShadow = true, colorTints = null) {
   const gltf = await loadGLTF(url);
   gltf.scene.updateMatrixWorld(true);
   const srcMeshes = [];
   gltf.scene.traverse((c) => { if (c.isMesh) srcMeshes.push(c); });
+  // Untextured multi-part scenery (oaks, pines, autumn trees): bake each part's colour into
+  // vertex colours and merge the parts so the whole model costs one draw call.
+  if (srcMeshes.length > 1 && srcMeshes.every((m) => !Array.isArray(m.material) && m.material && !m.material.map)) {
+    const parts = [];
+    for (const m of srcMeshes) {
+      let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld); // bake each part's node transform, else merged trees collapse to specks
+      for (const name of Object.keys(g.attributes)) if (!['position', 'normal'].includes(name)) g.deleteAttribute(name);
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const bc = m.material.color || new THREE.Color(1, 1, 1);
+      for (let i = 0; i < n; i++) { col[i * 3] = bc.r; col[i * 3 + 1] = bc.g; col[i * 3 + 2] = bc.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      parts.push(g);
+    }
+    const mergedGeo = mergeGeometries(parts, false);
+    if (mergedGeo) {
+      const mm = srcMeshes[0].material.clone();
+      mm.color = new THREE.Color(1, 1, 1);
+      mm.vertexColors = true;
+      const holder = new THREE.Mesh(mergedGeo, mm);
+      srcMeshes.length = 0;
+      srcMeshes.push(holder);
+    }
+  }
   if (!srcMeshes.length || !transforms.length) return null;
 
   // Compute combined bounding box across all primitives so multi-mesh models align perfectly
@@ -314,6 +494,9 @@ async function buildInstancedScenery(url, targetHeight, transforms, castShadow =
 
     const mat = srcMesh.material.clone();
     mat.side = THREE.FrontSide;
+    if (/q_oak_3|q_pine_1|q_autumn_1/.test(url) && mat.vertexColors) {
+      applyTreeDetailShader(mat, url.includes('pine') ? 'pine' : url.includes('autumn') ? 'autumn' : 'oak');
+    }
     if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.16);
     if (typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.65);
 
@@ -560,6 +743,40 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   return tex;
 }
 
+// v=20261220m: warm painterly sand for the cove beach
+function createSandTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#d9b77e';
+  ctx.fillRect(0, 0, size, size);
+  const rand = mulberry32(4242);
+  for (let i = 0; i < 1800; i++) {
+    const v = rand();
+    ctx.fillStyle = v > 0.6 ? 'rgba(245, 226, 178, 0.30)' : v > 0.3 ? 'rgba(168, 128, 78, 0.22)' : 'rgba(120, 92, 60, 0.16)';
+    const r = 0.8 + rand() * 1.8;
+    ctx.beginPath(); ctx.arc(rand() * size, rand() * size, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 26; i++) {
+    const y0 = rand() * size;
+    ctx.strokeStyle = i % 2 ? 'rgba(150, 112, 66, 0.22)' : 'rgba(250, 232, 190, 0.25)';
+    ctx.lineWidth = 1.5 + rand() * 2;
+    ctx.beginPath();
+    for (let x = 0; x <= size; x += 8) ctx.lineTo(x, y0 + Math.sin(x * 0.05 + i) * 5);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(250, 244, 230, 0.8)' : 'rgba(110, 100, 90, 0.7)';
+    ctx.beginPath(); ctx.ellipse(rand() * size, rand() * size, 2 + rand() * 2.5, 1.4 + rand() * 1.5, rand() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 // Build 1-draw-call swaying 3D grass tufts (InstancedMesh)
 function createInstancedGrass(uniforms, avoidZones) {
   // 5 tapered blades arranged in a lush natural tuft
@@ -776,6 +993,20 @@ function createRopePickupMesh() {
     ring.receiveShadow = true;
     g.add(ring);
   }
+  g.updateMatrixWorld(true);
+  const geos = [];
+  for (const ring of g.children) {
+    const geo = ring.geometry.index ? ring.geometry.toNonIndexed() : ring.geometry.clone();
+    geo.applyMatrix4(ring.matrix);
+    geos.push(geo);
+  }
+  const merged = mergeGeometries(geos, false);
+  if (merged) {
+    const m = new THREE.Mesh(merged, ropeMat);
+    m.castShadow = true; m.receiveShadow = true;
+    g.clear();
+    g.add(m);
+  }
   return g;
 }
 
@@ -828,6 +1059,7 @@ export async function buildPourFarmWorld(scene) {
     loadTex('./assets/tex/rocky_trail_diff.jpg')
   ]);
   const cobbleTex = createCobblestoneTexture();
+  const sandTex = createSandTexture();
   const splatTex = createSplatMap(worldSpan, terrainOriginX, terrainOriginZ);
 
   const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, TERRAIN_SEGS, TERRAIN_SEGS);
@@ -854,6 +1086,11 @@ export async function buildPourFarmWorld(scene) {
     shader.uniforms.uGrassTex = { value: grassTex };
     shader.uniforms.uDirtTex = { value: dirtTex };
     shader.uniforms.uCobbleTex = { value: cobbleTex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGroundWPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+
+    shader.uniforms.uSandTex = { value: sandTex };
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_pars_fragment>', `
@@ -861,6 +1098,9 @@ export async function buildPourFarmWorld(scene) {
         uniform sampler2D uGrassTex;
         uniform sampler2D uDirtTex;
         uniform sampler2D uCobbleTex;
+        uniform sampler2D uSandTex;
+        varying vec3 vGroundWPos;
+        float vGroundDetail;
       `)
       .replace('#include <map_fragment>', `
         #ifdef USE_MAP
@@ -882,9 +1122,33 @@ export async function buildPourFarmWorld(scene) {
 
           vec3 groundCol = grassCol * wGrass + dirtCol * wDirt + cobbleCol * wCobble;
           groundCol = mix(groundCol, groundCol * vec3(0.55, 0.66, 0.46), wForest * 0.72);
+          vec3 grassFine = texture2D( uGrassTex, vMapUv * 150.0 ).rgb;
+          vec3 dirtFine  = texture2D( uDirtTex,  vMapUv * 140.0 ).rgb;
+          groundCol = mix(groundCol, groundCol * (0.72 + 0.56 * (grassFine * wGrass + dirtFine * (1.0 - wGrass))), 0.55);
+          float rut = sin(vGroundWPos.z * 0.9 + sin(vGroundWPos.x * 0.21) * 3.0);
+          groundCol *= 1.0 - wDirt * 0.10 * smoothstep(0.55, 0.95, abs(rut));
+          float beachBand = (1.0 - smoothstep(-50.0, -44.0, vGroundWPos.x)) * smoothstep(-14.0, -6.0, vGroundWPos.z) * (1.0 - smoothstep(50.0, 58.0, vGroundWPos.z));
+          vec3 sandCol = texture2D( uSandTex, vGroundWPos.xz * 0.22 ).rgb;
+          sandCol = mix(sandCol, texture2D( uSandTex, vGroundWPos.xz * 0.61 ).rgb, 0.35);
+          float wet = 1.0 - smoothstep(-0.30, 0.55, vGroundWPos.y);
+          sandCol *= mix(vec3(1.0), vec3(0.58, 0.52, 0.46), wet);
+          groundCol = mix(groundCol, sandCol, beachBand * 0.95);
           diffuseColor.rgb *= groundCol;
+          vGroundDetail = dot(groundCol, vec3(0.333));
         #endif
-      `);
+      `)
+      .replace('#include <normal_fragment_maps>', `
+#include <normal_fragment_maps>
+        {
+          float bh = vGroundDetail;
+          vec3 q0 = vec3( dFdx( vGroundWPos.x ), dFdx( vGroundWPos.y ), dFdx( vGroundWPos.z ) );
+          vec3 q1 = vec3( dFdy( vGroundWPos.x ), dFdy( vGroundWPos.y ), dFdy( vGroundWPos.z ) );
+          vec3 px = cross( q1, normal );
+          vec3 py = cross( normal, q0 );
+          float det = dot( q0, px );
+          vec3 grad = sign( det ) * ( dFdx( bh ) * px + dFdy( bh ) * py );
+          normal = normalize( abs( det ) * normal - grad * 0.9 );
+        }`);
   };
 
   const ground = new THREE.Mesh(terrainGeo, terrainMat);
@@ -955,6 +1219,7 @@ export async function buildPourFarmWorld(scene) {
   }, chest, bMats);
 
   // Subtle white hearth chimney smoke rising from farmhouse chimney
+  // Farmhouse chimney smoke: one InstancedMesh (1 draw call instead of 6)
   const chimneyParticles = [];
   const puffGeo = new THREE.SphereGeometry(0.45, 7, 5);
   const chimneyMat = new THREE.MeshBasicMaterial({
@@ -963,12 +1228,13 @@ export async function buildPourFarmWorld(scene) {
     opacity: 0.42,
     depthWrite: false
   });
+  const chimneyInst = new THREE.InstancedMesh(puffGeo, chimneyMat, 6);
+  chimneyInst.frustumCulled = false;
+  scene.add(chimneyInst);
   for (let i = 0; i < 6; i++) {
-    const m = new THREE.Mesh(puffGeo, chimneyMat.clone());
-    m.userData = { phase: i / 6, speed: 0.22 + (i % 3) * 0.03 };
-    scene.add(m);
-    chimneyParticles.push(m);
+    chimneyParticles.push({ userData: { phase: i / 6, speed: 0.22 + (i % 3) * 0.03 } });
   }
+  const _puffDummy = new THREE.Object3D();
 
   // Exact Farmhouse Doorway Trigger
   const farmhouseDoorInter = {
@@ -1055,19 +1321,24 @@ export async function buildPourFarmWorld(scene) {
     opacity: 0.90,
     depthWrite: false
   });
+  // Barn smoke (11) and embers (5) as two InstancedMeshes instead of 16 separate meshes
+  const barnSmokeInst = new THREE.InstancedMesh(smokeGeo, smokeMat, 11);
+  const barnEmberInst = new THREE.InstancedMesh(smokeGeo, emberMat, 5);
+  barnSmokeInst.frustumCulled = false;
+  barnEmberInst.frustumCulled = false;
+  smokeGroup.add(barnSmokeInst, barnEmberInst);
   for (let i = 0; i < 16; i++) {
     const isEmber = i >= 11;
-    const m = new THREE.Mesh(smokeGeo, isEmber ? emberMat.clone() : smokeMat.clone());
-    m.userData = {
+    smokeParticles.push({ userData: {
       phase: i / 16,
       isEmber,
+      idx: isEmber ? i - 11 : i,
       ox: (Math.sin(i * 2.7) * 1.1),
       oz: (Math.cos(i * 3.1) * 1.1),
       speed: isEmber ? 0.55 + (i % 3) * 0.1 : 0.28 + (i % 4) * 0.04
-    };
-    smokeGroup.add(m);
-    smokeParticles.push(m);
+    } });
   }
+
   const barnFireLight = new THREE.PointLight(0xff6b1c, 5.2, 18, 1.4);
   barnFireLight.position.set(LANDMARKS.barn.x - 1.6, 4.6, LANDMARKS.barn.z + 1.4);
   smokeGroup.add(barnFireLight);
@@ -1132,21 +1403,22 @@ export async function buildPourFarmWorld(scene) {
   };
 
   // Layered perimeter valley forest on the rolling outer berms (optimized <150k tris!)
-  for (let i = -42; i <= 42; i += 10.5) {
+  for (let i = -42; i <= 42; i += 14.0) {
     // North treeline (framing behind farmhouse & barn!)
-    addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15);
-    addTree(pineTransforms, i + 5.0, -42.5, 1.3);
+    if (!(i <= -42 || i >= 42)) addTree(Math.abs(i) % 21 < 10 ? pineTransforms : oakTransforms, i, -34.5 - (Math.abs(i) % 3), 1.15); // v16 budget: drop the two far corner trees
+    // v16 budget: thin the far back row of the north treeline (behind the farm, off-path) 
+    if (Math.round((i + 42) / 14) % 3 === 0) addTree(pineTransforms, i + 5.0, -42.5, 1.3);
     // South treeline (OPEN wide gate at x in [2..16] for Hogback Road!)
     if (i < 2 || i > 16) {
-      addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15);
+      if (!(i <= -42 || i >= 42)) addTree(oakTransforms, i, 36.5 + (Math.abs(i) % 3), 1.15); // v16 budget: drop far south corners
     }
     if (Math.abs(i) < 32) {
       // West treeline (OPEN coastal trail at z in [14..30] to Pour Farm Cove!)
       if (i < 14 || i > 30) {
-        addTree(pineTransforms, -36.5, i, 1.18);
+        if (Math.round((i + 42) / 14) % 3 === 2) addTree(pineTransforms, -36.5, i, 1.18); // v16 budget: thin far west treeline
       }
       // East treeline
-      addTree(oakTransforms, 36.5, i, 1.18);
+      if (Math.round((i + 42) / 14) % 3 === 1) addTree(oakTransforms, 36.5, i, 1.18); // v16 budget: thin far east treeline
     }
   }
 
@@ -1236,8 +1508,6 @@ export async function buildPourFarmWorld(scene) {
     { x: -13.0, z: 25.0, rotY: 2.5, scale: 0.92 },
     { x: -9.5,  z: 14.5, rotY: 0.9, scale: 0.85 },
     { x: -18.5, z: 11.8, rotY: 1.2, scale: 0.95 },
-    { x: 9.2,   z: -13.5, rotY: 0.6, scale: 1.05 },
-    { x: 25.5,  z: -3.5, rotY: 2.1, scale: 1.1 },
     { x: -6.8,  z: 6.2,  rotY: 1.5, scale: 0.72 },
     { x: 6.2,   z: 6.8,  rotY: 0.3, scale: 0.78 }
   ];
@@ -1246,7 +1516,6 @@ export async function buildPourFarmWorld(scene) {
     { x: 24.0, z: 65.5, rotY: 1.9, scale: 1.15 },
     { x: 34.5, z: 78.0, rotY: 0.4, scale: 1.2 },
     { x: 9.5,  z: 91.5, rotY: 2.3, scale: 1.05 },
-    { x: -42.0, z: 16.5, rotY: 1.1, scale: 1.15 },
     { x: -48.5, z: 33.0, rotY: 2.4, scale: 1.1 }
   ];
   for (const ob of overlandBoulders) boulderTransforms.push(ob);
@@ -1316,10 +1585,10 @@ export async function buildPourFarmWorld(scene) {
   const pineTints = [0xffffff, 0xe4f0da, 0xd6e8ce, 0xedf2dc];
 
   const instResults = await Promise.all([
-    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, oakTransforms, true, oakTints),
-    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, pineTransforms, true, pineTints),
-    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, overlandOakTransforms, true, oakTints),
-    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, overlandPineTransforms, true, pineTints),
+    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, oakTransforms, false, oakTints),
+    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, pineTransforms, false, pineTints),
+    buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, overlandOakTransforms, false, oakTints),
+    buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, overlandPineTransforms, false, pineTints),
     buildInstancedScenery('./assets/models/scenery/q_autumn_1.glb', 7.4, [
       { x: -16.0, z: -12.8, rotY: 0.5, scale: 1.05 },
       { x: 1.5,   z: -14.8, rotY: 1.7, scale: 0.98 },
@@ -1347,20 +1616,17 @@ export async function buildPourFarmWorld(scene) {
 
   // Warm lantern glow halos (sprites)
   const glowTex = createGlowSpriteTex('rgba(255, 240, 185, 0.95)', 'rgba(255, 175, 70, 0.42)');
-  const lanternHalos = [];
-  for (const lt of lanternTransforms) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTex,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      opacity: 0.78
-    }));
-    sp.position.set(lt.x, 2.75, lt.z);
-    sp.scale.set(1.65, 1.65, 1);
-    scene.add(sp);
-    lanternHalos.push(sp);
-  }
+  // All lantern halos share one THREE.Points (1 draw call instead of one sprite per lantern).
+  const haloPos = new Float32Array(lanternTransforms.length * 3);
+  lanternTransforms.forEach((lt, i) => { haloPos[i * 3] = lt.x; haloPos[i * 3 + 1] = getTerrainHeight(lt.x, lt.z) + 2.75; haloPos[i * 3 + 2] = lt.z; });
+  const haloGeo = new THREE.BufferGeometry();
+  haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
+  const haloPts = new THREE.Points(haloGeo, new THREE.PointsMaterial({
+    map: glowTex, size: 1.65, sizeAttenuation: true, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.78
+  }));
+  scene.add(haloPts);
+  const lanternHalos = [haloPts];
 
   // 7. SWAYING 3D GRASS TUFTS, WILDFLOWERS, REEDS & GOLDEN DUST MOTES (4 draw calls total!)
   const avoidZones = [
@@ -1601,7 +1867,7 @@ export async function buildPourFarmWorld(scene) {
   doors.village_store = village.doors.village_store;
   doors.village_smithy = village.doors.village_smithy;
   interactables.push(
-    { id: 'village_store_door', type: 'door', doorId: 'village_store', label: 'Open General Store Door', x: village.doors.village_store.doorWorld.x, z: village.doors.village_store.doorWorld.z, radius: 3.2 },
+    { id: 'village_store_door', type: 'door', doorId: 'village_store', label: 'Open Trading Post Door', x: village.doors.village_store.doorWorld.x, z: village.doors.village_store.doorWorld.z, radius: 3.2 },
     { id: 'village_smithy_door', type: 'door', doorId: 'village_smithy', label: 'Open Smithy Door', x: village.doors.village_smithy.doorWorld.x, z: village.doors.village_smithy.doorWorld.z, radius: 3.2 },
     { id: 'murphy_barricade', type: 'murphy_barricade', label: 'Clear Barricade (Rescue Murphy)', x: LANDMARKS.murphyBarricade.x, z: LANDMARKS.murphyBarricade.z, radius: 4.0 },
     { id: 'hawk_snare', type: 'hawk_snare', label: '🦅 Cut Snare (Rescue The Hawk)', x: LANDMARKS.eagleRidgePeak.x, z: LANDMARKS.eagleRidgePeak.z, radius: 4.0 },
@@ -2037,22 +2303,23 @@ export async function buildPourFarmWorld(scene) {
 
     // Lantern soft flicker
     for (let i = 0; i < lanternHalos.length; i++) {
-      const f = 1.55 + Math.sin(elapsed * 5.2 + i * 2.1) * 0.14;
-      lanternHalos[i].scale.set(f, f, 1);
+      lanternHalos[i].material.opacity = 0.72 + Math.sin(elapsed * 5.2) * 0.08;
     }
 
     // Farmhouse chimney smoke
-    for (const m of chimneyParticles) {
+    chimneyParticles.forEach((m, i) => {
       const p = (m.userData.phase + elapsed * m.userData.speed) % 1.0;
-      m.position.set(
+      _puffDummy.position.set(
         LANDMARKS.farmhouse.x - 1.6 + Math.sin(elapsed * 0.7 + p * 4) * 0.5 + p * 1.4,
         6.9 + p * 4.8,
         LANDMARKS.farmhouse.z - 0.6 - p * 0.8
       );
-      const s = 0.55 + p * 1.4;
-      m.scale.setScalar(s);
-      m.material.opacity = (1 - p) * 0.34;
-    }
+      const s = (0.55 + p * 1.4) * Math.max(0.05, 1 - p * 0.85);
+      _puffDummy.scale.setScalar(s);
+      _puffDummy.updateMatrix();
+      chimneyInst.setMatrixAt(i, _puffDummy.matrix);
+    });
+    chimneyInst.instanceMatrix.needsUpdate = true;
 
     // Golden floating sunlit dust motes
     const mp = dustMotes.geometry.attributes.position;
@@ -2069,15 +2336,18 @@ export async function buildPourFarmWorld(scene) {
       for (const m of smokeParticles) {
         const u = m.userData;
         const p = (u.phase + elapsed * u.speed) % 1.0;
-        m.position.set(
+        _puffDummy.position.set(
           LANDMARKS.barn.x - 2.4 + u.ox * 0.8 + Math.sin(elapsed * 1.5 + u.phase * 10) * 0.45 - p * 1.4,
           (u.isEmber ? 2.4 : 3.2) + p * (u.isEmber ? 4.2 : 6.8),
           LANDMARKS.barn.z + 1.6 + u.oz * 0.8 - p * 0.8
         );
-        const s = u.isEmber ? (0.16 + (1 - p) * 0.24) : (0.62 + p * 1.65);
-        m.scale.setScalar(s);
-        m.material.opacity = (1 - p) * (u.isEmber ? 0.95 : 0.76);
+        const s = (u.isEmber ? (0.16 + (1 - p) * 0.24) : (0.62 + p * 1.65)) * Math.max(0.05, 1 - p * 0.8);
+        _puffDummy.scale.setScalar(s);
+        _puffDummy.updateMatrix();
+        (u.isEmber ? barnEmberInst : barnSmokeInst).setMatrixAt(u.idx, _puffDummy.matrix);
       }
+      barnSmokeInst.instanceMatrix.needsUpdate = true;
+      barnEmberInst.instanceMatrix.needsUpdate = true;
     }
 
     // Squire-only helper rings (strictly OFF on Normal and Hero!)

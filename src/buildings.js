@@ -4,6 +4,7 @@
 // and automatic roof cutaways when stepping inside.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
+import { upgradeMaterial, decorateFarmhouse, decorateBarn, getDetailMaterials } from './building_detail.js?v=20261220m';
 
 function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
@@ -145,7 +146,7 @@ function createBuildingMaterials() {
     }
   }, 2, 2);
 
-  return {
+  const mats = {
     plaster:  new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.90, metalness: 0.02 }),
     timber:   new THREE.MeshStandardMaterial({ map: timberTex, roughness: 0.86, metalness: 0.04 }),
     floor:    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.84, metalness: 0.03 }),
@@ -162,6 +163,20 @@ function createBuildingMaterials() {
     // Shared vertex-colored material so ALL stocked shelves, dishes, jars, books, tools & sacks = 1 draw call per building!
     decor:    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76, metalness: 0.08 })
   };
+  // Rich painterly textures + bump depth on the base building materials (no extra draw calls)
+  upgradeMaterial(mats.plaster, 'plaster', 0.35);
+  upgradeMaterial(mats.stone, 'stone', 0.9);
+  upgradeMaterial(mats.shingle, 'shingle', 0.8);
+  upgradeMaterial(mats.barnWall, 'barn', 0.7);
+  upgradeMaterial(mats.barnRoof, 'shingle', 0.8);
+  upgradeMaterial(mats.timber, 'timber', 0.5);
+  mats.window.map = getDetailMaterials().raw.glass.map;
+  mats.window.emissiveMap = mats.window.map;
+  mats.window.needsUpdate = true;
+  return mats;
+}
+function upgradeWindowTex() {
+  return getDetailMaterials().raw.glass.map;
 }
 
 // Helper to accumulate BoxGeometry / CylinderGeometry into material buckets and merge into 1 Mesh per material!
@@ -265,6 +280,106 @@ function makeGableGeo(width, height, depth) {
   const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
   g.translate(0, 0, -depth / 2);
   return g;
+}
+
+
+
+function mergeDescendantMeshes(container, skip = new Set()) {
+  container.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(container.matrixWorld).invert();
+  const buckets = new Map();
+  const visit = (node, blocked) => {
+    for (const child of node.children) {
+      const stop = blocked || skip.has(child) || child === skipDoor(child);
+      if (child.isMesh && !child.isInstancedMesh && !child.isSkinnedMesh && !blocked && !skip.has(child) && !Array.isArray(child.material)) {
+        const mm = child.material;
+        const key = [mm.map ? mm.map.uuid : 'nomap', mm.color ? mm.color.getHexString() : '', mm.vertexColors ? 1 : 0, mm.transparent ? 1 : 0, mm.type, child.castShadow ? 1 : 0, child.receiveShadow ? 1 : 0].join('|');
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(child);
+      }
+      if (child.children && child.children.length) visit(child, blocked || skip.has(child) || child.userData.noMerge);
+    }
+  };
+  visit(container, false);
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = [];
+    for (const mesh of list) {
+      mesh.updateWorldMatrix(true, false);
+      let g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      const rel = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+      g.applyMatrix4(rel);
+      for (const name of Object.keys(g.attributes)) {
+        if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+      }
+      geos.push(g);
+    }
+    const hasUv = geos.every(g => g.attributes.uv);
+    const hasCol = geos.every(g => g.attributes.color);
+    let bad = false;
+    for (const g of geos) {
+      if (!hasUv && g.attributes.uv) g.deleteAttribute('uv');
+      if (!hasCol && g.attributes.color) g.deleteAttribute('color');
+      if (hasUv && !g.attributes.uv) bad = true;
+      if (hasCol && !g.attributes.color) bad = true;
+    }
+    if (bad) { geos.forEach(g => g.dispose()); continue; }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach(g => g.dispose());
+    if (!merged) continue;
+    const out = new THREE.Mesh(merged, list[0].material);
+    out.castShadow = list[0].castShadow;
+    out.receiveShadow = list[0].receiveShadow;
+    for (const mesh of list) mesh.parent.remove(mesh);
+    container.add(out);
+  }
+}
+function skipDoor(child) { return null; }
+
+// v=20261220m: merge static sibling meshes that share one material into a single draw call.
+// Skips animated/toggled meshes (chest, barn embers, doors live under their own pivots).
+function mergeStaticSiblings(group, skip = new Set()) {
+  for (const child of [...group.children]) {
+    if (child.isGroup || child.isObject3D && !child.isMesh && child.children.length) mergeStaticSiblings(child, skip);
+  }
+  const buckets = new Map();
+  for (const child of group.children) {
+    if (!child.isMesh || child.isInstancedMesh || child.isSkinnedMesh || skip.has(child)) continue;
+    if (Array.isArray(child.material) || !child.material) continue;
+    if (child.geometry.morphAttributes && Object.keys(child.geometry.morphAttributes).length) continue;
+    const key = child.material.uuid + '|' + (child.castShadow ? 1 : 0) + '|' + (child.receiveShadow ? 1 : 0) + '|' + child.renderOrder;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(child);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = [];
+    for (const m of list) {
+      m.updateMatrix();
+      let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrix);
+      for (const name of Object.keys(g.attributes)) {
+        if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
+      }
+      geos.push(g);
+    }
+    const hasUv = geos.every(g => g.attributes.uv);
+    const hasCol = geos.every(g => g.attributes.color);
+    for (const g of geos) {
+      if (!hasUv && g.attributes.uv) g.deleteAttribute('uv');
+      if (!hasCol && g.attributes.color) g.deleteAttribute('color');
+      if (hasUv && !g.attributes.uv) return;
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach(g => g.dispose());
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, list[0].material);
+    mesh.castShadow = list[0].castShadow;
+    mesh.receiveShadow = list[0].receiveShadow;
+    mesh.renderOrder = list[0].renderOrder;
+    for (const m of list) { group.remove(m); m.geometry.dispose(); }
+    group.add(mesh);
+  }
 }
 
 export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, mats) {
@@ -582,6 +697,11 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
   };
 
   interiorGroup.visible = false;
+  decorateFarmhouse(root, roofGroup, { w, d });
+  if (chestMesh) chestMesh.userData.noMerge = true;
+  doorPivot.userData.noMerge = true;
+  mergeDescendantMeshes(shellGroup, new Set(chestMesh ? [chestMesh] : []));
+  mergeDescendantMeshes(roofGroup);
   return doorCtrl;
 }
 
@@ -841,6 +961,10 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
   };
 
   interiorGroup.visible = false;
+  decorateBarn(root, roofGroup, { w, d });
+  emberMesh.userData.noMerge = true;
+  mergeDescendantMeshes(shellGroup, new Set([emberMesh]));
+  mergeDescendantMeshes(roofGroup);
   return barnCtrl;
 }
 

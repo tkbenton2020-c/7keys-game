@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS } from './data.js?v=20261220l';
+import { LANDMARKS } from './data.js?v=20261220m';
+import { detailShopExterior, detailShopRoof, makeSignMesh, getDetailMaterials } from './building_detail.js?v=20261220m';
 
 function colorGeom(geom, hex) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
@@ -182,7 +183,7 @@ export function buildVillageAndRavine(scene, collision, getHeight) {
   villageGroup.add(plazaMesh);
   collision.addCircle(vc.x, vc.z, 2.55, 'village_fountain');
 
-  // Building 1: Lucas's General Store / Apothecary (26.5, 193.5)
+  // Building 1: Lucas's Trading Post / Apothecary (26.5, 193.5)
   const storeInterior = [
     { geom: new THREE.BoxGeometry(3.8, 1.02, 0.85), color: 0x7c532e, pos: [-0.8, 0.62, -0.55] },
     { geom: new THREE.BoxGeometry(6.8, 2.2, 0.55), color: 0x5c3b1e, pos: [0, 1.22, -2.55] },
@@ -234,6 +235,52 @@ export function buildVillageAndRavine(scene, collision, getHeight) {
     getHeight(LANDMARKS.villageSmithy.x, LANDMARKS.villageSmithy.z),
     smithyInterior, 0xc9c2b6, 0x6e352c, 'village_smithy'
   );
+
+  // ---- Rich exterior detail for Lucas's Trading Post & Ben's Smithy (half-timber, stone plinths,
+  // leaded windows with shutters & flower boxes, awnings, signs, props) + village cottages ----
+  const chimneys = [];
+  {
+    const stY = getHeight(LANDMARKS.villageStore.x, LANDMARKS.villageStore.z);
+    const smY = getHeight(LANDMARKS.villageSmithy.x, LANDMARKS.villageSmithy.z);
+    const stFr = { ...LANDMARKS.villageStore, y: stY };
+    const smFr = { ...LANDMARKS.villageSmithy, y: smY };
+    villageGroup.add(detailShopExterior(null, stFr, 'store'));
+    villageGroup.add(detailShopExterior(null, smFr, 'smithy'));
+    const stRoof = detailShopRoof(storeDoor.roofGroup, stFr, 'store');
+    const smRoof = detailShopRoof(smithyDoor.roofGroup, smFr, 'smithy');
+    const l2w = (fr, lx, lz) => { const c = Math.cos(fr.rotY), sn = Math.sin(fr.rotY); return { x: fr.x + lx * c + lz * sn, z: fr.z - lx * sn + lz * c }; };
+    for (const [fr, rr] of [[stFr, stRoof], [smFr, smRoof]]) {
+      const p = l2w(fr, rr.chimneyLocal.x, rr.chimneyLocal.z);
+      chimneys.push({ x: p.x, y: fr.y + rr.chimneyLocal.y, z: p.z });
+    }
+    // Hanging signs on wrought-iron brackets beside each door
+    const placeSign = (fr, text, opts) => {
+      const hd = fr.d / 2;
+      const sign = makeSignMesh(text, 1.55, 0.52, opts);
+      const lx = 1.8 / 2 + 0.55, lz = hd + 0.62;
+      const p = l2w(fr, lx, lz);
+      sign.position.set(p.x, fr.y + 1.92, p.z);
+      sign.rotation.y = fr.rotY;
+      villageGroup.add(sign);
+      // little chains
+    };
+    placeSign(stFr, 'TRADING POST', { bg: '#3d5a3a', fg: '#f6e7b4' });
+    placeSign(smFr, "BEN'S FORGE", { bg: '#4a2a22', fg: '#f2d28a' });
+
+  }
+
+  // Gentle chimney smoke wisps (1 instanced draw call for all chimneys)
+  let smokeMesh = null;
+  const smokeData = [];
+  if (chimneys.length) {
+    const puffGeo = new THREE.SphereGeometry(0.34, 6, 5);
+    const puffMat = new THREE.MeshBasicMaterial({ color: 0xf1ece2, transparent: true, opacity: 0.38, depthWrite: false });
+    smokeMesh = new THREE.InstancedMesh(puffGeo, puffMat, chimneys.length * 4);
+    smokeMesh.frustumCulled = false;
+    for (let i = 0; i < chimneys.length; i++) for (let k = 0; k < 4; k++) smokeData.push({ c: chimneys[i], phase: k / 4 });
+    villageGroup.add(smokeMesh);
+  }
+  const _sm = new THREE.Object3D();
 
   // Ridgeback Ravine Barricade + Eagle Ridge Pass Scree Boulders
   const ravineGroup = new THREE.Group();
@@ -295,6 +342,19 @@ export function buildVillageAndRavine(scene, collision, getHeight) {
     if (villageGroup.visible) {
       storeDoor.update(dt, heroPos);
       smithyDoor.update(dt, heroPos);
+    }
+    if (villageGroup.visible && smokeMesh) {
+      const t = performance.now() * 0.001;
+      for (let i = 0; i < smokeData.length; i++) {
+        const sd = smokeData[i];
+        const u = (t * 0.16 + sd.phase) % 1;
+        _sm.position.set(sd.c.x + Math.sin(u * 5 + i) * 0.25 + u * 0.5, sd.c.y + u * 2.4, sd.c.z + Math.cos(u * 4 + i) * 0.2);
+        const sc = 0.45 + u * 1.3;
+        _sm.scale.set(sc, sc, sc);
+        _sm.updateMatrix();
+        smokeMesh.setMatrixAt(i, _sm.matrix);
+      }
+      smokeMesh.instanceMatrix.needsUpdate = true;
     }
   }
 

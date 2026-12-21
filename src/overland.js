@@ -1,4 +1,4 @@
-import { LANDMARKS } from './data.js?v=20261220l';
+import { LANDMARKS } from './data.js?v=20261220m';
 // Overland Destinations & Landmarks:
 // 1. Pour Farm Cove / Ocean Shore (west of Pour Farm: shimmering ocean, white foam, wooden fishing dock, bobbing rowboat, driftwood)
 // 2. Hogback Road Trailhead Archway & Roadside Mileposts
@@ -50,6 +50,34 @@ function makeColorBuilder(mat) {
   return { box, cyl, build };
 }
 
+function makeWaveHeightTexture() {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  // Tileable painted wave height: layered sine waves with soft brush noise
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2, v = (y / size) * Math.PI * 2;
+      let h = 0;
+      h += Math.sin(u * 2 + Math.sin(v * 1) * 1.3) * 0.30;
+      h += Math.sin(v * 3 + Math.sin(u * 2) * 1.1) * 0.26;
+      h += Math.sin((u + v) * 4 + 1.7) * 0.16;
+      h += Math.sin((u * 5 - v * 3) + 0.4) * 0.10;
+      h += Math.sin(u * 7 + v * 6) * 0.05;
+      const g = Math.round((0.5 + h * 0.55) * 255);
+      const i = (y * size + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
 function makeOceanTexture() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
@@ -89,27 +117,162 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
   const coveGroup = new THREE.Group();
   scene.add(coveGroup);
 
+  // v=20261220m: ocean + surf rebuilt as a shoreline-following mesh.
+  // The old flat PlaneGeometry(54,150) ended in straight rectangular edges (z=-51 / z=99 / x=-66)
+  // that cut across the beach and the grassy headlands. Now every row of the mesh follows the
+  // natural waterline (where the rendered terrain crosses sea level), and the outer edges sit
+  // far outside the terrain, so no raw rectangle or white corner can ever show.
+  const SEA_Y = -0.28;
   const oceanTex = makeOceanTexture();
-  const oceanGeo = new THREE.PlaneGeometry(54, 150, 12, 24);
-  oceanGeo.rotateX(-Math.PI / 2);
+  oceanTex.wrapS = THREE.RepeatWrapping;
+  oceanTex.repeat.set(1, 1);
+  const seaZ0 = -120, seaZ1 = 300, seaStep = 1.5, seaWest = -186;
+  const LVL = -0.52; // visual waterline: the old cove plane ended at x=-66 over a shallow shelf; keep the dry sand beach
+  const shoreAt = (z) => {
+    // Find the LAST (easternmost) crossing from underwater to dry land, west -> east.
+    // Rows that never dip below sea level have no water at all (shore pushed to the far west edge).
+    let prevX = seaWest, prevH = getHeight(seaWest, z);
+    let found = null;
+    for (let x = seaWest + 0.5; x <= -30; x += 0.5) {
+      const h = getHeight(x, z);
+      if (h >= LVL && prevH < LVL) {
+        const t = (LVL - prevH) / Math.max(1e-5, h - prevH);
+        found = prevX + (x - prevX) * t;
+      }
+      prevX = x; prevH = h;
+    }
+    if (found === null) return prevH < LVL ? -30 : seaWest;
+    return found;
+  };
+  const rows = [];
+  for (let z = seaZ0; z <= seaZ1 + 1e-6; z += seaStep) {
+    const raw = shoreAt(z);
+    rows.push({ z, raw });
+  }
+  // smooth the shoreline a little so it reads as a natural coast, never inland of the true waterline by more than ~0.3
+  for (let pass = 0; pass < 2; pass++) {
+    const src = rows.map((r) => r.raw);
+    rows.forEach((r, i) => {
+      const a = src[Math.max(0, i - 1)], b = src[i], c = src[Math.min(rows.length - 1, i + 1)];
+      if (Math.abs(a - b) > 6 || Math.abs(c - b) > 6) return;
+      r.raw = (a + 2 * b + c) / 4;
+    });
+  }
+  rows.forEach((r) => { r.shore = r.raw + 0.6; }); // tuck the edge slightly under the wet sand
+  const oceanPos = [], oceanUv = [], oceanIdx = [];
+  rows.forEach((r, i) => {
+    oceanPos.push(seaWest, 0, r.z, r.shore, 0, r.z);
+    oceanUv.push(r.shore - seaWest, (r.z - seaZ0) / 40, 0, (r.z - seaZ0) / 40);
+    if (i > 0) {
+      const a = (i - 1) * 2, b = a + 1, c = i * 2, d = c + 1;
+      oceanIdx.push(a, c, b, b, c, d);
+    }
+  });
+  const oceanGeo = new THREE.BufferGeometry();
+  oceanGeo.setAttribute('position', new THREE.Float32BufferAttribute(oceanPos, 3));
+  oceanGeo.setAttribute('uv', new THREE.Float32BufferAttribute(oceanUv, 2));
+  oceanGeo.setIndex(oceanIdx);
+  oceanGeo.computeVertexNormals();
   const oceanMat = new THREE.MeshStandardMaterial({
     map: oceanTex,
     roughness: 0.22,
     metalness: 0.14,
     transparent: true,
-    opacity: 0.90
+    opacity: 0.90,
+    side: THREE.DoubleSide
   });
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-  oceanMesh.position.set(-93, -0.28, 24);
+  oceanMesh.position.set(0, SEA_Y, 0);
   oceanMesh.receiveShadow = true;
   coveGroup.add(oceanMesh);
 
-  // White surf foam strip gently lapping along the beach edge (x ~ -66.5)
-  const foamGeo = new THREE.PlaneGeometry(3.2, 130);
-  foamGeo.rotateX(-Math.PI / 2);
-  const foamMat = new THREE.MeshBasicMaterial({ color: 0xeafaff, transparent: true, opacity: 0.55, depthWrite: false });
+  // v16: animated painterly rippling water. Dual-scrolling wave height texture -> normals,
+  // shallow turquoise near the shore grading to deep cove blue offshore, moving sun shimmer,
+  // and soft shoreline foam that breathes in and out. Same single draw call as before.
+  const waveTex = makeWaveHeightTexture();
+  const uWaterTime = { value: 0 };
+  oceanMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaterTime = uWaterTime;
+    shader.uniforms.uWaveTex = { value: waveTex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWaterWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWaterWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWaterWPos;
+uniform float uWaterTime;
+uniform sampler2D uWaveTex;
+float waveH(vec2 p) {
+  float a = texture2D(uWaveTex, p * 0.085 + vec2(uWaterTime * 0.021, uWaterTime * 0.013)).r;
+  float b = texture2D(uWaveTex, p * 0.16 + vec2(-uWaterTime * 0.017, uWaterTime * 0.026)).r;
+  float c = texture2D(uWaveTex, p * 0.31 + vec2(uWaterTime * 0.03, -uWaterTime * 0.02)).r;
+  return a * 0.5 + b * 0.32 + c * 0.18;
+}`)
+      .replace('#include <map_fragment>', `#ifdef USE_MAP
+  float shoreM = vMapUv.x; // metres from the shoreline
+  float shoreD = 1.0 - clamp(shoreM / 45.0, 0.0, 1.0); // 1 = shoreline, 0 = far offshore
+  vec3 deepCol = vec3(0.035, 0.20, 0.36);
+  vec3 midCol = vec3(0.07, 0.40, 0.55);
+  vec3 shallowCol = vec3(0.22, 0.66, 0.66);
+  vec3 wcol = mix(deepCol, midCol, smoothstep(0.15, 0.7, shoreD));
+  wcol = mix(wcol, shallowCol, smoothstep(0.7, 0.98, shoreD));
+  float hgt = waveH(vWaterWPos.xz);
+  // painterly ripple bands
+  float band = smoothstep(0.52, 0.62, hgt) * (1.0 - smoothstep(0.66, 0.78, hgt));
+  wcol += band * vec3(0.10, 0.16, 0.16);
+  wcol *= 0.9 + hgt * 0.2;
+  // painted ripple strokes: thin bright crests following the wave field, drifting with time
+  float crest = smoothstep(0.60, 0.70, hgt) * (1.0 - smoothstep(0.72, 0.84, hgt));
+  float stroke = texture2D(uWaveTex, vWaterWPos.xz * 0.22 + vec2(uWaterTime * 0.012, -uWaterTime * 0.009)).r;
+  wcol += crest * (0.10 + 0.16 * stroke) * vec3(0.55, 0.85, 0.85);
+  float trough = 1.0 - smoothstep(0.30, 0.46, hgt);
+  wcol *= 1.0 - trough * 0.16;
+  // animated shoreline foam: soft band hugging the waterline, moving with the surf
+  float surf = sin(uWaterTime * 1.3 + vWaterWPos.z * 0.35) * 0.45 + sin(uWaterTime * 0.9 - vWaterWPos.z * 0.17) * 0.3;
+  float foamEdge = 1.3 + surf;
+  float foam = (1.0 - smoothstep(foamEdge, foamEdge + 1.4, shoreM)) * (0.65 + 0.35 * texture2D(uWaveTex, vWaterWPos.xz * 0.25 + vec2(0.0, uWaterTime * 0.03)).r);
+  float foamLine2 = smoothstep(0.7, 0.0, abs(shoreM - (4.2 + surf * 1.6))) * 0.3;
+  wcol = mix(wcol, vec3(0.93, 0.97, 0.96), clamp(foam + foamLine2, 0.0, 0.9));
+  diffuseColor.rgb = wcol;
+  diffuseColor.a = mix(0.97, 0.78, 1.0 - smoothstep(0.0, 3.0, shoreM));
+#endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  {
+    vec2 wp = vWaterWPos.xz;
+    float e = 0.35;
+    float hx = waveH(wp + vec2(e, 0.0)) - waveH(wp - vec2(e, 0.0));
+    float hz = waveH(wp + vec2(0.0, e)) - waveH(wp - vec2(0.0, e));
+    vec3 wn = normalize(vec3(-hx * 2.2, 1.0, -hz * 2.2));
+    normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.0)).xyz), 0.85));
+  }`);
+    oceanMat.roughness = 0.12;
+    oceanMat.metalness = 0.05;
+  };
+  oceanMat.customProgramCacheKey = () => 'painterly-water-v16';
+
+  // Soft surf foam ribbon that follows the same shoreline; fades out at both edges (no hard white rectangle)
+  const foamPos = [], foamCol = [], foamIdx = [];
+  rows.forEach((r, i) => {
+    const wob = Math.sin(r.z * 0.37) * 0.35 + Math.sin(r.z * 0.11) * 0.4;
+    const inner = r.shore + 0.9 + wob;     // up the wet sand
+    const outer = r.shore - 2.6 + wob * 0.5; // into the shallows
+    foamPos.push(outer, 0, r.z, r.shore - 0.4, 0, r.z, inner, 0, r.z);
+    foamCol.push(0.0, 0.0, 0.0,  0.62, 0.62, 0.62,  0.0, 0.0, 0.0);
+    if (i > 0) {
+      const a = (i - 1) * 3, b = i * 3;
+      foamIdx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+    }
+  });
+  const foamGeo = new THREE.BufferGeometry();
+  foamGeo.setAttribute('position', new THREE.Float32BufferAttribute(foamPos, 3));
+  foamGeo.setAttribute('color', new THREE.Float32BufferAttribute(foamCol, 4));
+  foamGeo.setIndex(foamIdx);
+  foamGeo.computeVertexNormals();
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xeafaff, transparent: true, opacity: 0.7, depthWrite: false, vertexColors: true, side: THREE.DoubleSide });
+  foamMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.a *= vColor.r;'); };
   const foamMesh = new THREE.Mesh(foamGeo, foamMat);
-  foamMesh.position.set(-66.8, -0.20, 24);
+  foamMesh.position.set(0, SEA_Y + 0.05, 0);
+  foamMesh.renderOrder = 2;
   coveGroup.add(foamMesh);
 
   // Merged Cove Wooden Fishing Pier, Driftwood, Coastal Rocks & Dock Lantern (1 draw call!)
@@ -131,8 +294,8 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
   cb.box(0xffd278, 0.24, 0.30, 0.24, -60.8, 2.62, dockZ - 1.32);
 
   // Weathered driftwood logs & coastal tidepool rocks along beach
-  cb.cyl(0x8e7c64, 0.18, 0.24, 3.8, 7, -61.5, getHeight(-61.5, 13.5) + 0.15, 13.5, 0, 0.4, Math.PI / 2);
-  cb.cyl(0x7c6b56, 0.15, 0.20, 3.1, 7, -62.2, getHeight(-62.2, 34.5) + 0.14, 34.5, 0, -0.5, Math.PI / 2);
+  cb.cyl(0x8e7c64, 0.18, 0.24, 3.8, 7, -61.5, getHeight(-61.5, 13.5) + 0.02, 13.5, 0, 0.4, Math.PI / 2);
+  cb.cyl(0x7c6b56, 0.15, 0.20, 3.1, 7, -62.2, getHeight(-62.2, 34.5) + 0.01, 34.5, 0, -0.5, Math.PI / 2);
   cb.cyl(0x6c6e6b, 0.85, 1.15, 0.95, 7, -64.5, -0.05, 8.5);
   cb.cyl(0x5c605e, 1.05, 1.35, 1.15, 7, -65.2, 0.02, 38.5);
   cb.build(coveGroup, true, true);
@@ -422,8 +585,7 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
   function update(dt, elapsed, heroPos) {
     // Distance culling so distant zones cost 0 draw calls & 0 tris!
     if (heroPos) {
-      const dCove = Math.hypot(heroPos.x - (-64), heroPos.z - 24);
-      coveGroup.visible = dCove < 68;
+      coveGroup.visible = true; // ocean must never pop out along the western coast
       const dYard = Math.hypot(heroPos.x - yc.x, heroPos.z - yc.z);
       yardGroup.visible = dYard < 64;
       const dBracken = Math.hypot(heroPos.x - cagePos.x, heroPos.z - cagePos.z);
@@ -434,8 +596,9 @@ export function buildOverlandZones(scene, collision, getHeight, breakables) {
 
     // Gentle ocean surf & bobbing rowboat animation
     if (coveGroup.visible) {
-      oceanMesh.position.y = -0.28 + Math.sin(elapsed * 1.4) * 0.04;
-      foamMesh.position.x = -66.8 + Math.sin(elapsed * 1.7) * 0.55;
+      oceanMesh.position.y = SEA_Y + Math.sin(elapsed * 1.4) * 0.04;
+      uWaterTime.value = elapsed;
+      foamMesh.position.x = Math.sin(elapsed * 1.7) * 0.35;
       foamMat.opacity = 0.42 + Math.sin(elapsed * 1.7) * 0.16;
       boatGroup.position.y = -0.18 + Math.sin(elapsed * 1.9) * 0.05;
       boatGroup.rotation.z = Math.sin(elapsed * 1.4) * 0.05;

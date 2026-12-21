@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
+import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220l';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220m';
 
 // Floating combat damage number sprite helper (e.g. "-6 🐾")
 function spawnFloatingDamage(scene, pool, x, y, z, text) {
@@ -27,7 +28,7 @@ function spawnFloatingDamage(scene, pool, x, y, z, text) {
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220l');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220m');
   const cloned = SkeletonUtils.clone(gltf.scene);
   const norm = normalizeModel(cloned, 0.74);
   norm.traverse((c) => {
@@ -83,12 +84,14 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     mound.position.y = 0.08;
     mound.receiveShadow = true;
     grp.add(mound);
+    const pebGeos = [];
     for (const [px, pz, sc] of [[0.48, 0.22, 1.0], [-0.42, 0.34, 0.85], [0.18, -0.46, 0.9]]) {
-      const peb = new THREE.Mesh(pebbleGeo, pebbleMat);
-      peb.position.set(px, 0.07, pz);
-      peb.scale.setScalar(sc);
-      grp.add(peb);
+      const pg = pebbleGeo.index ? pebbleGeo.toNonIndexed() : pebbleGeo.clone();
+      pg.scale(sc, sc, sc);
+      pg.translate(px, 0.07, pz);
+      pebGeos.push(pg);
     }
+    grp.add(new THREE.Mesh(mergeGeometries(pebGeos, false), pebbleMat));
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.06;
     ring.visible = false;

@@ -156,7 +156,7 @@ export const ITEMS = {
     atk: 0,
     def: 3,
     price: 140,
-    desc: 'Layered gilded steel shoulder plates and breastplate forged at Home Hollows Smithy.'
+    desc: 'Layered gilded steel shoulder plates and breastplate forged by Ben.'
   },
   goblin_cleaver: {
     id: 'goblin_cleaver',
@@ -280,7 +280,7 @@ export const POUR_FARM_NPCS = [
       ],
       saved: [
         "You saved the barn! Quick thinking, kid. When you're ready to stretch your legs, follow the south trail down Hogback Road to Aaron's Training Yard—watch for goblins and wolves in the woods.",
-        "And if you head further south later, Shanlee's animal sanctuary is down that way—she's been looking for someone brave enough to help rescue Maggie and the other animals."
+        "And if you head further south later, Shanlee's companion post is down that way—she's been looking for someone brave enough to help rescue Maggie and the other animals."
       ]
     }
   },
@@ -387,17 +387,17 @@ export const POUR_FARM_NPCS = [
       ],
       saved: [
         "Heard you saved Ed's barn and fought your way down Hogback Road. Step up to the straw dummies for Dummy Trial I—5 hits and I'll sign off on your form.",
-        "South past this yard is the road to Shanlee's Animal Sanctuary and Home Hollows Village. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
+        "South past this yard is the road to Shanlee's Companion Post and Home Hollows Village. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
       ],
       trialDone: [
-        "By the book, you passed. The book is very forgiving. Keep your blade sharp—follow Bracken Trail southwest past this yard to Bracken Hollow and Shanlee's Animal Sanctuary."
+        "By the book, you passed. The book is very forgiving. Keep your blade sharp—follow Bracken Trail southwest past this yard to Bracken Hollow and Shanlee's Companion Post."
       ]
     }
   },
   {
     id: 'shanlee',
     name: 'Shanlee',
-    role: 'Animal Talker · Sanctuary Keeper',
+    role: 'Animal Talker · Companion Post Keeper',
     portrait: './assets/portraits/shanlee.webp',
     model: './assets/models/shanlee.glb',
     x: -32.5,
@@ -418,7 +418,7 @@ export const POUR_FARM_NPCS = [
   {
     id: 'lucas',
     name: 'Lucas',
-    role: 'General Store & Apothecary · Home Hollows',
+    role: 'Plumber & Fixer · Trading Post · Home Hollows',
     portrait: './assets/portraits/lucas.webp',
     model: './assets/models/eddie.glb',
     x: 25.41,
@@ -429,7 +429,7 @@ export const POUR_FARM_NPCS = [
     height: 1.78,
     dialogue: {
       start: [
-        "Welcome inside Lucas's General Store! Shelves are stocked with crisp Farm Apples, Healing Potions, and a sturdy Ranger Hooded Cap if you've saved the coin.",
+        "Welcome to my trading post. Shelves are stocked with crisp Farm Apples, Healing Potions, and a sturdy Ranger Hooded Cap if you've saved the coin.",
         "Word from the east trail is a blueish-white spotted mare named Murphy got her lead rope snagged in Ridgeback Ravine—bring a Farm Apple to earn her trust once you cut her free!"
       ]
     }
@@ -437,7 +437,7 @@ export const POUR_FARM_NPCS = [
   {
     id: 'ben',
     name: 'Ben',
-    role: 'Master Blacksmith · Home Hollows Smithy',
+    role: 'Master Blacksmith · Forge',
     portrait: './assets/portraits/ben.webp',
     model: './assets/models/aaron.glb',
     x: 44.57,
@@ -448,7 +448,7 @@ export const POUR_FARM_NPCS = [
     height: 1.82,
     dialogue: {
       start: [
-        "Somebody's got to fix whatever you break—and forge you real steel when you've earned the coin. Welcome to Home Hollows Smithy.",
+        "Somebody's got to fix whatever you break—and forge you real steel when you've earned the coin. Welcome to my forge.",
         "Every blade and shield on my rack is hand-forged to last: an Ironbound Heater Shield, Gilded Plate Pauldrons, and my Knight's Steel Greatsword."
       ]
     }
@@ -462,7 +462,7 @@ export const POUR_FARM_NPCS = [
 // - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
   worldHalf: 110,
-  playBounds: { minX: -63, maxX: 124, minZ: -29, maxZ: 226 },
+  playBounds: { minX: -72.5, maxX: 124, minZ: -29, maxZ: 226 },
   ravineApple:  { x: 56.5, z: 209.5 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
@@ -499,7 +499,7 @@ export const DISCOVERY_ZONES = [
   { id: 'hogbackWoods', name: 'Hogback Woods',         x: 22.0,  z: 64.0,  r: 22.0, startDiscovered: false },
   { id: 'trainingYard',     name: "Aaron's Training Yard",    x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false },
   { id: 'brackenHollow',    name: 'Bracken Hollow',           x: -18.0, z: 162.0, r: 16.0, startDiscovered: false },
-  { id: 'shanleeSanctuary', name: "Shanlee's Sanctuary",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false },
+  { id: 'shanleeSanctuary', name: "Shanlee's Companion Post",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false },
   { id: 'homeHollows',      name: 'Home Hollows Village',     x: 36.0,  z: 198.0, r: 19.5, startDiscovered: false },
   { id: 'ridgebackRavine',  name: 'Ridgeback Ravine',         x: 66.0,  z: 212.0, r: 15.5, startDiscovered: false }
 ];

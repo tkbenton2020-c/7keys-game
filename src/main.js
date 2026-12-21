@@ -1,13 +1,14 @@
-import { applyMountedRiderPose } from './anim.js?v=20261220l';
+import { applyMountedRiderPose } from './anim.js?v=20261220m';
+import { createSceneManager } from './scenes.js?v=20261220m';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220l';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220l';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220l';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220l';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220l';
-import { sfx } from './audio.js?v=20261220l';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220l';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220m';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220m';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220m';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261220m';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220m';
+import { sfx } from './audio.js?v=20261220m';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220m';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -89,6 +90,7 @@ const state = {
   unlockedCompanions: { maggie: false, murphy: false, hawk: false },
   activeCompanion: null,
   dugSecrets: {},
+  currentScene: 'pour_farm',
   discovered: { pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, brackenHollow: false, shanleeSanctuary: false, homeHollows: false, ridgebackRavine: false },
   combineFirst: null,
   companionId: null,
@@ -147,6 +149,7 @@ scene.add(fillLight);
 const heroRoot = new THREE.Group();
 heroRoot.position.set(state.hero.x, 0, state.hero.z);
 heroRoot.rotation.y = state.hero.yaw;
+heroRoot.userData.isHeroRoot = true;
 scene.add(heroRoot);
 
 let heroMeshGroup = null;
@@ -562,7 +565,7 @@ function getCurrentLocationLabel() {
   if (state.hero.x > 76 && state.hero.z > 200) return 'Eagle Ridge Pass';
   if (state.hero.x > 52 && state.hero.z > 196) return 'Ridgeback Ravine';
   if (state.hero.x > 16 && state.hero.z > 178) return 'Home Hollows Village';
-  if (state.hero.z > 180) return "Shanlee's Sanctuary";
+  if (state.hero.z > 180) return "Shanlee's Companion Post";
   if (state.hero.z > 142) return 'Bracken Hollow';
   if (state.hero.x < -30 && state.hero.z < 64) return 'Pour Farm Cove';
   if (state.hero.z > 100) return "Aaron's Training Yard";
@@ -572,7 +575,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220l',
+    version: '20261220m',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -586,6 +589,7 @@ function buildSavePayload() {
     chest: { ...state.chest },
     equipped: { ...state.equipped },
     discovered: { ...state.discovered },
+    currentScene: state.currentScene || 'pour_farm',
     quest: { ...state.quest },
     unlockedCompanions: { ...state.unlockedCompanions },
     activeCompanion: state.activeCompanion,
@@ -647,10 +651,11 @@ async function loadGameFromSlot(slotId) {
     heroEquipMgr.syncEquipment(state.equipped);
   }
 
+  if (data.currentScene) applyScene(data.currentScene);
   state.hero.x = data.hero ? data.hero.x : LANDMARKS.spawn.x;
   state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
   state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
-  const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
+  const ty = world ? getWalkHeight(state.hero.x, state.hero.z) : 0;
   heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.48 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
@@ -776,7 +781,7 @@ function setActiveCompanion(compId) {
     showToast('🐕 Maggie is now your active companion! (1 animal at a time)', 2600);
   } else {
     sfx.ui();
-    showToast('🏡 Companion is resting safely at Shanlee\'s Sanctuary.', 2200);
+    showToast('🏡 Companion is resting safely at Shanlee\'s Companion Post.', 2200);
   }
   autoSaveGame();
   if (companionModal && !companionModal.classList.contains('hidden')) renderCompanionModal();
@@ -838,7 +843,7 @@ function renderShopModal() {
   if (shopGoldLbl) shopGoldLbl.textContent = '🪙 ' + state.gold + ' Gold';
   shopList.innerHTML = '';
   const itemsList = activeShopVendor === 'lucas' ? LUCAS_SHOP_ITEMS : (activeShopVendor === 'ben' ? BEN_SHOP_ITEMS : AARON_SHOP_ITEMS);
-  if (shopTitle) shopTitle.textContent = activeShopVendor === 'lucas' ? '🛒 Lucas\'s General Store' : (activeShopVendor === 'ben' ? '⚒️ Ben\'s Village Smithy' : '🧪 Aaron\'s Training Supplies');
+  if (shopTitle) shopTitle.textContent = activeShopVendor === 'lucas' ? '🛒 Lucas\'s Trading Post' : (activeShopVendor === 'ben' ? '⚒️ Ben\'s Forge' : '🧪 Aaron\'s Training Supplies');
   for (const id of itemsList) {
     const def = ITEMS[id];
     if (!def) continue;
@@ -889,9 +894,9 @@ function damageHero(amount) {
   if (state.hp <= 0) {
     if (hasItem('healing_potion')) {
       removeItem('healing_potion', 1);
-      state.hp = state.maxHp;
+      state.hp = Math.max(1, Math.ceil(state.maxHp * 0.5));
       sfx.potion();
-      showToast('🧪 Healing Potion used automatically! Full health restored.');
+      showToast('🧪 Healing Potion used automatically — half health restored.');
     } else {
       state.hp = state.maxHp;
       state.hero.x = LANDMARKS.spawn.x;
@@ -974,7 +979,7 @@ function renderDialogue() {
     const isShop = npc.id === 'aaron' || npc.id === 'lucas' || npc.id === 'ben';
     dlgShop.classList.toggle('hidden', !isShop);
     if (npc.id === 'aaron') { dlgShop.textContent = '🧪 Training Supplies'; activeShopVendor = 'aaron'; }
-    else if (npc.id === 'lucas') { dlgShop.textContent = '🛒 General Store'; activeShopVendor = 'lucas'; }
+    else if (npc.id === 'lucas') { dlgShop.textContent = '🛒 Trading Post'; activeShopVendor = 'lucas'; }
     else if (npc.id === 'ben') { dlgShop.textContent = '⚒️ Smithy Armory'; activeShopVendor = 'ben'; }
   }
   if (dlgCompanions) dlgCompanions.classList.toggle('hidden', npc.id !== 'shanlee');
@@ -1310,7 +1315,7 @@ function interactWith(target) {
   if (target.type === 'door') {
     const opened = world.toggleDoor(target.doorId);
     sfx.door(opened);
-    const name = target.doorId === 'barn' ? 'Barn doors' : (target.doorId === 'village_store' ? 'General Store door' : (target.doorId === 'village_smithy' ? 'Smithy door' : 'Farmhouse door'));
+    const name = target.doorId === 'barn' ? 'Barn doors' : (target.doorId === 'village_store' ? 'Trading Post door' : (target.doorId === 'village_smithy' ? 'Smithy door' : 'Farmhouse door'));
     showToast(opened ? (name + ' opened — step right inside!') : (name + ' closed.'), 2200);
     return;
   }
@@ -1757,7 +1762,7 @@ const camTarget = new THREE.Vector3(state.hero.x, 1.05, state.hero.z);
 function updateCamera(dt, instant = false) {
   const z = state.zoomDist;
   const lerp = instant ? 1 : Math.min(1, dt * 8.0);
-  const heroY = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
+  const heroY = world ? getWalkHeight(state.hero.x, state.hero.z) : 0;
   camTarget.x += (state.hero.x - camTarget.x) * lerp;
   camTarget.y += (heroY - camTarget.y) * lerp;
   camTarget.z += (state.hero.z - camTarget.z) * lerp;
@@ -1839,6 +1844,48 @@ function findNearestInteractable() {
   return best;
 }
 
+
+const SCENE_TITLES = {
+  pour_farm: 'Pour Farm & Cove',
+  training_woods: 'Training Yard & Bracken Hollow',
+  home_hollows: 'Home Hollows Village',
+  ridgeback: 'Ridgeback Ravine & Eagle Ridge'
+};
+let sceneTransitioning = false;
+function applyScene(id) {
+  if (!window.__sceneMgr) return;
+  state.currentScene = id;
+  window.__sceneMgr.setScene(id);
+}
+function transitionToScene(id, x, z, yaw) {
+  if (sceneTransitioning || !window.__sceneMgr || id === state.currentScene) return;
+  sceneTransitioning = true;
+  const fade = document.getElementById('scene-fade');
+  const title = document.getElementById('scene-title');
+  if (fade) fade.style.opacity = '1';
+  setTimeout(() => {
+    applyScene(id);
+    state.hero.x = x; state.hero.z = z;
+    if (typeof yaw === 'number') state.hero.yaw = yaw;
+    const ty = getWalkHeight(x, z);
+    heroRoot.position.set(x, ty, z);
+    if (title) { title.textContent = SCENE_TITLES[id] || id; title.style.opacity = '1'; }
+    if (fade) fade.style.opacity = '0';
+    setTimeout(() => { if (title) title.style.opacity = '0'; sceneTransitioning = false; }, 900);
+  }, 360);
+}
+function checkSceneGates() {
+  if (!state.started || sceneTransitioning) return;
+  const x = state.hero.x, z = state.hero.z;
+  const sc = state.currentScene || 'pour_farm';
+  if (sc === 'pour_farm' && z > 46 && x > -2 && x < 20) transitionToScene('training_woods', 8, 56, Math.PI);
+  else if (sc === 'training_woods' && z < 50 && x > -4 && x < 22) transitionToScene('pour_farm', 9, 40, 0);
+  else if (sc === 'training_woods' && z > 186 && x > 6) transitionToScene('home_hollows', 22, 196, -Math.PI / 2);
+  else if (sc === 'home_hollows' && x < 14 && z > 184) transitionToScene('training_woods', 4, 176, Math.PI);
+  else if (sc === 'home_hollows' && x > 54 && z > 198) transitionToScene('ridgeback', 60, 210, -Math.PI / 2);
+  else if (sc === 'ridgeback' && x < 56) transitionToScene('home_hollows', 50, 206, Math.PI / 2);
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
@@ -1880,8 +1927,17 @@ function animate() {
     const wz = (rightZ * nx - fwdZ * ny) * clamped;
     const speed = isAttacking ? (state.mounted ? 5.5 : 2.4) : (state.mounted ? 12.4 : 7.4);
     const res = world.collision.resolve(state.hero.x + wx * speed * simDt, state.hero.z + wz * speed * simDt, 0.55);
+    // Keep the hero out of the deep cove water, but let them walk the dock and leave it again.
+    if (isDeepCoveWater(res.x, res.z) && !isDeepCoveWater(state.hero.x, state.hero.z)) {
+      const rx = world.collision.resolve(res.x, state.hero.z, 0.55);
+      const rz = world.collision.resolve(state.hero.x, res.z, 0.55);
+      if (!isDeepCoveWater(rx.x, rx.z)) { res.x = rx.x; res.z = rx.z; }
+      else if (!isDeepCoveWater(rz.x, rz.z)) { res.x = rz.x; res.z = rz.z; }
+      else { res.x = state.hero.x; res.z = state.hero.z; }
+    }
     state.hero.x = res.x;
     state.hero.z = res.z;
+    checkSceneGates();
     state.hero.moving = true;
     const targetYaw = Math.atan2(wx, wz);
     let diff = targetYaw - state.hero.yaw;
@@ -1894,7 +1950,7 @@ function animate() {
     if (!isAttacking) setHeroAnim('idle');
   }
 
-  const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
+  const hy = world ? getWalkHeight(state.hero.x, state.hero.z) : 0;
   const seatBack = state.mounted ? -0.24 : 0;
   heroRoot.position.set(state.hero.x + Math.sin(state.hero.yaw) * seatBack, hy + (state.mounted ? 0.48 : 0), state.hero.z + Math.cos(state.hero.yaw) * seatBack);
   heroRoot.rotation.y = state.hero.yaw;
@@ -1994,6 +2050,12 @@ async function boot() {
     loadHeroModel('male')
   ]);
   world = builtWorld;
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.geometry.groups || o.geometry.groups.length < 2) return;
+    if (Array.isArray(o.material)) return;
+    o.geometry.clearGroups();
+  });
+  window.__sceneMgr = createSceneManager(scene);
   worldReady = true;
   btnPlay.textContent = hasAnySave() ? 'New Game' : 'Enter Pour Farm';
   updateTitleContinueBtn();
@@ -2008,6 +2070,9 @@ async function boot() {
   }
 
   window.__7KEYS_DEBUG__ = {
+    setScene: (id) => { applyScene(id); renderer.render(scene, camera); return window.__sceneMgr.active; },
+    transitionToScene,
+    sceneCounts: () => window.__sceneMgr.counts(),
     ready: true,
     getRenderInfo: () => ({
       calls: renderer.info.render.calls,
@@ -2098,7 +2163,7 @@ async function boot() {
     setDifficulty,
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
-      const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
+      const ty = world ? getWalkHeight(x, z) : 0;
       heroRoot.position.set(x, ty + (state.mounted ? 0.48 : 0), z); heroRoot.rotation.y = yaw;
       checkDiscoveryZones();
       checkDiscoveryZones();
