@@ -488,3 +488,95 @@ export function setupHumanoidAnimation(clonedRoot, gltfAnimations, includeCombat
 
 // Legacy no-op export kept for module compatibility (combat is now driven by full-body AnimationClips!)
 export function applyAttackSwing() {}
+
+// Apply a true seated-astride equestrian riding pose AFTER heroMixer.update(dt).
+// 100% bone-roll-agnostic: aims thighs outward on BOTH sides of Murphy, bends knees cleanly down to stirrups,
+// leans torso subtly forward, and places left hand on reins while keeping the right sword arm 100% free!
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _vCur = new THREE.Vector3();
+const _vTgt = new THREE.Vector3();
+const _qHeroW = new THREE.Quaternion();
+const _qParentW = new THREE.Quaternion();
+const _qParentInv = new THREE.Quaternion();
+const _qDeltaW = new THREE.Quaternion();
+
+function aimBoneInHeroSpace(bone, childBone, heroWorldQuat, heroDir) {
+  if (!bone || !childBone) return;
+  bone.updateMatrixWorld(true);
+  bone.getWorldPosition(_vA);
+  childBone.getWorldPosition(_vB);
+  _vCur.subVectors(_vB, _vA);
+  if (_vCur.lengthSq() < 1e-6) return;
+  _vCur.normalize();
+  _vTgt.copy(heroDir).normalize().applyQuaternion(heroWorldQuat);
+  _qDeltaW.setFromUnitVectors(_vCur, _vTgt);
+  if (bone.parent) bone.parent.getWorldQuaternion(_qParentW);
+  else _qParentW.identity();
+  _qParentInv.copy(_qParentW).invert();
+  bone.quaternion.premultiply(_qParentW).premultiply(_qDeltaW).premultiply(_qParentInv).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+function rotateBoneInHeroSpace(bone, heroWorldQuat, localAxis, angleRad) {
+  if (!bone || Math.abs(angleRad) < 1e-5) return;
+  bone.updateMatrixWorld(true);
+  _vTgt.copy(localAxis).normalize().applyQuaternion(heroWorldQuat);
+  _qDeltaW.setFromAxisAngle(_vTgt, angleRad);
+  if (bone.parent) bone.parent.getWorldQuaternion(_qParentW);
+  else _qParentW.identity();
+  _qParentInv.copy(_qParentW).invert();
+  bone.quaternion.premultiply(_qParentW).premultiply(_qDeltaW).premultiply(_qParentInv).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+export function applyMountedRiderPose(model, heroRoot, opts = {}) {
+  if (!model || !heroRoot) return;
+  let b = model.userData._riderBones;
+  if (!b) {
+    b = collectBoneMap(model);
+    model.userData._riderBones = b;
+  }
+  if (!b.LeftUpLeg || !b.RightUpLeg) return;
+
+  heroRoot.updateMatrixWorld(true);
+  heroRoot.getWorldQuaternion(_qHeroW);
+
+  // Determine hero's Left (+X in hero space) sign from hip-to-thigh rest positions
+  b.LeftUpLeg.getWorldPosition(_vA);
+  b.RightUpLeg.getWorldPosition(_vB);
+  _vCur.subVectors(_vA, _vB).applyQuaternion(_qHeroW.clone().invert());
+  const leftX = _vCur.x >= 0 ? 1 : -1;
+
+  const moving = !!opts.moving;
+  const attacking = !!opts.attacking;
+  const elapsed = opts.elapsed || 0;
+  const rock = moving ? Math.sin(elapsed * 12.5) * 0.045 : Math.sin(elapsed * 2.1) * 0.012;
+
+  // 1. Subtle confident equestrian forward lean on Spine (stays upright & strong while riding)
+  if (b.Spine && !attacking) {
+    rotateBoneInHeroSpace(b.Spine, _qHeroW, new THREE.Vector3(1, 0, 0), (moving ? 0.14 : 0.07) + rock);
+  }
+
+  // 2. Abduct BOTH thighs cleanly OUTWARD on both sides of Murphy's saddle + pitch forward!
+  //    leftX * 0.64 = wide outward spread clearing Murphy's barrel & saddle flaps cleanly
+  //    -0.50 Y, +0.58 Z = natural seated equestrian thigh angle
+  aimBoneInHeroSpace(b.LeftUpLeg, b.LeftLeg, _qHeroW, new THREE.Vector3(leftX * 0.66, -0.48, 0.58));
+  aimBoneInHeroSpace(b.RightUpLeg, b.RightLeg, _qHeroW, new THREE.Vector3(-leftX * 0.66, -0.48, 0.58));
+
+  // 3. Bend BOTH knees cleanly downward so shins hang along BOTH sides of Murphy & boots sit by the stirrups!
+  aimBoneInHeroSpace(b.LeftLeg, b.LeftFoot, _qHeroW, new THREE.Vector3(leftX * 0.16, -0.94, -0.30));
+  aimBoneInHeroSpace(b.RightLeg, b.RightFoot, _qHeroW, new THREE.Vector3(-leftX * 0.16, -0.94, -0.30));
+
+  // 4. Tilt boots gently forward/up as if resting in the stirrups
+  if (b.LeftFoot) rotateBoneInHeroSpace(b.LeftFoot, _qHeroW, new THREE.Vector3(1, 0, 0), -0.35);
+  if (b.RightFoot) rotateBoneInHeroSpace(b.RightFoot, _qHeroW, new THREE.Vector3(1, 0, 0), -0.35);
+
+  // 5. Left hand reaches forward holding reins near Murphy's pommel (Right sword arm stays 100% free!)
+  if (!attacking && b.LeftArm && b.LeftForeArm) {
+    aimBoneInHeroSpace(b.LeftArm, b.LeftForeArm, _qHeroW, new THREE.Vector3(leftX * 0.28, -0.76, 0.58));
+    if (b.LeftHand) {
+      aimBoneInHeroSpace(b.LeftForeArm, b.LeftHand, _qHeroW, new THREE.Vector3(-leftX * 0.14, -0.18, 0.97));
+    }
+  }
+}

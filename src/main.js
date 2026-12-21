@@ -1,12 +1,13 @@
+import { applyMountedRiderPose } from './anim.js?v=20261220k';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220j';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220j';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220j';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220j';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220j';
-import { sfx } from './audio.js?v=20261220j';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220j';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220k';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220k';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220k';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220k';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220k';
+import { sfx } from './audio.js?v=20261220k';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220k';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -255,6 +256,7 @@ slashVertMesh.visible = false;
 heroRoot.add(slashVertMesh);
 
 async function loadHeroModel(heroId) {
+  if (heroRoot && heroRoot.userData) heroRoot.userData._riderBones = null;
   const def = HEROES.find(h => h.id === heroId) || HEROES[0];
   state.heroId = def.id;
   state.hero.modelPath = def.model;
@@ -572,7 +574,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220j',
+    version: '20261220k',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -651,7 +653,7 @@ async function loadGameFromSlot(slotId) {
   state.hero.z = data.hero ? data.hero.z : LANDMARKS.spawn.z;
   state.hero.yaw = data.hero ? data.hero.yaw : 0.4;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.82 : 0), state.hero.z);
+  heroRoot.position.set(state.hero.x, ty + (state.mounted ? 0.48 : 0), state.hero.z);
   heroRoot.rotation.y = state.hero.yaw;
 
   if (world) {
@@ -1492,7 +1494,7 @@ function travelToLandmark(id) {
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
   const ty = world && world.getTerrainHeight ? world.getTerrainHeight(lm.tx, lm.tz) : 0;
-  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.82 : 0), lm.tz);
+  heroRoot.position.set(lm.tx, ty + (state.mounted ? 0.48 : 0), lm.tz);
   heroRoot.rotation.y = lm.tyaw;
   closeModals();
   updateCamera(1, true);
@@ -1831,7 +1833,7 @@ function animate() {
     const rightZ = -Math.sin(state.camYaw);
     const wx = (rightX * nx - fwdX * ny) * clamped;
     const wz = (rightZ * nx - fwdZ * ny) * clamped;
-    const speed = isAttacking ? 2.4 : 7.4;
+    const speed = isAttacking ? (state.mounted ? 5.5 : 2.4) : (state.mounted ? 12.4 : 7.4);
     const res = world.collision.resolve(state.hero.x + wx * speed * simDt, state.hero.z + wz * speed * simDt, 0.55);
     state.hero.x = res.x;
     state.hero.z = res.z;
@@ -1841,14 +1843,15 @@ function animate() {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     state.hero.yaw += diff * Math.min(1, simDt * (isAttacking ? 6 : 14));
-    if (!isAttacking) setHeroAnim(clamped > 0.65 ? 'run' : 'walk');
+    if (!isAttacking) setHeroAnim(state.mounted ? 'idle' : (clamped > 0.65 ? 'run' : 'walk'));
   } else {
     state.hero.moving = false;
     if (!isAttacking) setHeroAnim('idle');
   }
 
   const hy = world && world.getTerrainHeight ? world.getTerrainHeight(state.hero.x, state.hero.z) : 0;
-  heroRoot.position.set(state.hero.x, hy + (state.mounted ? 0.82 : 0), state.hero.z);
+  const seatBack = state.mounted ? -0.24 : 0;
+  heroRoot.position.set(state.hero.x + Math.sin(state.hero.yaw) * seatBack, hy + (state.mounted ? 0.48 : 0), state.hero.z + Math.cos(state.hero.yaw) * seatBack);
   heroRoot.rotation.y = state.hero.yaw;
   if (heroInvulnTimer > 0) heroInvulnTimer = Math.max(0, heroInvulnTimer - dt);
   if (state.started) checkDiscoveryZones();
@@ -1905,6 +1908,7 @@ function animate() {
   }
 
   if (heroMixer) heroMixer.update(simDt);
+  if (state.mounted && heroRoot) applyMountedRiderPose(heroRoot, heroRoot, { moving: state.hero.moving, attacking: attackTimer > 0, elapsed });
   const targetHeroIdle = heroActiveClip === 'idle' ? 1.0 : 0.0;
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
 
@@ -2039,7 +2043,7 @@ async function boot() {
     teleport: (x, z, yaw = state.hero.yaw) => {
       state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
       const ty = world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0;
-      heroRoot.position.set(x, ty + (state.mounted ? 0.82 : 0), z); heroRoot.rotation.y = yaw;
+      heroRoot.position.set(x, ty + (state.mounted ? 0.48 : 0), z); heroRoot.rotation.y = yaw;
       checkDiscoveryZones();
       checkDiscoveryZones();
       if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
@@ -2055,6 +2059,8 @@ async function boot() {
     openDialogue,
     advanceDialogue,
     damageHero,
+    setCamYaw: (y) => { state.camYaw = y; },
+    selectHero: async (id) => { state.heroId = id; await loadHeroModel(id); },
     setZoom: (d) => { state.zoomDist = Math.max(8.5, Math.min(22.0, d)); updateCamera(1, true); renderer.render(scene, camera); },
     rotateCamera: (dYaw, dPitch = 0) => { rotateCameraBy(dYaw, dPitch); updateCamera(1, true); renderer.render(scene, camera); },
     getCameraState: () => ({ yaw: +state.camYaw.toFixed(3), pitch: +state.camPitch.toFixed(3), zoomDist: +state.zoomDist.toFixed(2) }),

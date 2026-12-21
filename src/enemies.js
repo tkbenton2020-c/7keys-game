@@ -3,7 +3,7 @@
 // Visual windup telegraphs (rearing posture + model flash) on all difficulties; ground ring ONLY on Squire mode.
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { setupHumanoidAnimation } from './anim.js?v=20261220j';
+import { setupHumanoidAnimation } from './anim.js?v=20261220k';
 
 const ENEMY_SPAWNS = [
   // Encounter 1: North Hogback Clearing
@@ -70,8 +70,8 @@ function drawHpBar(bar, ratio) {
 
 export async function createEnemySystem(scene, collision, getHeight, loadGLTF, normalizeModel, breakables) {
   const [gobGltf, wolfGltf] = await Promise.all([
-    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220j'),
-    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220j')
+    loadGLTF('./assets/models/goblin_scavenger.glb?v=20261220k'),
+    loadGLTF('./assets/models/timberfang_wolf.glb?v=20261220k')
   ]);
 
   const squireRingGeo = new THREE.RingGeometry(0.95, 1.30, 20);

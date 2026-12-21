@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220j';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220k';
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220j');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220k');
   const cloned = SkeletonUtils.clone(gltf.scene);
   const norm = normalizeModel(cloned, 0.74);
   const root = new THREE.Group();
