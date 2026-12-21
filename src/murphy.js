@@ -1,7 +1,7 @@
 // Murphy — Custom Meshy 3D Blueish-White Appaloosa Spotted Mare (Saddle-Ready Mount + Gallop Animation)
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS } from './data.js?v=20261220k';
+import { LANDMARKS } from './data.js?v=20261220l';
 
 export function createMurphySystem(scene, getHeight, loadGLTF) {
   const root = new THREE.Group();
@@ -9,7 +9,7 @@ export function createMurphySystem(scene, getHeight, loadGLTF) {
   root.add(bodyHolder);
 
   if (loadGLTF) {
-    loadGLTF('./assets/models/murphy_meshy.glb?v=20261220k').then((gltf) => {
+    loadGLTF('./assets/models/murphy_meshy.glb?v=20261220l').then((gltf) => {
       const model = SkeletonUtils.clone(gltf.scene);
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
@@ -77,13 +77,16 @@ export function createMurphySystem(scene, getHeight, loadGLTF) {
   function update(dt, elapsed, heroPos, state, enemies, breakables, onCompanionKill, onHorseSound) {
     const rescued = !!(state.quest && state.quest.murphyRescued);
     if (!rescued) {
-      murphy.mode = 'trapped';
-      murphy.x = LANDMARKS.murphyBarricade.x + 2.6;
+      const ropeCut = !!(state.quest && state.quest.murphyRopeCut);
+      murphy.mode = ropeCut ? 'wary_trust' : 'trapped';
+      murphy.x = LANDMARKS.murphyBarricade.x + (ropeCut ? 1.8 : 2.6);
       murphy.z = LANDMARKS.murphyBarricade.z;
-      murphy.yaw = -Math.PI * 0.5 + Math.sin(elapsed * 1.4) * 0.12;
+      murphy.yaw = (ropeCut && heroPos)
+        ? Math.atan2(heroPos.x - murphy.x, heroPos.z - murphy.z)
+        : (-Math.PI * 0.5 + Math.sin(elapsed * 1.8) * 0.16);
       root.position.set(murphy.x, getHeight(murphy.x, murphy.z), murphy.z);
       root.rotation.y = murphy.yaw;
-      root.visible = Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) < 62;
+      root.visible = Math.hypot(heroPos.x - murphy.x, heroPos.z - murphy.z) < 75;
       applyGait(dt, 0, elapsed);
       return;
     }

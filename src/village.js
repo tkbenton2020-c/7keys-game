@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS } from './data.js?v=20261220k';
+import { LANDMARKS } from './data.js?v=20261220l';
 
 function colorGeom(geom, hex) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();

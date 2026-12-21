@@ -1,4 +1,4 @@
-import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220k';
+import { LANDMARKS, POUR_FARM_NPCS } from './data.js?v=20261220l';
 
 // Map projection covering the full continuous overland region (Ocean Cove -> Pour Farm -> Hogback Woods -> Aaron's Training Yard -> South Road)
 const MAP_MIN_X = -86;

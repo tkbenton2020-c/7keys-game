@@ -1,13 +1,13 @@
-import { applyMountedRiderPose } from './anim.js?v=20261220k';
+import { applyMountedRiderPose } from './anim.js?v=20261220l';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220k';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220k';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220k';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220k';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220k';
-import { sfx } from './audio.js?v=20261220k';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220k';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220l';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220l';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220l';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback } from './world.js?v=20261220l';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220l';
+import { sfx } from './audio.js?v=20261220l';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220l';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -78,11 +78,11 @@ const state = {
     modelPath: HEROES[0].model,
     moving: false
   },
-  backpack: { healing_potion: 2 },
+  backpack: { farm_apple: 2 },
   chest: {},
   equipped: { head: null, weapon: 'iron_short_sword', shield: null, armor: null, cloak: null },
   collected: { bucket: false, rope: false },
-  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, hawkRescued: false },
+  quest: { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieCrateUnlocked: false, maggieRescued: false, murphyRopeCut: false, murphyRescued: false, hawkRescued: false },
   secretsRevealed: {},
   secretsOpened: {},
   mounted: false,
@@ -404,12 +404,10 @@ function applySwordImpact() {
           state.quest.dummyTrialDone = true;
           state.xp += 50;
           state.gold += 15;
-          addItem('militia_oak_buckler', 1);
-          addItem('valley_scout_cloak', 1);
           updateHud();
           sfx.combine();
           autoSaveGame();
-          showToast('🎯 Dummy Trial I Passed! Earned 🛡️ Militia Oak Buckler & 🧥 Valley Scout Cloak! (+50 XP · +15g)', 4200);
+          showToast('🎯 Dummy Trial I Passed! Aaron signed off on your combat form. (+50 XP · +15g)', 3600);
         } else {
           showToast('🎯 Training Dummy hit! (' + state.quest.dummyHits + '/5)', 1400);
         }
@@ -430,16 +428,16 @@ function applySwordImpact() {
           state.gold += h.gold;
           if (state.xp >= state.level * 200) state.level++;
           let dropMsg = '';
-          if (h.kind === 'goblin' && !hasGearOwned('goblin_cleaver') && Math.random() < 0.42) {
-            addItem('goblin_cleaver', 1);
-            dropMsg = ' · Looted 🪓 Goblin Cleaver!';
-          } else if (h.kind === 'wolf' && !hasGearOwned('wolf_pelt_mantle') && Math.random() < 0.42) {
-            addItem('wolf_pelt_mantle', 1);
-            dropMsg = ' · Looted 🐺 Wolf-Pelt Mantle!';
+          if (h.isKeykeeper && !hasItem('brass_cage_key') && !state.quest.maggieCrateUnlocked && !state.quest.maggieRescued) {
+            addItem('brass_cage_key', 1);
+            dropMsg = ' · Looted 🔑 Brass Cage Key!';
+          } else if (Math.random() < 0.22) {
+            addItem('farm_apple', 1);
+            dropMsg = ' · Found 🍎 Farm Apple!';
           }
           updateHud();
           sfx.pickup();
-          showToast('⚔️ Defeated ' + h.name + '! +' + h.xp + ' XP · +' + h.gold + ' Gold' + dropMsg, 2800);
+          showToast('⚔️ Defeated ' + h.name + '! +' + h.xp + ' XP · +' + h.gold + ' Gold' + dropMsg, 3000);
         }
       }
     }
@@ -574,7 +572,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220k',
+    version: '20261220l',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -632,7 +630,7 @@ async function loadGameFromSlot(slotId) {
     pourFarm: true, cove: false, hogbackWoods: false, trainingYard: false, shanleeSanctuary: false, homeHollows: false,
     ...(data.discovered || {})
   };
-  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieRescued: false, murphyRescued: false, hawkRescued: false, ...(data.quest || {}) };
+  state.quest = { barnSaved: false, dummyHits: 0, dummyTrialDone: false, maggieCrateUnlocked: false, maggieRescued: false, murphyRopeCut: false, murphyRescued: false, hawkRescued: false, ...(data.quest || {}) };
   state.mounted = !!(data.mounted && data.activeCompanion === 'murphy');
   state.unlockedCompanions = { maggie: false, murphy: false, hawk: false, ...(data.unlockedCompanions || {}) };
   state.activeCompanion = data.activeCompanion || null;
@@ -659,15 +657,15 @@ async function loadGameFromSlot(slotId) {
   if (world) {
     if (world.syncPickups) world.syncPickups(state.collected);
     if (world.setDoorsState && data.doors) world.setDoorsState(data.doors);
-    if (world.overland && world.overland.setMaggieCageBroken) world.overland.setMaggieCageBroken(!!state.quest.maggieRescued);
-    if (world.village && world.village.setMurphyBarricadeBroken) world.village.setMurphyBarricadeBroken(!!state.quest.murphyRescued);
+    if (world.overland && world.overland.setMaggieCageBroken) world.overland.setMaggieCageBroken(!!(state.quest.maggieCrateUnlocked || state.quest.maggieRescued));
+    if (world.village && world.village.setMurphyBarricadeBroken) world.village.setMurphyBarricadeBroken(!!(state.quest.murphyRopeCut || state.quest.murphyRescued));
     if (world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero(state.hero);
     if (world.companions) {
       world.companions.syncDugSecrets(state.dugSecrets);
       if (state.activeCompanion === 'maggie') world.companions.teleportToHero(state.hero);
     }
     world.squireRingsGroup.visible = DIFFICULTIES[state.difficulty].helperRings;
-    world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
+    world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null, camera);
   }
 
   document.querySelectorAll('.diff-btn').forEach(btn => {
@@ -840,7 +838,7 @@ function renderShopModal() {
   if (shopGoldLbl) shopGoldLbl.textContent = '🪙 ' + state.gold + ' Gold';
   shopList.innerHTML = '';
   const itemsList = activeShopVendor === 'lucas' ? LUCAS_SHOP_ITEMS : (activeShopVendor === 'ben' ? BEN_SHOP_ITEMS : AARON_SHOP_ITEMS);
-  if (shopTitle) shopTitle.textContent = activeShopVendor === 'lucas' ? '🛒 Lucas\'s General Store' : (activeShopVendor === 'ben' ? '⚒️ Ben\'s Village Smithy' : '🛡️ Aaron\'s Quartermaster Gear');
+  if (shopTitle) shopTitle.textContent = activeShopVendor === 'lucas' ? '🛒 Lucas\'s General Store' : (activeShopVendor === 'ben' ? '⚒️ Ben\'s Village Smithy' : '🧪 Aaron\'s Training Supplies');
   for (const id of itemsList) {
     const def = ITEMS[id];
     if (!def) continue;
@@ -975,7 +973,7 @@ function renderDialogue() {
   if (dlgShop) {
     const isShop = npc.id === 'aaron' || npc.id === 'lucas' || npc.id === 'ben';
     dlgShop.classList.toggle('hidden', !isShop);
-    if (npc.id === 'aaron') { dlgShop.textContent = '🛡️ Quartermaster Gear'; activeShopVendor = 'aaron'; }
+    if (npc.id === 'aaron') { dlgShop.textContent = '🧪 Training Supplies'; activeShopVendor = 'aaron'; }
     else if (npc.id === 'lucas') { dlgShop.textContent = '🛒 General Store'; activeShopVendor = 'lucas'; }
     else if (npc.id === 'ben') { dlgShop.textContent = '⚒️ Smithy Armory'; activeShopVendor = 'ben'; }
   }
@@ -1230,41 +1228,72 @@ function interactWith(target) {
   if (target.type === 'murphy_barricade') {
     if (state.quest.murphyRescued) { showToast('Murphy is already rescued!'); return; }
     const rem = world && world.enemies ? world.enemies.countAliveInGroup('ravine_ambush') : 0;
-    if (rem > 0) { showToast('⚔️ Defeat the ' + rem + ' ambush enemies in Ridgeback Ravine first!', 2400); return; }
+    if (!state.quest.murphyRopeCut) {
+      if (rem > 0) {
+        sfx.horseWhinny();
+        showToast('🐎 Murphy is too spooked while ' + rem + ' wolves & goblins are circling—drive them off first!', 3000);
+        return;
+      }
+      state.quest.murphyRopeCut = true;
+      if (world && world.village) world.village.setMurphyBarricadeBroken(true);
+      if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.murphyBarricade.x, 1.6, LANDMARKS.murphyBarricade.z, 'wood', 14);
+      sfx.breakWood();
+      sfx.horseWhinny();
+      updateHud();
+      autoSaveGame();
+      showToast('✂️ Cut Murphy\'s snagged lead rope! She steps back warily—offer her a 🍎 Farm Apple to earn her trust!', 4200);
+      return;
+    }
+    // Step 3: Earn Murphy's trust with a Farm Apple!
+    if (!hasItem('farm_apple')) {
+      sfx.horseWhinny();
+      showToast('🍎 Murphy is free, but still nervous around strangers. Offer her a Farm Apple to earn her trust! (Wild apple basket at ravine entrance)', 4000);
+      return;
+    }
+    removeItem('farm_apple', 1);
     state.quest.murphyRescued = true;
     state.unlockedCompanions.murphy = true;
     state.activeCompanion = 'murphy';
     state.xp += 100;
     if (state.xp >= state.level * 200) state.level++;
-    if (world && world.village) world.village.setMurphyBarricadeBroken(true);
-    if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.murphyBarricade.x, 1.8, LANDMARKS.murphyBarricade.z, 'wood', 16);
     if (world && world.murphy) world.murphy.teleportToHero(state.hero);
     sfx.horseWhinny();
     sfx.combine();
     updateHud();
     autoSaveGame();
-    showToast('🐎 Murphy rescued! Unlocked at Shanlee\'s Store — tap Use beside Murphy to Mount!', 4400);
+    showToast('🐎 Murphy nuzzled the Farm Apple and trusts you! Tap Use beside her to Mount up! (+100 XP)', 4400);
     return;
   }
   if (target.type === 'maggie_cage') {
     if (state.quest.maggieRescued) { showToast('Maggie is already free!'); return; }
-    const rem = world && world.enemies ? world.enemies.countAliveInGroup('bracken_ambush') : 0;
-    if (rem > 0) {
-      showToast('⚔️ Defeat the ' + rem + ' ambush enemies guarding Maggie\'s cage first!', 2400);
+    if (!state.quest.maggieCrateUnlocked) {
+      if (!hasItem('brass_cage_key')) {
+        sfx.dogBark();
+        showToast('🔒 Locked tight with a heavy brass padlock! Defeat the Bracken Keykeeper goblin to recover the 🔑 Brass Cage Key.', 3600);
+        return;
+      }
+      removeItem('brass_cage_key', 1);
+      state.quest.maggieCrateUnlocked = true;
+      if (world && world.overland) world.overland.setMaggieCageBroken(true);
+      if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.maggieCage.x, 1.4, LANDMARKS.maggieCage.z, 'wood', 12);
+      sfx.combine();
+      sfx.dogBark();
+      updateHud();
+      autoSaveGame();
+      showToast('🔓 Unlocked the brass padlock! Maggie is trembling outside the crate—step up and calm her!', 3800);
       return;
     }
+    // Step 3: Calm Maggie so she joins you!
     state.quest.maggieRescued = true;
     state.unlockedCompanions.maggie = true;
     state.activeCompanion = 'maggie';
     state.xp += 75;
     if (state.xp >= state.level * 200) state.level++;
-    if (world && world.overland) world.overland.setMaggieCageBroken(true);
-    if (world && world.breakables) world.breakables.spawnBurst(LANDMARKS.maggieCage.x, 1.4, LANDMARKS.maggieCage.z, 'wood', 14);
     sfx.dogBark();
     sfx.combine();
     updateHud();
     autoSaveGame();
-    showToast('🐕 Maggie rescued! She joined your side & unlocked at Shanlee\'s Companion Store! (+75 XP)', 4400);
+    showToast('🐕 Maggie calmed down and bounded to your side! She\'ll sprint into combat & bark at buried spots! (+75 XP)', 4400);
     return;
   }
   if (target.type === 'pickup' && !target.collected) {
@@ -1765,6 +1794,22 @@ function findNearestInteractable() {
   let best = null, bestPri = Infinity, bestD = Infinity;
   for (const it of world.interactables) {
     if (it.collected) continue;
+    if (it.type === 'maggie_cage') {
+      if (state.quest.maggieRescued) continue;
+      if (!state.quest.maggieCrateUnlocked) {
+        it.label = hasItem('brass_cage_key') ? '🔓 Unlock Maggie\'s Crate (Brass Key)' : '🔒 Inspect Padlocked Crate (Maggie)';
+      } else {
+        it.label = '🐕 Calm Maggie';
+      }
+    }
+    if (it.type === 'murphy_barricade') {
+      if (state.quest.murphyRescued) continue;
+      if (!state.quest.murphyRopeCut) {
+        it.label = '✂️ Cut Snagged Lead Rope (Murphy)';
+      } else {
+        it.label = hasItem('farm_apple') ? '🍎 Offer Farm Apple to Murphy' : '🐎 Calm Murphy (Needs Farm Apple)';
+      }
+    }
     const pri = interactPriority(it);
     if (pri >= 99) continue;
     const d = Math.hypot(it.x - state.hero.x, it.z - state.hero.z);
@@ -1913,7 +1958,7 @@ function animate() {
   heroIdleWeight += (targetHeroIdle - heroIdleWeight) * Math.min(1, dt * 9.0);
 
   const talkingId = state.dialogue ? state.dialogue.npcId : null;
-  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId, onEnemyHitHero);
+  if (world) world.update(dt, elapsed, state.quest, state.difficulty === 'squire', state.hero, talkingId, state.npcPos, state.companionId, onEnemyHitHero, camera);
 
   state.nearest = uiLocked ? null : findNearestInteractable();
   if (state.nearest) {
@@ -1995,6 +2040,17 @@ async function boot() {
       quest: { ...state.quest }
     }),
     getCompanionStatus: () => (world && world.companions ? world.companions.getStatus() : null),
+    getEnemiesStatus: () => (world && world.enemies ? world.enemies.getStatus() : []),
+    getHeroWorldY: () => (heroRoot ? heroRoot.position.y : 0),
+    getTerrainY: (x, z) => (world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0),
+    openDialogue: (npcId) => openDialogue(npcId),
+    toggleDoor: (doorId) => (world ? world.toggleDoor(doorId) : false),
+    giveItem: (id, qty = 1) => addItem(id, qty),
+    stepCompanionCombat: (dt = 0.05) => {
+      if (world && world.companions && world.enemies) {
+        world.companions.update(dt, clock.elapsedTime, state.hero, state, world.enemies, world.breakables, null, null);
+      }
+    },
     setActiveCompanion,
     setMounted,
     getHawkStatus: () => (world && world.hawk ? world.hawk.getStatus() : null),
@@ -2009,7 +2065,7 @@ async function boot() {
     getMurphyStatus: () => (world && world.murphy ? world.murphy.getStatus() : null),
     clearRavineAmbush: () => {
       if (!world || !world.enemies) return;
-      for (const id of ['ravine_gob_1', 'ravine_gob_2', 'ravine_wolf_1']) world.enemies.damageEnemyById(id, 999);
+      for (const id of ['ravine_gob_1', 'ravine_gob_2', 'ravine_wolf_1', 'ravine_wolf_2']) world.enemies.damageEnemyById(id, 999);
     },
     tickMurphy: (secs = 0.5) => {
       if (!world || !world.murphy) return;
@@ -2046,7 +2102,7 @@ async function boot() {
       heroRoot.position.set(x, ty + (state.mounted ? 0.48 : 0), z); heroRoot.rotation.y = yaw;
       checkDiscoveryZones();
       checkDiscoveryZones();
-      if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null);
+      if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null, camera);
       updateCamera(1, true); renderer.render(scene, camera);
     },
     getEnemies: () => (world && world.enemies ? world.enemies.getStatus() : []),

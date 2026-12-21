@@ -1,12 +1,38 @@
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220k';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220l';
+
+// Floating combat damage number sprite helper (e.g. "-6 🐾")
+function spawnFloatingDamage(scene, pool, x, y, z, text) {
+  const c = document.createElement('canvas');
+  c.width = 160; c.height = 56;
+  const ctx = c.getContext('2d');
+  ctx.font = '900 32px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(20, 12, 6, 0.92)';
+  ctx.strokeText(text, 80, 28);
+  ctx.fillStyle = '#ffe066';
+  ctx.fillText(text, 80, 28);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.position.set(x, y, z);
+  sprite.scale.set(1.55, 0.54, 1);
+  scene.add(sprite);
+  pool.push({ sprite, tex, mat, life: 0.95, maxLife: 0.95 });
+}
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220k');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220l');
   const cloned = SkeletonUtils.clone(gltf.scene);
   const norm = normalizeModel(cloned, 0.74);
+  norm.traverse((c) => {
+    if (c.isMesh || c.isSkinnedMesh) c.frustumCulled = false;
+  });
   const root = new THREE.Group();
   root.add(norm);
   scene.add(root);
@@ -21,6 +47,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     }
   }
 
+  const floaters = [];
+
   const maggie = {
     root,
     norm,
@@ -31,11 +59,13 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     lungeTimer: 0,
     barkCooldown: 0,
     alertedSpotId: null,
+    lastHitEnemyId: null,
+    totalHitsDealt: 0,
     mode: 'trapped'
   };
   root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
 
-  // Build 3 subtle Buried Secret Dirt Mounds + Maggie-revealed golden sparkle ring
+  // Build 3 subtle Buried Secret Dirt Mounds + Squire-only golden sparkle ring
   const moundMat = new THREE.MeshStandardMaterial({ color: 0x6b4e31, roughness: 0.96 });
   const dugMat = new THREE.MeshStandardMaterial({ color: 0x3f2d1c, roughness: 0.98 });
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffdf78, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
@@ -78,8 +108,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
 
   function teleportToHero(heroPos) {
     if (!heroPos) return;
-    maggie.x = heroPos.x - Math.sin(heroPos.yaw || 0) * 2.8 + 1.4;
-    maggie.z = heroPos.z - Math.cos(heroPos.yaw || 0) * 2.8;
+    maggie.x = heroPos.x - Math.sin(heroPos.yaw || 0) * 2.6 + 1.2;
+    maggie.z = heroPos.z - Math.cos(heroPos.yaw || 0) * 2.6;
     maggie.root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
   }
 
@@ -87,8 +117,24 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     if (!maggie.alertedSpotId || !heroPos) return null;
     const sp = secretSpots.find(s => s.id === maggie.alertedSpotId && !s.dug);
     if (!sp) return null;
-    if (Math.hypot(heroPos.x - sp.x, heroPos.z - sp.z) > 15.5) return null;
+    if (Math.hypot(heroPos.x - sp.x, heroPos.z - sp.z) > 25.0) return null;
     return sp;
+  }
+
+  function applyBodyMotion(elapsed, running, lunging) {
+    if (lunging) {
+      maggie.norm.position.y = 0.16;
+      maggie.norm.rotation.x = 0.28;
+      maggie.norm.rotation.z = 0;
+    } else if (running) {
+      maggie.norm.position.y = Math.abs(Math.sin(elapsed * 14.5)) * 0.095;
+      maggie.norm.rotation.x = Math.sin(elapsed * 14.5) * 0.07;
+      maggie.norm.rotation.z = Math.sin(elapsed * 7.2) * 0.06;
+    } else {
+      maggie.norm.position.y = Math.sin(elapsed * 3.0) * 0.015;
+      maggie.norm.rotation.x = 0;
+      maggie.norm.rotation.z = Math.sin(elapsed * 4.5) * 0.025;
+    }
   }
 
   function update(dt, elapsed, heroPos, state, enemies, breakables, onCompanionKill, onMaggieBark) {
@@ -98,29 +144,43 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
     maggie.barkCooldown = Math.max(0, maggie.barkCooldown - dt);
     maggie.alertedSpotId = null;
 
+    // Update floating damage sprites ("-6 🐾")
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.life -= dt;
+      f.sprite.position.y += dt * 1.15;
+      f.mat.opacity = Math.max(0, f.life / f.maxLife);
+      if (f.life <= 0) {
+        scene.remove(f.sprite);
+        f.tex.dispose();
+        f.mat.dispose();
+        floaters.splice(i, 1);
+      }
+    }
+
     // Distance-cull secret mounds & hide rings by default
     for (const sp of secretSpots) {
       const d = heroPos ? Math.hypot(heroPos.x - sp.x, heroPos.z - sp.z) : 99;
-      sp.grp.visible = d < 58;
+      sp.grp.visible = d < 65;
       sp.ring.visible = false;
     }
 
-    // 1. Trapped in Bracken Hollow cage before rescue
+    // 1. Trapped in Bracken Hollow padlocked crate (or trembling outside after unlocking before calming)
     if (!state.quest.maggieRescued) {
-      maggie.mode = 'trapped';
-      maggie.x = LANDMARKS.maggieCage.x;
-      maggie.z = LANDMARKS.maggieCage.z;
+      const unlocked = !!(state.quest && state.quest.maggieCrateUnlocked);
+      maggie.mode = unlocked ? 'calming' : 'trapped';
+      maggie.x = LANDMARKS.maggieCage.x + (unlocked ? 1.45 : 0);
+      maggie.z = LANDMARKS.maggieCage.z + (unlocked ? 0.55 : 0);
       const dHero = heroPos ? Math.hypot(heroPos.x - maggie.x, heroPos.z - maggie.z) : 99;
-      root.visible = dHero < 58;
+      root.visible = dHero < 65;
       if (root.visible) {
         const y = getHeight(maggie.x, maggie.z);
-        root.position.set(maggie.x, y + Math.abs(Math.sin(elapsed * 5.2)) * 0.08, maggie.z);
+        root.position.set(maggie.x, y, maggie.z);
         if (heroPos) maggie.yaw = Math.atan2(heroPos.x - maggie.x, heroPos.z - maggie.z);
         root.rotation.y = maggie.yaw;
-    const bob = maggie.mode === "trapped" ? Math.sin(elapsed * 2.5) * 0.015 : Math.abs(Math.sin(elapsed * 12.5)) * 0.065;
-    maggie.norm.position.y = bob;
-    maggie.norm.rotation.z = maggie.mode === "trapped" ? 0 : Math.sin(elapsed * 6.2) * 0.055;
-    maggie.norm.rotation.x = maggie.lungeTimer > 0 ? 0.24 : 0;
+        maggie.norm.position.y = Math.abs(Math.sin(elapsed * (unlocked ? 7.5 : 4.2))) * (unlocked ? 0.055 : 0.03);
+        maggie.norm.rotation.z = Math.sin(elapsed * (unlocked ? 9.5 : 3.5)) * 0.04;
+        maggie.norm.rotation.x = 0;
       }
       if (walkAct) walkAct.setEffectiveTimeScale(0.35);
       return;
@@ -132,56 +192,64 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
       maggie.x = -41.0;
       maggie.z = 200.0;
       const dHero = heroPos ? Math.hypot(heroPos.x - maggie.x, heroPos.z - maggie.z) : 99;
-      root.visible = dHero < 58;
+      root.visible = dHero < 65;
       if (root.visible) {
         root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
         root.rotation.y = 0.6 + Math.sin(elapsed * 0.7) * 0.25;
+        applyBodyMotion(elapsed, false, false);
       }
       if (walkAct) walkAct.setEffectiveTimeScale(0.2);
       return;
     }
 
-    // 3. Active Companion! Follow, Fight, and Sniff Buried Secrets!
+    // 3. Active Companion! Sprint into combat, deal real damage, and sniff buried secrets up to 25m!
     root.visible = true;
     if (!heroPos) return;
 
     // Snap if hero fast-traveled far away
     const distToHero = Math.hypot(heroPos.x - maggie.x, heroPos.z - maggie.z);
-    if (distToHero > 24) teleportToHero(heroPos);
+    if (distToHero > 28) teleportToHero(heroPos);
 
-    // Priority A: Combat — engage nearest living hostile enemy within 11.5m of hero!
-    const target = enemies && enemies.findNearestAlive ? enemies.findNearestAlive(heroPos.x, heroPos.z, 11.5) : null;
+    // Priority A: Combat — sprint straight at ANY living enemy within 16.5m of hero!
+    const target = enemies && enemies.findNearestAlive ? enemies.findNearestAlive(heroPos.x, heroPos.z, 16.5) : null;
     if (target) {
       maggie.mode = 'combat';
       const dx = target.x - maggie.x;
       const dz = target.z - maggie.z;
       const d = Math.hypot(dx, dz);
       maggie.yaw = Math.atan2(dx, dz);
-      if (d > 1.55) {
-        const sp = 5.6;
-        maggie.x += (dx / d) * sp * dt;
-        maggie.z += (dz / d) * sp * dt;
-        if (walkAct) walkAct.setEffectiveTimeScale(1.35);
+      let running = false;
+      if (d > 1.45) {
+        running = true;
+        const sp = 8.6; // Fast sprint so Maggie visibly charges right into the fight!
+        maggie.x += (dx / d) * Math.min(d - 1.0, sp * dt);
+        maggie.z += (dz / d) * Math.min(d - 1.0, sp * dt);
+        if (walkAct) walkAct.setEffectiveTimeScale(1.6);
       } else {
-        if (walkAct) walkAct.setEffectiveTimeScale(0.5);
+        if (walkAct) walkAct.setEffectiveTimeScale(0.6);
         if (maggie.attackCooldown <= 0) {
-          maggie.attackCooldown = 1.55;
-          maggie.lungeTimer = 0.24;
-          const hit = enemies.damageEnemyById(target.id, 10, { x: maggie.x, z: maggie.z });
-          if (breakables) breakables.spawnBurst(target.x, target.y + 0.65, target.z, 'hit', 6);
+          maggie.attackCooldown = 1.38;
+          maggie.lungeTimer = 0.28;
+          const biteDmg = 5 + Math.floor(Math.random() * 3); // 5-7 real damage!
+          const hit = enemies.damageEnemyById(target.id, biteDmg, { x: maggie.x, z: maggie.z });
+          maggie.lastHitEnemyId = target.id;
+          maggie.totalHitsDealt++;
+          spawnFloatingDamage(scene, floaters, target.x, target.y + 1.55, target.z, '-' + biteDmg + ' 🐾');
+          if (breakables) breakables.spawnBurst(target.x, target.y + 0.65, target.z, 'hit', 8);
           if (onMaggieBark) onMaggieBark(null, true);
           if (hit && hit.killed && onCompanionKill) onCompanionKill(hit);
         }
       }
       const ty = getHeight(maggie.x, maggie.z);
-      root.position.set(maggie.x, ty + (maggie.lungeTimer > 0 ? 0.16 : 0), maggie.z);
+      root.position.set(maggie.x, ty, maggie.z);
       root.rotation.y = maggie.yaw;
+      applyBodyMotion(elapsed, running, maggie.lungeTimer > 0);
       return;
     }
 
-    // Priority B: Buried Secret Detection — alert & trot to any undug secret mound within 14.5m of hero!
+    // Priority B: Buried Secret Detection — bark & sprint to any undug secret mound within 25m of hero!
     let nearSecret = null;
-    let bestSD = 14.5;
+    let bestSD = 25.0;
     for (const sp of secretSpots) {
       if (sp.dug) continue;
       const d = Math.hypot(heroPos.x - sp.x, heroPos.z - sp.z);
@@ -195,45 +263,49 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
       const pulse = 1 + Math.sin(elapsed * 5.0) * 0.10;
       nearSecret.ring.scale.setScalar(pulse);
 
-      const tx = nearSecret.x + Math.cos(elapsed * 2.4) * 1.15;
-      const tz = nearSecret.z + Math.sin(elapsed * 2.4) * 1.15;
+      const tx = nearSecret.x + Math.cos(elapsed * 3.0) * 1.05;
+      const tz = nearSecret.z + Math.sin(elapsed * 3.0) * 1.05;
       const dx = tx - maggie.x, dz = tz - maggie.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.25) {
-        const sp = Math.min(5.2, 2.2 + d * 1.4);
+        const sp = Math.min(7.5, 3.0 + d * 1.6);
         maggie.x += (dx / d) * sp * dt;
         maggie.z += (dz / d) * sp * dt;
         maggie.yaw = Math.atan2(dx, dz);
-        if (walkAct) walkAct.setEffectiveTimeScale(1.1);
+        if (walkAct) walkAct.setEffectiveTimeScale(1.3);
       }
       if (maggie.barkCooldown <= 0) {
-        maggie.barkCooldown = 4.5;
+        maggie.barkCooldown = 4.0;
         if (onMaggieBark) onMaggieBark(nearSecret, false);
       }
-      root.position.set(maggie.x, getHeight(maggie.x, maggie.z) + Math.abs(Math.sin(elapsed * 7)) * 0.07, maggie.z);
+      root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
       root.rotation.y = maggie.yaw;
+      applyBodyMotion(elapsed, true, false);
       return;
     }
 
-    // Priority C: Polite Heel Follow (3.4m - 4.6m behind/beside hero)
+    // Priority C: Lively Heel Follow (3.0m - 4.2m behind/beside hero)
     maggie.mode = 'follow';
     const hy = heroPos.yaw || 0;
-    const goalX = heroPos.x - Math.sin(hy) * 3.4 + Math.cos(hy) * 1.25;
-    const goalZ = heroPos.z - Math.cos(hy) * 3.4 - Math.sin(hy) * 1.25;
+    const goalX = heroPos.x - Math.sin(hy) * 3.2 + Math.cos(hy) * 1.2;
+    const goalZ = heroPos.z - Math.cos(hy) * 3.2 - Math.sin(hy) * 1.2;
     const dx = goalX - maggie.x;
     const dz = goalZ - maggie.z;
     const d = Math.hypot(dx, dz);
-    if (d > 0.75) {
-      const sp = d > 4.5 ? 5.6 : 3.9;
+    let running = false;
+    if (d > 0.7) {
+      running = true;
+      const sp = d > 4.2 ? 7.2 : 4.6;
       maggie.x += (dx / d) * Math.min(d, sp * dt);
       maggie.z += (dz / d) * Math.min(d, sp * dt);
       maggie.yaw = Math.atan2(dx, dz);
-      if (walkAct) walkAct.setEffectiveTimeScale(d > 4.5 ? 1.25 : 0.95);
+      if (walkAct) walkAct.setEffectiveTimeScale(d > 4.2 ? 1.35 : 1.0);
     } else {
-      if (walkAct) walkAct.setEffectiveTimeScale(0.12);
+      if (walkAct) walkAct.setEffectiveTimeScale(0.15);
     }
     root.position.set(maggie.x, getHeight(maggie.x, maggie.z), maggie.z);
     root.rotation.y = maggie.yaw;
+    applyBodyMotion(elapsed, running, false);
   }
 
   return {
@@ -246,6 +318,8 @@ export async function createCompanionSystem(scene, loadGLTF, normalizeModel, get
       z: +maggie.z.toFixed(2),
       mode: maggie.mode,
       alertedSpotId: maggie.alertedSpotId,
+      lastHitEnemyId: maggie.lastHitEnemyId,
+      totalHitsDealt: maggie.totalHitsDealt,
       visible: root.visible
     })
   };

@@ -1,18 +1,18 @@
-import { createHawkSystem } from './hawk.js?v=20261220k';
-import { buildVillageAndRavine } from './village.js?v=20261220k';
-import { createMurphySystem } from './murphy.js?v=20261220k';
-import { createCompanionSystem } from './companions.js?v=20261220k';
+import { createHawkSystem } from './hawk.js?v=20261220l';
+import { buildVillageAndRavine } from './village.js?v=20261220l';
+import { createMurphySystem } from './murphy.js?v=20261220l';
+import { createCompanionSystem } from './companions.js?v=20261220l';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220k';
-import { CollisionWorld } from './collision.js?v=20261220k';
-import { setupHumanoidAnimation } from './anim.js?v=20261220k';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220k';
-import { createBreakablesSystem } from './breakables.js?v=20261220k';
-import { buildOverlandZones } from './overland.js?v=20261220k';
-import { createEnemySystem } from './enemies.js?v=20261220k';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220l';
+import { CollisionWorld } from './collision.js?v=20261220l';
+import { setupHumanoidAnimation } from './anim.js?v=20261220l';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220l';
+import { createBreakablesSystem } from './breakables.js?v=20261220l';
+import { buildOverlandZones } from './overland.js?v=20261220l';
+import { createEnemySystem } from './enemies.js?v=20261220l';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -73,12 +73,20 @@ export function hogbackRoadX(z) {
   return 8.5 * (1 - u) + 4.0 * u + Math.sin(u * Math.PI) * 21.5;
 }
 
-// Sculpted continuous overland height function:
-// - Pour Farm core ([-32..32, -30..30]): 100% flat at y=0 (except Pond basin)
-// - Pour Farm Cove (west x < -34): gentle coastal slope down to golden ocean beach & seabed
-// - Hogback Woods (south z = 30..108): real rolling wooded hills & elevated trail ridge
-// - Aaron's Training Yard (x in [-10..18], z in [108..134]): clean flat militia plateau at y=0.6
-export function getTerrainHeight(x, z) {
+// Sculpted continuous overland height function + exact rendered-mesh barycentric sampler
+// Guarantees hero, enemies, Maggie, and Murphy NEVER sink below a rendered grass triangle!
+const TERRAIN_SPAN = 380;
+const TERRAIN_ORIGIN_X = 12;
+const TERRAIN_ORIGIN_Z = 88;
+const TERRAIN_SEGS = 54;
+let _terrainGridY = null;
+
+function smoothstep01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+export function rawTerrainHeight(x, z) {
   // Pond basin depression
   const pdx = x - LANDMARKS.pond.x;
   const pdz = z - LANDMARKS.pond.z;
@@ -91,132 +99,150 @@ export function getTerrainHeight(x, z) {
   // Keep Pour Farm homestead strictly flat at y=0
   if (x >= -33 && x <= 33 && z >= -30 && z <= 30) return 0;
 
-  // West coastal slope down to Pour Farm Cove & Ocean (x < -33, z in [-14..56])
+  // West coastal slope down to Pour Farm Cove & Ocean (x < -33, z in [-18..60])
   if (x < -33 && z > -18 && z < 60) {
-    const tShore = Math.min(1, (-33 - x) / 24);
-    const sShore = tShore * tShore * (3 - 2 * tShore);
+    const sShore = smoothstep01((-33 - x) / 24);
     const coveMaskZ = Math.max(0, 1 - Math.max(0, Math.abs(z - 24) - 18) / 20);
     let h = -0.34 * sShore * coveMaskZ;
     if (x < -65) {
       const tSea = Math.min(1, (-65 - x) / 14);
       h -= 1.05 * tSea;
     }
-    // Coastal headlands framing north & south of the cove
     if (coveMaskZ < 0.99) {
-      const ridge = (1 - coveMaskZ) * sShore * (2.6 + Math.sin(x * 0.1 + z * 0.08) * 0.8);
+      const ridge = (1 - coveMaskZ) * sShore * (1.8 + Math.sin(x * 0.1 + z * 0.08) * 0.55);
       h += ridge;
     }
     return h;
   }
 
-  // Aaron's Training Yard plateau (x in [-12..20], z in [106..136])
-  if (z >= 104 && z <= 138 && x >= -14 && x <= 22) {
+  // Continuous rolling base woods height across the entire southern valley (z > 30)
+  // Prevents ANY vertical cliff discontinuity west of Aaron's Yard (x < -14, z = 60..180)!
+  const southFade = smoothstep01((z - 30) / 10.0);
+  const westOceanDrop = (x < -58) ? -smoothstep01((-58 - x) / 18) * 1.1 : 0;
+  let baseH = (1.35 + Math.sin(x * 0.085 + 0.3) * 0.65 + Math.cos(z * 0.08 - 0.4) * 0.55) * southFade + westOceanDrop;
+
+  // Smoothly blend Aaron's Training Yard plateau (4, 120) at y=0.6
+  if (z >= 100 && z <= 142 && x >= -18 && x <= 26) {
     const dx = Math.max(0, Math.abs(x - 4) - 11);
     const dz = Math.max(0, Math.abs(z - 120) - 11);
-    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7);
-    const smoothB = blend * blend * (3 - 2 * blend);
-    if (smoothB >= 0.99) return 0.6;
-    const baseHill = 1.6 + Math.sin(x * 0.09) * 0.9 + Math.cos(z * 0.08) * 0.8;
-    return 0.6 * smoothB + baseHill * (1 - smoothB);
+    const sb = smoothstep01(1 - Math.hypot(dx, dz) / 9.0);
+    if (sb > 0) baseH = 0.6 * sb + baseH * (1 - sb);
   }
 
-  // Hogback Woods & Overland Trail (z in [30..112])
+  // Hogback Woods & Overland Trail (z in [30..114])
   if (z > 30 && z < 114 && x > -34 && x < 62) {
     const rx = hogbackRoadX(z);
     const distRoad = Math.abs(x - rx);
     const u = Math.max(0, Math.min(1, (z - 30) / 80));
-    // Gentle scenic climb over Hogback crest along the road itself (0 -> 2.1m -> 0.6m)
     const roadH = Math.sin(u * Math.PI) * 1.95 + u * 0.6;
-    // Rolling wooded hills flanking both sides of Hogback Road
-    const sideT = Math.min(1, Math.max(0, (distRoad - 4.8) / 14.0));
-    const sideSmooth = sideT * sideT * (3 - 2 * sideT);
-    const sideHill = (2.8 + Math.sin(x * 0.11 + 0.4) * 1.3 + Math.cos(z * 0.09 - 0.6) * 1.2) * sideSmooth;
-    const startFade = Math.min(1, (z - 30) / 8.0);
-    return (roadH + sideHill) * startFade;
+    const roadMask = smoothstep01(1 - Math.max(0, distRoad - 4.8) / 12.0) * smoothstep01((z - 30) / 8.0) * smoothstep01((114 - z) / 8.0);
+    baseH = roadH * roadMask + baseH * (1 - roadMask);
   }
 
   // Bracken Hollow clearing (-18, 162) — flat ambush clearing at y=0.85
-  if (z >= 148 && z <= 178 && x >= -34 && x <= 0) {
+  if (z >= 144 && z <= 180 && x >= -38 && x <= 4) {
     const dx = Math.max(0, Math.abs(x - (-18)) - 9.5);
     const dz = Math.max(0, Math.abs(z - 162) - 9.5);
-    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7.5);
-    const sb = blend * blend * (3 - 2 * blend);
-    if (sb >= 0.99) return 0.85;
-    const baseH = 1.4 + Math.sin(x * 0.09) * 0.7 + Math.cos(z * 0.08) * 0.7;
-    return 0.85 * sb + baseH * (1 - sb);
+    const sb = smoothstep01(1 - Math.hypot(dx, dz) / 8.5);
+    if (sb > 0) baseH = 0.85 * sb + baseH * (1 - sb);
   }
 
   // Shanlee's Animal Sanctuary plateau (-36, 198) — cozy flat meadow at y=0.75
-  if (z >= 180 && z <= 216 && x >= -56 && x <= -16) {
+  if (z >= 176 && z <= 218 && x >= -58 && x <= -12) {
     const dx = Math.max(0, Math.abs(x - (-36)) - 14);
     const dz = Math.max(0, Math.abs(z - 198) - 12);
-    const blend = Math.max(0, 1 - Math.hypot(dx, dz) / 7.5);
-    const sb = blend * blend * (3 - 2 * blend);
-    if (sb >= 0.99) return 0.75;
-    const baseH = 1.5 + Math.sin(x * 0.08) * 0.6 + Math.cos(z * 0.08) * 0.6;
-    return 0.75 * sb + baseH * (1 - sb);
+    const sb = smoothstep01(1 - Math.hypot(dx, dz) / 8.5);
+    if (sb > 0) baseH = 0.75 * sb + baseH * (1 - sb);
   }
 
-  // Bracken Trail corridor (z in [132..198]) winding southwest from Aaron's Yard -> Bracken Hollow -> Shanlee's Sanctuary
+  // Bracken Trail corridor (z in [132..198])
   if (z > 132 && z < 204 && x > -56 && x < 24) {
     const u = Math.max(0, Math.min(1, (z - 132) / 66));
     const rx = 4.0 * (1 - u) + (-36.0) * u - Math.sin(u * Math.PI) * 5.0;
     const distR = Math.abs(x - rx);
-    const sideT = Math.min(1, Math.max(0, (distR - 5.0) / 13.0));
-    const sideS = sideT * sideT * (3 - 2 * sideT);
-    return 0.75 + Math.sin(u * Math.PI) * 0.75 + (2.1 + Math.sin(x * 0.11) * 0.9 + Math.cos(z * 0.09) * 0.8) * sideS;
+    const roadMask = smoothstep01(1 - Math.max(0, distR - 4.5) / 10.0) * smoothstep01((z - 132) / 6.0) * smoothstep01((204 - z) / 6.0);
+    const trH = 0.75 + Math.sin(u * Math.PI) * 0.55;
+    baseH = trH * roadMask + baseH * (1 - roadMask);
   }
 
   // Home Hollows Village plateau (36, 198) — flat cobblestone town square at y=0.80
-  if (z >= 178 && z <= 218 && x >= 16 && x <= 56) {
+  if (z >= 176 && z <= 220 && x >= 14 && x <= 58) {
     const dx = Math.max(0, Math.abs(x - 36) - 14.5);
     const dz = Math.max(0, Math.abs(z - 198) - 13.5);
-    const b = Math.max(0, 1 - Math.hypot(dx, dz) / 7.0);
-    const sb = b * b * (3 - 2 * b);
-    if (sb >= 0.99) return 0.80;
-    const baseH = 1.5 + Math.sin(x * 0.08) * 0.6 + Math.cos(z * 0.08) * 0.6;
-    return 0.80 * sb + baseH * (1 - sb);
+    const sb = smoothstep01(1 - Math.hypot(dx, dz) / 7.5);
+    if (sb > 0) baseH = 0.80 * sb + baseH * (1 - sb);
   }
-  // Eagle Ridge Pass steep mountain scree climb (x > 75, z in [200..224]) — requires Murphy!
-  if (x > 75 && z >= 200 && z <= 224) {
-    const u = Math.min(1, (x - 75) / 14.0);
-    const su = u * u * (3 - 2 * u);
-    const ridgeH = 1.10 + su * 4.25;
-    const edgeZ = Math.max(0, Math.abs(z - 212) - 6.5);
-    return ridgeH + edgeZ * 0.25;
-  }
-  // Eagle Ridge Peak alpine overlook plateau (x in [90..130], z in [184..224])
-  if (x >= 90 && x <= 130 && z >= 184 && z <= 224) {
-    const climb = Math.max(0, Math.min(1, (x - 86) / 14));
-    const sc = climb * climb * (3 - 2 * climb);
-    const platY = 6.8 + Math.sin(x * 0.14) * 0.25 + Math.cos(z * 0.14) * 0.22;
-    const baseRav = 2.6 + Math.max(0, (x - 76) * 0.28);
-    return baseRav * (1 - sc) + platY * sc;
-  }
+
   // Ridgeback Ravine floor (50..76, 198..224)
-  if (x >= 50 && x <= 76 && z >= 198 && z <= 224) {
+  if (x >= 48 && x <= 78 && z >= 196 && z <= 226) {
     const dx = Math.max(0, Math.abs(x - 64) - 10.0);
     const dz = Math.max(0, Math.abs(z - 212) - 7.5);
-    const b = Math.max(0, 1 - Math.hypot(dx, dz) / 6.0);
-    const sb = b * b * (3 - 2 * b);
-    if (sb >= 0.99) return 1.10;
-    return 1.10 * sb + (2.4 + Math.sin(x * 0.12) * 0.8) * (1 - sb);
+    const sb = smoothstep01(1 - Math.hypot(dx, dz) / 6.5);
+    if (sb > 0) baseH = 1.10 * sb + baseH * (1 - sb);
   }
+
   // Millstone Woods Road (Aaron's Yard (4,132) -> Home Hollows Village (36,198))
   if (z > 132 && z < 200 && x >= 0 && x <= 54) {
     const u = Math.max(0, Math.min(1, (z - 132) / 66));
     const rx = 4.0 * (1 - u) + 36.0 * u;
     const distR = Math.abs(x - rx);
-    const sideT = Math.min(1, Math.max(0, (distR - 5.0) / 12.0));
-    const sideS = sideT * sideT * (3 - 2 * sideT);
-    return 0.72 + Math.sin(u * Math.PI) * 0.85 + (2.0 + Math.sin(x * 0.11) * 0.85) * sideS;
+    const roadMask = smoothstep01(1 - Math.max(0, distR - 4.8) / 10.0) * smoothstep01((z - 132) / 6.0) * smoothstep01((200 - z) / 6.0);
+    const mH = 0.72 + Math.sin(u * Math.PI) * 0.65;
+    baseH = mH * roadMask + baseH * (1 - roadMask);
   }
+
+  // Eagle Ridge Pass steep mountain scree climb (x > 75, z in [200..224]) — requires Murphy!
+  if (x > 75 && z >= 200 && z <= 224) {
+    const su = smoothstep01((x - 75) / 14.0);
+    const ridgeH = 1.10 + su * 4.25;
+    const edgeZ = Math.max(0, Math.abs(z - 212) - 6.5);
+    return ridgeH + edgeZ * 0.25;
+  }
+
+  // Eagle Ridge Peak alpine overlook plateau (x in [88..132], z in [184..224])
+  if (x >= 88 && x <= 132 && z >= 184 && z <= 224) {
+    const sc = smoothstep01((x - 86) / 14);
+    const platY = 6.8 + Math.sin(x * 0.14) * 0.25 + Math.cos(z * 0.14) * 0.22;
+    const baseRav = 2.6 + Math.max(0, (x - 76) * 0.28);
+    return baseRav * (1 - sc) + platY * sc;
+  }
+
   // Outer valley wooded berms framing north, east, and far south
   const dOut = Math.max(0, -30 - z, x - 94, z - 224, -72 - x);
-  const t = Math.min(1, dOut / 20.0);
-  const smooth = t * t * (3 - 2 * t);
-  const hills = 2.6 + Math.sin(x * 0.11 + 0.8) * 1.25 + Math.cos(z * 0.10 - 0.5) * 1.15;
-  return smooth * Math.max(0.9, hills);
+  if (dOut > 0) {
+    const smooth = smoothstep01(dOut / 20.0);
+    const hills = 2.6 + Math.sin(x * 0.11 + 0.8) * 1.25 + Math.cos(z * 0.10 - 0.5) * 1.15;
+    baseH += smooth * Math.max(0.9, hills);
+  }
+  return baseH;
+}
+
+// Exact barycentric triangle lookup against the rendered PlaneGeometry vertex grid!
+export function getTerrainHeight(x, z) {
+  if (!_terrainGridY) return rawTerrainHeight(x, z);
+  const segs = TERRAIN_SEGS;
+  const cols = segs + 1;
+  const half = TERRAIN_SPAN * 0.5;
+  const gx = ((x - (TERRAIN_ORIGIN_X - half)) / TERRAIN_SPAN) * segs;
+  const gz = ((z - (TERRAIN_ORIGIN_Z - half)) / TERRAIN_SPAN) * segs;
+  if (gx < 0 || gx >= segs || gz < 0 || gz >= segs) return rawTerrainHeight(x, z);
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  const fx = gx - ix;
+  const fz = gz - iz;
+  // PlaneGeometry rotated -PI/2 around X maps row iz from -half (iz=0) to +half (iz=segs)
+  // Wait: original PlaneGeometry has y from +half (row 0) to -half (row segs);
+  // rotateX(-PI/2) sends (x, y, 0) -> (x, 0, -y), so row 0 is z = -half and row segs is z = +half!
+  // Each quad (a,b,c,d) = (ix,iz), (ix+1,iz), (ix,iz+1), (ix+1,iz+1) is split into triangles (a,c,b) and (c,d,b), diagonal (c)-(b)!
+  const y00 = _terrainGridY[iz * cols + ix];
+  const y10 = _terrainGridY[iz * cols + (ix + 1)];
+  const y01 = _terrainGridY[(iz + 1) * cols + ix];
+  const y11 = _terrainGridY[(iz + 1) * cols + (ix + 1)];
+  if (fx + fz <= 1) {
+    return y00 + (y10 - y00) * fx + (y01 - y00) * fz;
+  } else {
+    return y11 + (y01 - y11) * (1 - fx) + (y10 - y11) * (1 - fz);
+  }
 }
 
 // Normalize any GLB into a grounded Group of exact targetHeight (meters)
@@ -342,7 +368,7 @@ function createCobblestoneTexture() {
 
   const rand = mulberry32(7711);
   // Subtle mossy speckles in mortar
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 442; i++) {
     ctx.fillStyle = rand() > 0.45 ? 'rgba(68, 86, 46, 0.35)' : 'rgba(92, 78, 56, 0.35)';
     ctx.fillRect(rand() * size, rand() * size, 3 + rand() * 5, 3 + rand() * 5);
   }
@@ -796,9 +822,9 @@ export async function buildPourFarmWorld(scene) {
   const shaderUniforms = { uTime: { value: 0 } };
 
   // 1. SCULPTED MULTI-TEXTURE SPLAT TERRAIN (1 draw call, crisp tiled grass/dirt/cobblestone!)
-  const worldSpan = 380;
-  const terrainOriginX = 12;
-  const terrainOriginZ = 88;
+  const worldSpan = TERRAIN_SPAN;
+  const terrainOriginX = TERRAIN_ORIGIN_X;
+  const terrainOriginZ = TERRAIN_ORIGIN_Z;
   const [grassTex, dirtTex] = await Promise.all([
     loadTex('./assets/tex/leafy_grass_diff.webp'),
     loadTex('./assets/tex/rocky_trail_diff.jpg')
@@ -806,15 +832,19 @@ export async function buildPourFarmWorld(scene) {
   const cobbleTex = createCobblestoneTexture();
   const splatTex = createSplatMap(worldSpan, terrainOriginX, terrainOriginZ);
 
-  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, 56, 56);
+  const terrainGeo = new THREE.PlaneGeometry(worldSpan, worldSpan, TERRAIN_SEGS, TERRAIN_SEGS);
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(terrainOriginX, 0, terrainOriginZ);
   const posAttr = terrainGeo.attributes.position;
+  const gridY = new Float32Array(posAttr.count);
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
-    posAttr.setY(i, getTerrainHeight(vx, vz));
+    const vy = rawTerrainHeight(vx, vz);
+    posAttr.setY(i, vy);
+    gridY[i] = vy;
   }
+  _terrainGridY = gridY;
   terrainGeo.computeVertexNormals();
 
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -1582,11 +1612,41 @@ export async function buildPourFarmWorld(scene) {
   interactables.push({
     id: 'maggie_cage',
     type: 'maggie_cage',
-    label: 'Open Trap-Cage (Rescue Maggie)',
+    label: 'Inspect Padlocked Crate (Maggie)',
     x: LANDMARKS.maggieCage.x,
     z: LANDMARKS.maggieCage.z,
-    radius: 3.6
+    radius: 3.8
   });
+  // Wild Orchard Apple basket near Ridgeback Ravine entrance (for Murphy's Farm Apple trust quest!)
+  if (LANDMARKS.ravineApple) {
+    const ra = LANDMARKS.ravineApple;
+    const raGrp = new THREE.Group();
+    raGrp.position.set(ra.x, getTerrainHeight(ra.x, ra.z), ra.z);
+    const bask = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.28, 0.28, 8),
+      new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 })
+    );
+    bask.position.y = 0.14;
+    raGrp.add(bask);
+    const appMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.45 });
+    for (const [ax, ay, az] of [[0, 0.30, 0], [0.14, 0.28, 0.08], [-0.13, 0.28, 0.09], [0.02, 0.28, -0.14]]) {
+      const ap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), appMat);
+      ap.position.set(ax, ay, az);
+      raGrp.add(ap);
+    }
+    scene.add(raGrp);
+    interactables.push({
+      id: 'pickup_ravine_apple',
+      type: 'pickup',
+      itemId: 'farm_apple',
+      label: 'Pick Wild Farm Apple',
+      x: ra.x,
+      z: ra.z,
+      radius: 3.2,
+      mesh: raGrp,
+      collected: false
+    });
+  }
 
   const npcGltfs = await Promise.all(POUR_FARM_NPCS.map(n => loadGLTF(n.model)));
   for (let i = 0; i < POUR_FARM_NPCS.length; i++) {
@@ -1594,7 +1654,8 @@ export async function buildPourFarmWorld(scene) {
     const gltf = npcGltfs[i];
     const cloned = SkeletonUtils.clone(gltf.scene);
     const wrapped = normalizeModel(cloned, def.height);
-    wrapped.position.set(def.x, getTerrainHeight(def.x, def.z), def.z);
+    const npcBaseY = getTerrainHeight(def.x, def.z) + (def.indoorFloorY || 0);
+    wrapped.position.set(def.x, npcBaseY, def.z);
     wrapped.rotation.y = def.yaw;
     scene.add(wrapped);
 
@@ -1623,7 +1684,7 @@ export async function buildPourFarmWorld(scene) {
       label: def.name,
       x: def.x,
       z: def.z,
-      radius: def.isDog ? 1.8 : 2.8
+      radius: def.isDog ? 1.8 : (def.stationary ? 3.8 : 2.8)
     };
     interactables.push(inter);
 
@@ -1787,13 +1848,13 @@ export async function buildPourFarmWorld(scene) {
     return out;
   }
 
-  function update(dt, elapsed, questState, isSquire, heroPos = null, talkingNpcId = null, npcPosOut = null, companionId = null, onHeroHit = null) {
+  function update(dt, elapsed, questState, isSquire, heroPos = null, talkingNpcId = null, npcPosOut = null, companionId = null, onHeroHit = null, cam) {
     if (heroPos) {
       overlandTreeGroup.visible = heroPos.z > 14 || heroPos.x < -22;
     }
     overland.update(dt, elapsed, heroPos);
     village.update(dt, heroPos);
-    enemies.update(dt, elapsed, heroPos, isSquire, onHeroHit);
+    enemies.update(dt, elapsed, heroPos, isSquire, onHeroHit, cam);
     // 0. Openable doors + automatic roof cutaway
     farmhouseDoor.update(dt, elapsed, heroPos);
     barnDoor.update(dt, elapsed, heroPos, questState.barnSaved);
@@ -1806,9 +1867,20 @@ export async function buildPourFarmWorld(scene) {
     for (const n of npcObjects) {
       const pos = n.root.position;
       const distHero = heroPos ? Math.hypot(heroPos.x - pos.x, heroPos.z - pos.z) : 99;
+      if (heroPos && distHero > 64) { n.root.visible = false; continue; }
+      n.root.visible = true;
       const isTalking = talkingNpcId === n.def.id;
 
-      if (n.isHuman) {
+      if (n.isHuman && n.def.stationary) {
+        n.root.visible = !heroPos || distHero < 64;
+        pos.x = n.def.x;
+        pos.z = n.def.z;
+        pos.y = getTerrainHeight(n.def.x, n.def.z) + (n.def.indoorFloorY || 0);
+        switchAction(n, 'idle', 0.25);
+        const targetYaw = (heroPos && distHero < 7.5) ? Math.atan2(heroPos.x - pos.x, heroPos.z - pos.z) : n.def.yaw;
+        n.root.rotation.y = smoothYaw(n.root.rotation.y, targetYaw, dt * 5.0);
+        n.idleWeight = 1.0;
+      } else if (n.isHuman) {
         // Humanoid NPCs pause & smoothly turn to face Hero when close or talking
         if (isTalking || distHero < 3.6) {
           n.mode = 'greet';

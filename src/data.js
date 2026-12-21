@@ -53,7 +53,7 @@ export const ITEMS = {
     id: 'farm_apple',
     name: 'Farm Apple',
     icon: '🍎',
-    price: 4,
+    price: 6,
     desc: 'Crisp valley orchard apple. Restores 2 Hearts (4 HP).',
     usable: true
   },
@@ -62,7 +62,7 @@ export const ITEMS = {
     name: 'Healing Potion',
     icon: '🧪',
     desc: 'Restores full health. Automatically triggers if your HP ever drops to 0.',
-    price: 8,
+    price: 15,
     usable: true,
     keepable: false
   },
@@ -97,6 +97,14 @@ export const ITEMS = {
     usable: false
   },
 
+  brass_cage_key: {
+    id: 'brass_cage_key',
+    name: 'Brass Cage Key',
+    icon: '🔑',
+    desc: 'Heavy brass key taken from the Bracken Keykeeper goblin. Unlocks the iron padlock on Maggie\'s snare crate in Bracken Hollow.',
+    usable: false
+  },
+
   // ---- EQUIPABLE CANON GEAR (5 Body Slots: head, weapon, shield, armor, cloak) ----
   iron_short_sword: {
     id: 'iron_short_sword',
@@ -124,9 +132,9 @@ export const ITEMS = {
     icon: '🗡️',
     slot: 'weapon',
     gear: true,
-    atk: 6,
+    atk: 5,
     def: 0,
-    price: 35,
+    price: 160,
     desc: "Ben's master-forged broad-fuller steel greatsword with gilded pommel."
   },
   sunforged_kite_shield: {
@@ -147,7 +155,7 @@ export const ITEMS = {
     gear: true,
     atk: 0,
     def: 3,
-    price: 30,
+    price: 140,
     desc: 'Layered gilded steel shoulder plates and breastplate forged at Home Hollows Smithy.'
   },
   goblin_cleaver: {
@@ -177,8 +185,8 @@ export const ITEMS = {
     slot: 'shield',
     gear: true,
     atk: 0,
-    def: 3,
-    price: 20,
+    def: 2,
+    price: 95,
     desc: 'Crested valley militia heater shield with iron rim and gilded cross.'
   },
   eds_iron_helm: {
@@ -198,10 +206,10 @@ export const ITEMS = {
     icon: '🧢',
     slot: 'head',
     gear: true,
-    atk: 1,
-    def: 2,
-    price: 25,
-    desc: 'Buried valley scout hood trimmed with dark leather (+2 DEF, +1 ATK).'
+    atk: 0,
+    def: 1,
+    price: 65,
+    desc: 'Sturdy valley scout hood trimmed with dark leather (+1 DEF).'
   },
   reinforced_brigandine: {
     id: 'reinforced_brigandine',
@@ -244,9 +252,9 @@ export const EQUIPMENT_SLOTS = [
   { id: 'cloak',  label: 'Cloak',  emptyIcon: '🧥' }
 ];
 
-export const AARON_SHOP_ITEMS = ['reinforced_brigandine', 'ironbound_heater_shield'];
-export const LUCAS_SHOP_ITEMS = ['healing_potion', 'farm_apple', 'ranger_hooded_cap'];
-export const BEN_SHOP_ITEMS = ['knights_steel_greatsword', 'gilded_plate_pauldrons'];
+export const AARON_SHOP_ITEMS = ['farm_apple', 'healing_potion'];
+export const LUCAS_SHOP_ITEMS = ['farm_apple', 'healing_potion', 'ranger_hooded_cap'];
+export const BEN_SHOP_ITEMS = ['ironbound_heater_shield', 'gilded_plate_pauldrons', 'knights_steel_greatsword'];
 
 export const POUR_FARM_NPCS = [
   {
@@ -398,12 +406,12 @@ export const POUR_FARM_NPCS = [
     height: 1.70,
     dialogue: {
       start: [
-        "Thank goodness someone finally made it down Bracken Trail! Goblins and a Timberfang wolf cornered Maggie in Bracken Hollow just northeast of here and locked her in a wooden trap-cage.",
-        "Clear out the ambush in Bracken Hollow and break her cage open! Once she's safe, you can pick her from my Companion Store—one animal companion at a time, and Maggie will fight beside you and sniff out buried secrets."
+        "Thank goodness you made it down Bracken Trail! Poachers lured Maggie into Bracken Hollow northeast of here and locked her in an iron-padlocked snare crate.",
+        "Their leader—the Bracken Keykeeper goblin—keeps the Brass Cage Key on his belt. Defeat him for the key, unlock Maggie's padlock, and calm her down so she'll follow you!"
       ],
       maggieRescued: [
-        "You brought Maggie back safe! Look at that tail going—she trusts you completely. Open my Companion Store anytime to call Maggie or Murphy to your side (one animal at a time).",
-        "Word from Home Hollows Village is that goblins cornered Murphy, the blueish-white spotted horse, east of town in Ridgeback Ravine—she's the only way up steep Eagle Ridge Pass to reach the snared Hawk!"
+        "You brought Maggie back safe! Look at that tail going—she trusts you completely and will sprint right into fights to help you and bark at buried spots.",
+        "Murphy, my blueish-white spotted mare, is tangled by her lead rope in Ridgeback Ravine east of Home Hollows Village. Drive off the circling wolves, cut her snagged rope, and offer her a Farm Apple to earn her trust!"
       ]
     }
   },
@@ -413,14 +421,16 @@ export const POUR_FARM_NPCS = [
     role: 'General Store & Apothecary · Home Hollows',
     portrait: './assets/portraits/lucas.webp',
     model: './assets/models/eddie.glb',
-    x: 29.8,
-    z: 195.8,
-    yaw: 0.65,
+    x: 25.41,
+    z: 192.14,
+    yaw: 0.20,
+    indoorFloorY: 0.14,
+    stationary: true,
     height: 1.78,
     dialogue: {
       start: [
-        "Welcome to Home Hollows Village! Step right inside my General Store—shelves are stocked with potions, crisp orchard apples, and a ranger hood if you've got the coin.",
-        "Careful heading east to Ridgeback Ravine—goblins and a wolf pinned down a blueish-white spotted horse behind a fallen log barricade."
+        "Welcome inside Lucas's General Store! Shelves are stocked with crisp Farm Apples, Healing Potions, and a sturdy Ranger Hooded Cap if you've saved the coin.",
+        "Word from the east trail is a blueish-white spotted mare named Murphy got her lead rope snagged in Ridgeback Ravine—bring a Farm Apple to earn her trust once you cut her free!"
       ]
     }
   },
@@ -430,14 +440,16 @@ export const POUR_FARM_NPCS = [
     role: 'Master Blacksmith · Home Hollows Smithy',
     portrait: './assets/portraits/ben.webp',
     model: './assets/models/aaron.glb',
-    x: 42.0,
-    z: 196.2,
-    yaw: -0.65,
+    x: 44.57,
+    z: 192.41,
+    yaw: -0.22,
+    indoorFloorY: 0.14,
+    stationary: true,
     height: 1.82,
     dialogue: {
       start: [
-        "Somebody's got to fix whatever you break—and forge you real steel when the road gets rough. Step inside the Smithy anytime.",
-        "I've got a Knight's Steel Greatsword and Gilded Plate Pauldrons ready on the rack if you're heading up Ridgeback Ravine and Eagle Ridge Pass."
+        "Somebody's got to fix whatever you break—and forge you real steel when you've earned the coin. Welcome to Home Hollows Smithy.",
+        "Every blade and shield on my rack is hand-forged to last: an Ironbound Heater Shield, Gilded Plate Pauldrons, and my Knight's Steel Greatsword."
       ]
     }
   }
@@ -450,7 +462,8 @@ export const POUR_FARM_NPCS = [
 // - Aaron's Training Yard plateau at (4, 120)
 export const LANDMARKS = {
   worldHalf: 110,
-  playBounds: { minX: -72, maxX: 124, minZ: -32, maxZ: 230 },
+  playBounds: { minX: -63, maxX: 124, minZ: -29, maxZ: 226 },
+  ravineApple:  { x: 56.5, z: 209.5 },
   playHalf: 35.5,
   spawn:        { x: 0.0, z: 2.0 },
   farmhouse:    { x: -9.2, z: -8.8, w: 9.0, d: 6.8, rotY: 0.24, doorX: -8.39, doorZ: -5.50 },
@@ -527,27 +540,27 @@ export const SECRET_DIG_SPOTS = [
     name: 'Cove Driftwood Cache',
     x: -51.5,
     z: 17.5,
-    gold: 25,
+    gold: 14,
     itemId: 'healing_potion',
-    rewardText: '25 Gold & 🧪 Healing Potion'
+    rewardText: '14 Gold & 🧪 Healing Potion'
   },
   {
     id: 'hogback_moss_stash',
     name: 'Hogback Mossy Stash',
     x: 27.5,
     z: 58.0,
-    gold: 15,
-    itemId: 'ranger_hooded_cap',
-    rewardText: '🧢 Ranger Hooded Cap (+2 DEF) & 15 Gold'
+    gold: 12,
+    itemId: 'farm_apple',
+    rewardText: '12 Gold & 🍎 Farm Apple'
   },
   {
     id: 'bracken_root_burrow',
     name: 'Bracken Root Burrow',
     x: -10.5,
     z: 171.5,
-    gold: 30,
+    gold: 18,
     itemId: 'healing_potion',
-    rewardText: '30 Gold & 🧪 Healing Potion'
+    rewardText: '18 Gold & 🧪 Healing Potion'
   }
 ];
 
