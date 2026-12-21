@@ -78,7 +78,7 @@ export function hogbackRoadX(z) {
 const TERRAIN_SPAN = 380;
 const TERRAIN_ORIGIN_X = 12;
 const TERRAIN_ORIGIN_Z = 88;
-const TERRAIN_SEGS = 54;
+const TERRAIN_SEGS = 48;
 let _terrainGridY = null;
 
 function smoothstep01(t) {
