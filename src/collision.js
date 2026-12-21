@@ -1,6 +1,6 @@
 // 2D Circle-vs-AABB, Circle-vs-OrientedBox, and Circle-vs-Circle collision solver
 // Scene-scoped so hidden scenes' colliders NEVER block the player in open grass!
-import { sceneOf } from './scenes.js?v=20261220n';
+import { sceneOf } from './scenes.js?v=20261221a';
 
 export const SCENE_WALK_BOUNDS = {
   pour_farm:      { minX: -72.5, maxX: 34.5,  minZ: -29.0, maxZ: 47.6 },

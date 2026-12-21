@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS } from './data.js?v=20261220n';
-import { detailShopExterior, detailShopRoof, makeSignMesh, getDetailMaterials } from './building_detail.js?v=20261220n';
+import { LANDMARKS } from './data.js?v=20261221a';
+import { detailShopExterior, detailShopRoof, makeSignMesh, getDetailMaterials } from './building_detail.js?v=20261221a';
 
 function colorGeom(geom, hex) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();

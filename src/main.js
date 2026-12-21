@@ -1,14 +1,14 @@
-import { applyMountedRiderPose } from './anim.js?v=20261220n';
-import { createSceneManager, buildScenePerimeters, sceneOf } from './scenes.js?v=20261220n';
+import { applyMountedRiderPose } from './anim.js?v=20261221a';
+import { createSceneManager, buildScenePerimeters, sceneOf } from './scenes.js?v=20261221a';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220n';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220n';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220n';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261220n';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220n';
-import { sfx } from './audio.js?v=20261220n';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220n';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261221a';
+import { createHeroEquipmentManager } from './equipment.js?v=20261221a';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261221a';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261221a';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261221a';
+import { sfx } from './audio.js?v=20261221a';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261221a';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -575,7 +575,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220n',
+    version: '20261221a',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -596,7 +596,8 @@ function buildSavePayload() {
     mounted: !!state.mounted,
     dugSecrets: { ...state.dugSecrets },
     collected: { ...state.collected },
-    doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false }
+    doors: world && world.getDoorsState ? world.getDoorsState() : { farmhouse: false, barn: false },
+    brokenProps: world && world.breakables && world.breakables.getBrokenIds ? world.breakables.getBrokenIds() : []
   };
 }
 
@@ -662,6 +663,7 @@ async function loadGameFromSlot(slotId) {
   if (world) {
     if (world.syncPickups) world.syncPickups(state.collected);
     if (world.setDoorsState && data.doors) world.setDoorsState(data.doors);
+    if (world.breakables && world.breakables.setBrokenIds) world.breakables.setBrokenIds(data.brokenProps || []);
     if (world.overland && world.overland.setMaggieCageBroken) world.overland.setMaggieCageBroken(!!(state.quest.maggieCrateUnlocked || state.quest.maggieRescued));
     if (world.village && world.village.setMurphyBarricadeBroken) world.village.setMurphyBarricadeBroken(!!(state.quest.murphyRopeCut || state.quest.murphyRescued));
     if (world.murphy && state.activeCompanion === 'murphy') world.murphy.teleportToHero(state.hero);
@@ -1857,6 +1859,7 @@ function applyScene(id) {
   if (!window.__sceneMgr) return;
   state.currentScene = id;
   window.__sceneMgr.setScene(id);
+  if (world && world.breakables && world.breakables.setActiveScene) world.breakables.setActiveScene(id);
 }
 function transitionToScene(id, x, z, yaw) {
   if (sceneTransitioning || !window.__sceneMgr || id === state.currentScene) return;
@@ -2071,166 +2074,6 @@ async function boot() {
     enterWorldNow();
   }
 
-  window.__7KEYS_DEBUG__ = {
-    setScene: (id) => { applyScene(id); renderer.render(scene, camera); return window.__sceneMgr.active; },
-    transitionToScene,
-    sceneCounts: () => window.__sceneMgr.counts(),
-    ready: true,
-    getRenderInfo: () => ({
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      geometries: renderer.info.memory.geometries,
-      textures: renderer.info.memory.textures
-    }),
-    getState: () => ({
-      started: state.started,
-      heroId: state.heroId,
-      modelPath: state.hero.modelPath,
-      difficulty: state.difficulty,
-      squireRingsVisible: world.squireRingsGroup.visible,
-      hp: state.hp,
-      maxHp: state.maxHp,
-      xp: state.xp,
-      hero: { ...state.hero },
-      backpack: { ...state.backpack },
-      chest: { ...state.chest },
-      collected: { ...state.collected },
-      companionId: state.companionId,
-      gold: state.gold,
-      equipped: { ...state.equipped },
-      stats: getHeroStats(),
-      discovered: { ...state.discovered },
-      unlockedCompanions: { ...state.unlockedCompanions },
-      activeCompanion: state.activeCompanion,
-      mounted: !!state.mounted,
-      dugSecrets: { ...state.dugSecrets },
-      quest: { ...state.quest }
-    }),
-    getCompanionStatus: () => (world && world.companions ? world.companions.getStatus() : null),
-    getEnemiesStatus: () => (world && world.enemies ? world.enemies.getStatus() : []),
-    getHeroWorldY: () => (heroRoot ? heroRoot.position.y : 0),
-    getTerrainY: (x, z) => (world && world.getTerrainHeight ? world.getTerrainHeight(x, z) : 0),
-    openDialogue: (npcId) => openDialogue(npcId),
-    toggleDoor: (doorId) => (world ? world.toggleDoor(doorId) : false),
-    giveItem: (id, qty = 1) => addItem(id, qty),
-    stepCompanionCombat: (dt = 0.05) => {
-      if (world && world.companions && world.enemies) {
-        world.companions.update(dt, clock.elapsedTime, state.hero, state, world.enemies, world.breakables, null, null);
-      }
-    },
-    setActiveCompanion,
-    setMounted,
-    getHawkStatus: () => (world && world.hawk ? world.hawk.getStatus() : null),
-    clearEagleAmbush: () => {
-      if (!world || !world.enemies) return;
-      for (const id of ['eagle_gob_1', 'eagle_gob_2', 'eagle_wolf_1']) world.enemies.damageEnemyById(id, 999);
-    },
-    tickHawk: (dt = 0.05) => {
-      if (world && world.hawk) world.hawk.update(dt, performance.now() / 1000, state.hero, state, world.enemies, null, null, (sec) => showToast('🦅 The Hawk screeches & reveals: ' + sec.name + '!', 3400));
-    },
-    equipItem,
-    getMurphyStatus: () => (world && world.murphy ? world.murphy.getStatus() : null),
-    clearRavineAmbush: () => {
-      if (!world || !world.enemies) return;
-      for (const id of ['ravine_gob_1', 'ravine_gob_2', 'ravine_wolf_1', 'ravine_wolf_2']) world.enemies.damageEnemyById(id, 999);
-    },
-    tickMurphy: (secs = 0.5) => {
-      if (!world || !world.murphy) return;
-      const steps = Math.max(1, Math.round(secs / 0.05));
-      for (let i = 0; i < steps; i++) {
-        world.murphy.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
-      }
-      renderer.render(scene, camera);
-    },
-    clearBrackenAmbush: () => {
-      if (!world || !world.enemies) return;
-      for (const id of ['bracken_gob_1', 'bracken_gob_2', 'bracken_wolf_1']) world.enemies.damageEnemyById(id, 999);
-    },
-    tickCompanion: (secs = 1.0) => {
-      if (!world || !world.companions) return;
-      const steps = Math.max(1, Math.round(secs / 0.05));
-      for (let i = 0; i < steps; i++) {
-        world.companions.update(0.05, clock.elapsedTime + i * 0.05, state.hero, state, world.enemies, world.breakables, () => {}, () => {});
-      }
-      renderer.render(scene, camera);
-    },
-    equipItem,
-    unequipSlot,
-    grantItem: (id, qty = 1) => addItem(id, qty),
-    saveSlot: (id) => saveGameToSlot(id, true),
-    loadSlot: (id) => loadGameFromSlot(id),
-    listSaves: () => listSaves(),
-    startGame,
-    setHero: (id) => loadHeroModel(id),
-    setDifficulty,
-    teleport: (x, z, yaw = state.hero.yaw) => {
-      state.hero.x = x; state.hero.z = z; state.hero.yaw = yaw;
-      const ty = world ? getWalkHeight(x, z) : 0;
-      heroRoot.position.set(x, ty + (state.mounted ? 0.48 : 0), z); heroRoot.rotation.y = yaw;
-      checkDiscoveryZones();
-      checkDiscoveryZones();
-      if (world) world.update(0.016, clock.elapsedTime, state.quest, state.difficulty === 'squire', state.hero, null, state.npcPos, state.companionId, null, camera);
-      updateCamera(1, true); renderer.render(scene, camera);
-    },
-    getEnemies: () => (world && world.enemies ? world.enemies.getStatus() : []),
-    getDiscovered: () => ({ ...state.discovered }),
-    testCollision: (x, z) => world.collision.resolve(x, z, 0.55),
-    interactNearest: () => { const n = findNearestInteractable(); if (n) { interactWith(n); return n.id; } return null; },
-    combineItems,
-    openModal,
-    closeModals,
-    openDialogue,
-    advanceDialogue,
-    damageHero,
-    setCamYaw: (y) => { state.camYaw = y; },
-    selectHero: async (id) => { state.heroId = id; await loadHeroModel(id); },
-    setZoom: (d) => { state.zoomDist = Math.max(8.5, Math.min(22.0, d)); updateCamera(1, true); renderer.render(scene, camera); },
-    rotateCamera: (dYaw, dPitch = 0) => { rotateCameraBy(dYaw, dPitch); updateCamera(1, true); renderer.render(scene, camera); },
-    getCameraState: () => ({ yaw: +state.camYaw.toFixed(3), pitch: +state.camPitch.toFixed(3), zoomDist: +state.zoomDist.toFixed(2) }),
-    getLivingStates: () => ({
-      hero: { x: +state.hero.x.toFixed(3), z: +state.hero.z.toFixed(3), yaw: +state.hero.yaw.toFixed(3), clip: heroActiveClip, idleWeight: +heroIdleWeight.toFixed(2) },
-      ...(world ? world.getLivingStates() : {})
-    }),
-    setMapZoom: (z) => setMapZoom(z),
-    getMapState: () => ({ ...state.mapView }),
-    travelTo: (id) => travelToLandmark(id),
-    triggerAttack: () => triggerAttack(),
-    triggerComboHit: (step = 0, freezeProgress = null) => {
-      startComboSwing(step);
-      if (typeof freezeProgress === 'number' && heroMixer) {
-        const dur = COMBO_DURATIONS[step % 3];
-        const t = Math.max(0.01, Math.min(0.95, freezeProgress)) * dur;
-        attackTimer = dur - t;
-        heroMixer.update(t);
-        if (step < 2) {
-          slashHorizMesh.visible = true;
-          const u = Math.max(0.05, Math.min(0.95, (freezeProgress - 0.22) / 0.64));
-          const dir = step === 0 ? 1 : -1;
-          slashHorizMesh.rotation.y = dir * (-0.55 + u * 1.15);
-          slashHorizMat.opacity = 0.92;
-        } else {
-          slashVertMesh.visible = true;
-          const u = Math.max(0.05, Math.min(0.95, (freezeProgress - 0.30) / 0.52));
-          slashVertMesh.rotation.x = -1.05 + u * 1.85;
-          slashVertMat.opacity = 0.96;
-          if (freezeProgress >= 0.50 && !attackHitApplied) {
-            attackHitApplied = true;
-            applySwordImpact();
-            if (world && world.breakables) world.breakables.update(0.08);
-          }
-        }
-        renderer.render(scene, camera);
-      }
-      return { step: attackComboStep, clip: heroActiveClip };
-    },
-    getBreakables: () => (world && world.breakables ? world.breakables.getStatus() : null),
-    toggleDoor: (id) => { const o = world.toggleDoor(id); renderer.render(scene, camera); return o; },
-    setCompanion: (id) => { state.companionId = id; },
-    getDoorsState: () => ({
-      farmhouse: { open: world.doors.farmhouse.isOpen, roofVisible: world.doors.farmhouse.roofGroup.visible, doorWorld: world.doors.farmhouse.doorWorld },
-      barn: { open: world.doors.barn.isOpen, roofVisible: world.doors.barn.roofGroup.visible, doorWorld: world.doors.barn.doorWorld }
-    })
-  };
 }
 
 boot().catch((err) => {

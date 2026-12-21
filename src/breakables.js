@@ -3,6 +3,7 @@
 // 3 vertex-colored InstancedMeshes + 1 pooled splinter/shard/spark InstancedMesh = 4 draw calls total!
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
+import { sceneOf } from './scenes.js?v=20261221a';
 
 function makeColoredGeo(parts) {
   const list = [];
@@ -123,6 +124,7 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
       ry: def.ry,
       area: def.area,
       broken: false,
+      scene: sceneOf(def.x, def.z),
       collider,
       instIndex: byType[def.type].length
     };
@@ -143,6 +145,10 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
       inst.setMatrixAt(i, dummy.matrix);
     }
     inst.instanceMatrix.needsUpdate = true;
+    // v=20261221a: keep this InstancedMesh whole. The scene manager must NOT split it into
+    // per-scene clones, otherwise breaking a prop hides it on the detached original only.
+    inst.userData.dynamicBreakable = true;
+    inst.frustumCulled = false;
     scene.add(inst);
     return inst;
   };
@@ -158,6 +164,7 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
   const shardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.05 });
   const shardInst = new THREE.InstancedMesh(shardGeo, shardMat, POOL);
   shardInst.frustumCulled = false;
+  shardInst.userData.dynamicBreakable = true;
   shardInst.castShadow = false;
   const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
   const cTmp = new THREE.Color();
@@ -228,6 +235,42 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
   }
 
   let rewardIdx = 0;
+  let activeScene = 'pour_farm';
+
+  // Rewrite every prop instance: visible only when intact AND in the active scene.
+  function refreshInstances() {
+    for (const item of items) {
+      const inst = instMap[item.type];
+      if (item.broken || item.scene !== activeScene) {
+        inst.setMatrixAt(item.instIndex, zeroMat);
+      } else {
+        dummy.position.set(item.x, item.y, item.z);
+        dummy.rotation.set(0, item.ry, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        inst.setMatrixAt(item.instIndex, dummy.matrix);
+      }
+    }
+    for (const k of Object.keys(instMap)) instMap[k].instanceMatrix.needsUpdate = true;
+  }
+
+  function setActiveScene(id) {
+    activeScene = id || 'pour_farm';
+    refreshInstances();
+  }
+
+  function getBrokenIds() {
+    return items.filter((b) => b.broken).map((b) => b.id);
+  }
+
+  function setBrokenIds(ids) {
+    const set = new Set(Array.isArray(ids) ? ids : []);
+    for (const item of items) {
+      item.broken = set.has(item.id);
+      if (item.collider) item.collider.enabled = !item.broken;
+    }
+    refreshInstances();
+  }
 
   function checkSwordHit(heroX, heroZ, heroYaw, comboStep = 0) {
     const reach = comboStep === 2 ? 2.65 : 2.35;
@@ -236,7 +279,7 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
     const smashed = [];
 
     for (const item of items) {
-      if (item.broken) continue;
+      if (item.broken || item.scene !== activeScene) continue;
       const dx = item.x - heroX;
       const dz = item.z - heroZ;
       const dist = Math.hypot(dx, dz);
@@ -246,9 +289,7 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
 
       item.broken = true;
       item.collider.enabled = false;
-      const inst = instMap[item.type];
-      inst.setMatrixAt(item.instIndex, zeroMat);
-      inst.instanceMatrix.needsUpdate = true;
+      refreshInstances();
 
       spawnBurst(item.x, item.y + 0.45, item.z, item.type === 'pot' ? 'pot' : 'wood', 13);
       const reward = REWARDS[rewardIdx++ % REWARDS.length];
@@ -305,5 +346,6 @@ export function createBreakablesSystem(scene, collision, getHeight = () => 0) {
     };
   }
 
-  return { checkSwordHit, spawnBurst, update, getStatus };
+  refreshInstances();
+  return { checkSwordHit, spawnBurst, update, getStatus, setActiveScene, getBrokenIds, setBrokenIds };
 }

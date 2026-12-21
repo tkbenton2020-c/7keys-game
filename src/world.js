@@ -1,19 +1,19 @@
-import { createHawkSystem } from './hawk.js?v=20261220n';
-import { buildVillageAndRavine } from './village.js?v=20261220n';
-import { createMurphySystem } from './murphy.js?v=20261220n';
-import { createCompanionSystem } from './companions.js?v=20261220n';
+import { createHawkSystem } from './hawk.js?v=20261221a';
+import { buildVillageAndRavine } from './village.js?v=20261221a';
+import { createMurphySystem } from './murphy.js?v=20261221a';
+import { createCompanionSystem } from './companions.js?v=20261221a';
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220n';
-import { CollisionWorld } from './collision.js?v=20261220n';
-import { setupHumanoidAnimation } from './anim.js?v=20261220n';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220n';
-import { createBreakablesSystem } from './breakables.js?v=20261220n';
-import { buildOverlandZones } from './overland.js?v=20261220n';
-import { createEnemySystem } from './enemies.js?v=20261220n';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261221a';
+import { CollisionWorld } from './collision.js?v=20261221a';
+import { setupHumanoidAnimation } from './anim.js?v=20261221a';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261221a';
+import { createBreakablesSystem } from './breakables.js?v=20261221a';
+import { buildOverlandZones } from './overland.js?v=20261221a';
+import { createEnemySystem } from './enemies.js?v=20261221a';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -219,7 +219,7 @@ export function rawTerrainHeight(x, z) {
 }
 
 // Exact barycentric triangle lookup against the rendered PlaneGeometry vertex grid!
-// v=20261220n: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
+// v=20261221a: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
 // well above the beach/water terrain beneath it, so anything standing on the planks must use the deck.
 export const COVE_DOCK = { x0: -73.05, x1: -59.2, z: 24.0, halfW: 1.42, deckY: 0.61 };
 export function isOnCoveDock(x, z) {
@@ -742,7 +742,7 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   return tex;
 }
 
-// v=20261220n: warm painterly sand for the cove beach
+// v=20261221a: warm painterly sand for the cove beach
 function createSandTexture() {
   const size = 256;
   const c = document.createElement('canvas');

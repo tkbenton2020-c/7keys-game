@@ -1180,7 +1180,7 @@ body.dialogue-open .action-cluster {
 .comp-badge.active { background: rgba(88, 204, 122, 0.25); color: #9bf5b2; border: 1px solid rgba(118, 224, 148, 0.45); }
 .comp-badge.locked { background: rgba(160, 140, 110, 0.2); color: #d8c6a2; border: 1px solid rgba(190, 168, 130, 0.35); }
 
-/* v=20261220n: Wide 16:9 illustrated parchment World Map modal (fits 844x390 landscape with zero clipping!) */
+/* v=20261221a: Wide 16:9 illustrated parchment World Map modal (fits 844x390 landscape with zero clipping!) */
 #map-modal .map-card {
   width: min(760px, 95vw);
   max-height: 94vh;

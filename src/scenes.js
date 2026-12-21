@@ -170,6 +170,9 @@ export function createSceneManager(scene, collision = null) {
   const instanced = [];
   scene.traverse((o) => { if (o.isInstancedMesh) instanced.push(o); });
   for (const inst of instanced) {
+    // Dynamic props (breakables + their shard particles) manage per-instance visibility
+    // themselves; splitting them into clones would detach them from their owner system.
+    if (inst.userData && inst.userData.dynamicBreakable) continue;
     const groups = { pour_farm: [], training_woods: [], home_hollows: [], ridgeback: [] };
     for (let i = 0; i < inst.count; i++) {
       inst.getMatrixAt(i, m);

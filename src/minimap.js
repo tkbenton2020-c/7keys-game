@@ -1,4 +1,4 @@
-import { LANDMARKS } from './data.js?v=20261220n';
+import { LANDMARKS } from './data.js?v=20261221a';
 
 // Hand-painted illustrated parchment World Map (16:9, assets/world-map.jpg)
 // Each landmark has its exact normalized (mx, my) coordinate on the illustration + fast-travel spawn (tx, tz).
@@ -101,7 +101,7 @@ function getMapImage() {
   if (!_mapImg) {
     _mapImg = new Image();
     _mapImg.onload = () => { _mapImgReady = true; };
-    _mapImg.src = './assets/world-map.jpg?v=20261220n';
+    _mapImg.src = './assets/world-map.jpg?v=20261221a';
   }
   return _mapImgReady ? _mapImg : null;
 }

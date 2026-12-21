@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261220n';
+import { LANDMARKS, SECRET_DIG_SPOTS } from './data.js?v=20261221a';
 
 // Floating combat damage number sprite helper (e.g. "-6 🐾")
 function spawnFloatingDamage(scene, pool, x, y, z, text) {
@@ -28,7 +28,7 @@ function spawnFloatingDamage(scene, pool, x, y, z, text) {
 
 // Active Animal Companion (Maggie) + Buried Secret Dig Spots
 export async function createCompanionSystem(scene, loadGLTF, normalizeModel, getHeight) {
-  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261220n');
+  const gltf = await loadGLTF('./assets/models/maggie_meshy.glb?v=20261221a');
   const cloned = SkeletonUtils.clone(gltf.scene);
   const norm = normalizeModel(cloned, 0.74);
   norm.traverse((c) => {
