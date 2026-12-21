@@ -1,7 +1,7 @@
 // The Hawk — Custom Meshy 3D Red-Tailed Mountain Hawk (Soaring Companion + Dive Combat + Secret Reveals)
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261220m';
+import { LANDMARKS, HAWK_SECRETS } from './data.js?v=20261220n';
 
 export function createHawkSystem(scene, getHeight, loadGLTF) {
   const hawkRoot = new THREE.Group();
@@ -11,7 +11,7 @@ export function createHawkSystem(scene, getHeight, loadGLTF) {
   scene.add(hawkRoot);
 
   if (loadGLTF) {
-    loadGLTF('./assets/models/hawk_meshy.glb?v=20261220m').then((gltf) => {
+    loadGLTF('./assets/models/hawk_meshy.glb?v=20261220n').then((gltf) => {
       const model = SkeletonUtils.clone(gltf.scene);
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);

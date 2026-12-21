@@ -387,7 +387,7 @@ export const POUR_FARM_NPCS = [
       ],
       saved: [
         "Heard you saved Ed's barn and fought your way down Hogback Road. Step up to the straw dummies for Dummy Trial I—5 hits and I'll sign off on your form.",
-        "South past this yard is the road to Shanlee's Companion Post and Home Hollows Village. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
+        "South past this yard is the road to Shanlee's Companion Post and Millbrook. Shanlee's been asking for help rescuing Maggie, Murphy the spotted horse, and a snared hawk—that trail opens up next."
       ],
       trialDone: [
         "By the book, you passed. The book is very forgiving. Keep your blade sharp—follow Bracken Trail southwest past this yard to Bracken Hollow and Shanlee's Companion Post."
@@ -411,7 +411,7 @@ export const POUR_FARM_NPCS = [
       ],
       maggieRescued: [
         "You brought Maggie back safe! Look at that tail going—she trusts you completely and will sprint right into fights to help you and bark at buried spots.",
-        "Murphy, my blueish-white spotted mare, is tangled by her lead rope in Ridgeback Ravine east of Home Hollows Village. Drive off the circling wolves, cut her snagged rope, and offer her a Farm Apple to earn her trust!"
+        "Murphy, my blueish-white spotted mare, is tangled by her lead rope in Ridgeback Ravine east of Millbrook. Drive off the circling wolves, cut her snagged rope, and offer her a Farm Apple to earn her trust!"
       ]
     }
   },
@@ -500,7 +500,7 @@ export const DISCOVERY_ZONES = [
   { id: 'trainingYard',     name: "Aaron's Training Yard",    x: 4.0,   z: 120.0, r: 16.5, startDiscovered: false },
   { id: 'brackenHollow',    name: 'Bracken Hollow',           x: -18.0, z: 162.0, r: 16.0, startDiscovered: false },
   { id: 'shanleeSanctuary', name: "Shanlee's Companion Post",      x: -36.0, z: 198.0, r: 18.5, startDiscovered: false },
-  { id: 'homeHollows',      name: 'Home Hollows Village',     x: 36.0,  z: 198.0, r: 19.5, startDiscovered: false },
+  { id: 'homeHollows',      name: 'Millbrook',     x: 36.0,  z: 198.0, r: 19.5, startDiscovered: false },
   { id: 'ridgebackRavine',  name: 'Ridgeback Ravine',         x: 66.0,  z: 212.0, r: 15.5, startDiscovered: false }
 ];
 
@@ -521,7 +521,7 @@ export const COMPANIONS = [
     icon: '🐎',
     portrait: './assets/portraits/murphy.webp',
     desc: 'Rideable for faster overland travel & mounted fighting. The only way up the steep mountain path to reach the snared Hawk.',
-    unlockHint: 'Rescue Murphy from the Goblin & Wolf barricade in Ridgeback Ravine (east of Home Hollows Village).'
+    unlockHint: 'Rescue Murphy from the Goblin & Wolf barricade in Ridgeback Ravine (east of Millbrook).'
   },
   {
     id: 'hawk',

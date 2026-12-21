@@ -1179,3 +1179,51 @@ body.dialogue-open .action-cluster {
 .item-info .comp-badge, .comp-badge { display: inline-block !important; width: auto !important; vertical-align: middle;  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 700; }
 .comp-badge.active { background: rgba(88, 204, 122, 0.25); color: #9bf5b2; border: 1px solid rgba(118, 224, 148, 0.45); }
 .comp-badge.locked { background: rgba(160, 140, 110, 0.2); color: #d8c6a2; border: 1px solid rgba(190, 168, 130, 0.35); }
+
+/* v=20261220n: Wide 16:9 illustrated parchment World Map modal (fits 844x390 landscape with zero clipping!) */
+#map-modal .map-card {
+  width: min(760px, 95vw);
+  max-height: 94vh;
+  padding: 8px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+#map-modal .modal-head {
+  width: 100%;
+  margin-bottom: 0;
+  padding-bottom: 4px;
+}
+#map-modal .modal-head h2 {
+  font-size: 16px;
+}
+#map-modal .map-toolbar {
+  width: 100%;
+  margin: 0;
+  gap: 8px;
+}
+#map-modal .map-tool-btn {
+  padding: 2px 9px;
+  min-width: 28px;
+  height: 26px;
+  font-size: 13px;
+}
+#map-modal #fullmap-canvas {
+  width: auto;
+  height: min(255px, 64vh);
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  border: 2px solid rgba(214, 174, 102, 0.75);
+  background: #d8c190;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.48);
+}
+#map-modal .map-legend {
+  margin-top: 2px;
+  gap: 14px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}

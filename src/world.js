@@ -1,19 +1,19 @@
-import { createHawkSystem } from './hawk.js?v=20261220m';
-import { buildVillageAndRavine } from './village.js?v=20261220m';
-import { createMurphySystem } from './murphy.js?v=20261220m';
-import { createCompanionSystem } from './companions.js?v=20261220m';
+import { createHawkSystem } from './hawk.js?v=20261220n';
+import { buildVillageAndRavine } from './village.js?v=20261220n';
+import { createMurphySystem } from './murphy.js?v=20261220n';
+import { createCompanionSystem } from './companions.js?v=20261220n';
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/meshopt_decoder.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220m';
-import { CollisionWorld } from './collision.js?v=20261220m';
-import { setupHumanoidAnimation } from './anim.js?v=20261220m';
-import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220m';
-import { createBreakablesSystem } from './breakables.js?v=20261220m';
-import { buildOverlandZones } from './overland.js?v=20261220m';
-import { createEnemySystem } from './enemies.js?v=20261220m';
+import { LANDMARKS, POUR_FARM_NPCS, HAWK_SECRETS } from './data.js?v=20261220n';
+import { CollisionWorld } from './collision.js?v=20261220n';
+import { setupHumanoidAnimation } from './anim.js?v=20261220n';
+import { buildWalkableFarmhouse, buildWalkableBarn, createBuildingMaterials } from './buildings.js?v=20261220n';
+import { createBreakablesSystem } from './breakables.js?v=20261220n';
+import { buildOverlandZones } from './overland.js?v=20261220n';
+import { createEnemySystem } from './enemies.js?v=20261220n';
 
 export const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -219,7 +219,7 @@ export function rawTerrainHeight(x, z) {
 }
 
 // Exact barycentric triangle lookup against the rendered PlaneGeometry vertex grid!
-// v=20261220m: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
+// v=20261220n: walkable surface height. The Pour Farm Cove fishing dock deck sits at y=0.61,
 // well above the beach/water terrain beneath it, so anything standing on the planks must use the deck.
 export const COVE_DOCK = { x0: -73.05, x1: -59.2, z: 24.0, halfW: 1.42, deckY: 0.61 };
 export function isOnCoveDock(x, z) {
@@ -411,19 +411,18 @@ vec3 triSample(sampler2D t, vec3 p, vec3 n, float sc) {
     float lb = dot(barkD, vec3(0.333));
     float ll = dot(leafD, vec3(0.333));
     // lift the very dark base colours into warm hand-painted bark and rich leafy greens
-    vec3 barkTint = vec3(0.46, 0.32, 0.20) * (0.55 + lb * 0.9);
-    vec3 leafBase = ${kind === 'autumn' ? 'vec3(0.86, 0.42, 0.12)' : (kind === 'pine' ? 'vec3(0.16, 0.36, 0.20)' : 'vec3(0.30, 0.50, 0.18)')};
-    vec3 leafTint = leafBase * (0.6 + ll * 0.85);
+    vec3 barkTint = vec3(0.42, 0.28, 0.17) * (0.65 + lb * 0.7);
+    float canopySun = clamp(nT.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 leafDark = ${kind === 'autumn' ? 'vec3(0.46, 0.16, 0.07)' : (kind === 'pine' ? 'vec3(0.08, 0.22, 0.12)' : 'vec3(0.15, 0.32, 0.11)')};
+    vec3 leafLit  = ${kind === 'autumn' ? 'vec3(0.76, 0.34, 0.11)' : (kind === 'pine' ? 'vec3(0.20, 0.42, 0.22)' : 'vec3(0.34, 0.56, 0.18)')};
+    vec3 leafBase = mix(leafDark, leafLit, canopySun * 0.72 + ll * 0.28);
+    vec3 leafTint = leafBase * (0.76 + ll * 0.48);
     if (${pine} > 0.5) {
-      // pine needles: streak the foliage detail vertically
-      leafTint *= 0.85 + 0.3 * triSample(uBarkTex, vTreePos * vec3(1.0, 0.35, 1.0), nT, 1.6).r;
+      leafTint *= 0.88 + 0.24 * triSample(uBarkTex, vTreePos * vec3(1.0, 0.35, 1.0), nT, 1.8).r;
     }
     vec3 detail = mix(leafTint, barkTint, barkness);
-    // stronger painterly contrast between leaf-cluster dabs / bark ridges
-    float dl = dot(detail, vec3(0.333));
-    detail *= 0.72 + 0.62 * smoothstep(0.12, 0.55, dl);
-    vTreeBump = mix(ll, lb, barkness);
-    diffuseColor.rgb = mix(diffuseColor.rgb, detail * (0.55 + 0.45 * length(diffuseColor.rgb) * 1.6), 0.9);
+    vTreeBump = mix(ll * 0.55, lb, barkness);
+    diffuseColor.rgb = mix(diffuseColor.rgb, detail, 0.92);
   }`);
 
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -435,7 +434,7 @@ vec3 triSample(sampler2D t, vec3 p, vec3 n, float sc) {
         vec3 py = cross( normal, q0 );
         float det = dot( q0, px );
         vec3 grad = sign( det ) * ( dFdx( bh ) * px + dFdy( bh ) * py );
-        normal = normalize( abs( det ) * normal - grad * 0.55 );
+        normal = normalize( abs( det ) * normal - grad * 0.24 );
       }`);
   };
   mat.customProgramCacheKey = () => 'tree-detail-v16b-' + kind;
@@ -743,7 +742,7 @@ function createSplatMap(worldSpan, originX = 0, originZ = 0) {
   return tex;
 }
 
-// v=20261220m: warm painterly sand for the cove beach
+// v=20261220n: warm painterly sand for the cove beach
 function createSandTexture() {
   const size = 256;
   const c = document.createElement('canvas');
@@ -1424,9 +1423,9 @@ export async function buildPourFarmWorld(scene) {
 
   // Hand-placed scenic courtyard & homestead shade oaks (frame spawn view beautifully!)
   const shadeOaks = [
-    [-18.0, -14.5, 1.15], [-1.2, -13.5, 1.08], [5.8, -14.2, 1.12],
-    [22.5, -16.0, 1.18], [21.0, 3.5, 1.08], [15.5, 14.0, 1.10],
-    [5.5, 19.5, 1.05], [-24.5, 22.0, 1.15]
+    [-23.5, -18.5, 1.05], [-1.5, -21.5, 1.05], [6.5, -21.0, 1.05],
+    [24.5, -18.0, 1.10], [27.0, 3.5, 1.05], [24.5, 14.5, 1.05],
+    [21.5, 24.5, 1.05], [-27.5, 26.5, 1.08]
   ];
   for (const [x, z, sc] of shadeOaks) addTree(oakTransforms, x, z, sc);
 
@@ -1589,12 +1588,12 @@ export async function buildPourFarmWorld(scene) {
     buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, pineTransforms, false, pineTints),
     buildInstancedScenery('./assets/models/scenery/q_oak_3.glb', 7.8, overlandOakTransforms, false, oakTints),
     buildInstancedScenery('./assets/models/scenery/q_pine_1.glb', 9.8, overlandPineTransforms, false, pineTints),
-    buildInstancedScenery('./assets/models/scenery/q_autumn_1.glb', 7.4, [
-      { x: -16.0, z: -12.8, rotY: 0.5, scale: 1.05 },
-      { x: 1.5,   z: -14.8, rotY: 1.7, scale: 0.98 },
-      { x: 19.5,  z: -16.5, rotY: 2.3, scale: 1.12 },
-      { x: -23.5, z: 13.5,  rotY: 0.9, scale: 1.08 },
-      { x: 13.5,  z: 16.0,  rotY: 1.4, scale: 1.05 }
+    buildInstancedScenery('./assets/models/scenery/q_autumn_1.glb', 6.4, [
+      { x: -26.5, z: -21.5, rotY: 0.5, scale: 0.92 },
+      { x: 2.5,   z: -23.5, rotY: 1.7, scale: 0.90 },
+      { x: 25.5,  z: -20.5, rotY: 2.3, scale: 0.95 },
+      { x: -28.0, z: 14.5,  rotY: 0.9, scale: 0.92 },
+      { x: 26.0,  z: 18.0,  rotY: 1.4, scale: 0.92 }
     ], true),
     buildInstancedScenery('./assets/models/scenery/timber_fence.glb', 1.38, fenceTransforms, true),
     buildInstancedScenery('./assets/models/scenery/mossy_boulder.glb', 1.55, boulderTransforms, true),

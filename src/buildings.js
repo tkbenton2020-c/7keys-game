@@ -4,7 +4,7 @@
 // and automatic roof cutaways when stepping inside.
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/addons/BufferGeometryUtils.js';
-import { upgradeMaterial, decorateFarmhouse, decorateBarn, getDetailMaterials } from './building_detail.js?v=20261220m';
+import { upgradeMaterial, decorateFarmhouse, decorateBarn, getDetailMaterials } from './building_detail.js?v=20261220n';
 
 function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
   const c = document.createElement('canvas');
@@ -250,10 +250,12 @@ function makeColorDecorBuilder(mat) {
     if (!list.length) return null;
     const merged = mergeGeometries(list, false);
     for (const g of list) g.dispose();
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, mat);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
-    parent.add(mesh);
+        parent.add(mesh);
     return mesh;
   }
   return { box, cyl, build };
@@ -285,7 +287,7 @@ function makeGableGeo(width, height, depth) {
 
 
 function mergeDescendantMeshes(container, skip = new Set()) {
-  container.updateMatrixWorld(true);
+  container.updateWorldMatrix(true, true);
   const inv = new THREE.Matrix4().copy(container.matrixWorld).invert();
   const buckets = new Map();
   const visit = (node, blocked) => {
@@ -327,16 +329,18 @@ function mergeDescendantMeshes(container, skip = new Set()) {
     const merged = mergeGeometries(geos, false);
     geos.forEach(g => g.dispose());
     if (!merged) continue;
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
     const out = new THREE.Mesh(merged, list[0].material);
     out.castShadow = list[0].castShadow;
     out.receiveShadow = list[0].receiveShadow;
-    for (const mesh of list) mesh.parent.remove(mesh);
+        for (const mesh of list) mesh.parent.remove(mesh);
     container.add(out);
   }
 }
 function skipDoor(child) { return null; }
 
-// v=20261220m: merge static sibling meshes that share one material into a single draw call.
+// v=20261220n: merge static sibling meshes that share one material into a single draw call.
 // Skips animated/toggled meshes (chest, barn embers, doors live under their own pivots).
 function mergeStaticSiblings(group, skip = new Set()) {
   for (const child of [...group.children]) {
@@ -623,10 +627,10 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
   const ridgeH = 2.65;
   const slopeLen = Math.hypot(hd + 0.65, ridgeH);
   const slopeAng = Math.atan2(ridgeH, hd + 0.65);
-  rb.addBox(mats.shingle, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, -(hd + 0.65) / 2, +slopeAng, 0, 0);
-  rb.addBox(mats.shingle, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, +(hd + 0.65) / 2, -slopeAng, 0, 0);
+  rb.addBox(mats.shingle, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, -(hd + 0.65) / 2, -slopeAng, 0, 0);
+  rb.addBox(mats.shingle, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, +(hd + 0.65) / 2, +slopeAng, 0, 0);
   rb.addBox(mats.timber, w + 0.98, 0.24, 0.28, 0, wallH + ridgeH - 0.02, 0);
-  rb.addBox(mats.shingle, 4.7, 0.16, 1.85, 0, 2.75, hd + 0.78, -0.22, 0, 0);
+  rb.addBox(mats.shingle, 4.7, 0.16, 1.85, 0, 2.75, hd + 0.78, +0.22, 0, 0);
   const gableL = makeGableGeo(d, ridgeH, 0.34);
   rb.addGeo(mats.plaster, gableL, -hw, wallH, 0, 0, Math.PI / 2, 0);
   gableL.dispose();
@@ -647,11 +651,11 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
     const p = localToWorld(cx, cz, rotY, lx, lz);
     return collision.addOrientedBox(p.x, p.z, bw, bd, rotY, tag);
   };
-  addLocalBox(0, -hd, w + 0.2, 0.55, 'farmhouse_wall');
-  addLocalBox(-hw, 0, 0.55, d + 0.2, 'farmhouse_wall');
-  addLocalBox(+hw, 0, 0.55, d + 0.2, 'farmhouse_wall');
-  addLocalBox(-(doorW / 2 + segW / 2), hd, segW, 0.55, 'farmhouse_wall');
-  addLocalBox(+(doorW / 2 + segW / 2), hd, segW, 0.55, 'farmhouse_wall');
+  addLocalBox(0, -hd, w + 0.65, 0.72, 'farmhouse_wall');
+  addLocalBox(-hw, 0, 0.72, d + 0.65, 'farmhouse_wall');
+  addLocalBox(+hw, 0, 0.72, d + 0.65, 'farmhouse_wall');
+  addLocalBox(-(doorW / 2 + segW / 2), hd, segW + 0.3, 0.72, 'farmhouse_wall');
+  addLocalBox(+(doorW / 2 + segW / 2), hd, segW + 0.3, 0.72, 'farmhouse_wall');
   // Interior furniture colliders
   addLocalBox(-1.8, -hd + 0.65, 2.2, 1.0, 'farmhouse_hearth');
   addLocalBox(2.15, -0.15, 1.85, 1.65, 'farmhouse_table');
@@ -688,7 +692,7 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
       hearthLight.intensity = 3.8 + Math.sin(elapsed * 9.5) * 0.45;
       if (heroPos) {
         const lp = worldToLocal(cx, cz, rotY, heroPos.x, heroPos.z);
-        const inside = Math.abs(lp.x) < hw + 0.2 && Math.abs(lp.z) < hd + 0.2;
+        const inside = Math.abs(lp.x) < hw - 0.15 && Math.abs(lp.z) < hd - 0.15;
         const peeking = this.isOpen && Math.abs(lp.x) < 2.2 && lp.z >= hd - 0.3 && lp.z <= hd + 2.0;
         roofGroup.visible = !(inside || peeking);
         interiorGroup.visible = inside || peeking || this.isOpen;
@@ -700,7 +704,7 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
   decorateFarmhouse(root, roofGroup, { w, d });
   if (chestMesh) chestMesh.userData.noMerge = true;
   doorPivot.userData.noMerge = true;
-  mergeDescendantMeshes(shellGroup, new Set(chestMesh ? [chestMesh] : []));
+  mergeDescendantMeshes(shellGroup, new Set(chestMesh ? [chestMesh, interiorGroup] : [interiorGroup]));
   mergeDescendantMeshes(roofGroup);
   return doorCtrl;
 }
@@ -895,8 +899,8 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
   const ridgeH = 3.0;
   const slopeLen = Math.hypot(hd + 0.7, ridgeH);
   const slopeAng = Math.atan2(ridgeH, hd + 0.7);
-  rb.addBox(mats.barnRoof, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, -(hd + 0.7) / 2, +slopeAng, 0, 0);
-  rb.addBox(mats.barnRoof, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, +(hd + 0.7) / 2, -slopeAng, 0, 0);
+  rb.addBox(mats.barnRoof, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, -(hd + 0.7) / 2, -slopeAng, 0, 0);
+  rb.addBox(mats.barnRoof, w + 0.9, 0.22, slopeLen, 0, wallH + ridgeH / 2 - 0.06, +(hd + 0.7) / 2, +slopeAng, 0, 0);
   rb.addBox(mats.timber, w + 1.0, 0.26, 0.30, 0, wallH + ridgeH - 0.02, 0);
   const gableL = makeGableGeo(d, ridgeH, 0.34);
   rb.addGeo(mats.barnWall, gableL, -hw, wallH, 0, 0, Math.PI / 2, 0);
@@ -911,11 +915,11 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
     const p = localToWorld(cx, cz, rotY, lx, lz);
     return collision.addOrientedBox(p.x, p.z, bw, bdSize, rotY, tag);
   };
-  addLocalBox(0, -hd, w + 0.2, 0.55, 'barn_wall');
-  addLocalBox(-hw, 0, 0.55, d + 0.2, 'barn_wall');
-  addLocalBox(+hw, 0, 0.55, d + 0.2, 'barn_wall');
-  addLocalBox(-(doorW / 2 + segW / 2), hd, segW, 0.55, 'barn_wall');
-  addLocalBox(+(doorW / 2 + segW / 2), hd, segW, 0.55, 'barn_wall');
+  addLocalBox(0, -hd, w + 0.65, 0.72, 'barn_wall');
+  addLocalBox(-hw, 0, 0.72, d + 0.65, 'barn_wall');
+  addLocalBox(+hw, 0, 0.72, d + 0.65, 'barn_wall');
+  addLocalBox(-(doorW / 2 + segW / 2), hd, segW + 0.3, 0.72, 'barn_wall');
+  addLocalBox(+(doorW / 2 + segW / 2), hd, segW + 0.3, 0.72, 'barn_wall');
   addLocalBox(-3.15, -2.1, 2.9, 2.6, 'barn_stall_left');
   addLocalBox(+3.15, -2.1, 2.9, 2.6, 'barn_stall_right');
   addLocalBox(-3.80, +2.35, 1.25, 0.9, 'barn_hay');
@@ -952,7 +956,7 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
       barnLantern.intensity = barnSaved ? 2.9 : (3.6 + Math.sin(elapsed * 11.0) * 0.6);
       if (heroPos) {
         const lp = worldToLocal(cx, cz, rotY, heroPos.x, heroPos.z);
-        const inside = Math.abs(lp.x) < hw + 0.2 && Math.abs(lp.z) < hd + 0.2;
+        const inside = Math.abs(lp.x) < hw - 0.15 && Math.abs(lp.z) < hd - 0.15;
         const peeking = this.isOpen && Math.abs(lp.x) < 2.6 && lp.z >= hd - 0.3 && lp.z <= hd + 2.2;
         roofGroup.visible = !(inside || peeking);
         interiorGroup.visible = inside || peeking || this.isOpen;
@@ -963,7 +967,7 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
   interiorGroup.visible = false;
   decorateBarn(root, roofGroup, { w, d });
   emberMesh.userData.noMerge = true;
-  mergeDescendantMeshes(shellGroup, new Set([emberMesh]));
+  mergeDescendantMeshes(shellGroup, new Set([emberMesh, interiorGroup]));
   mergeDescendantMeshes(roofGroup);
   return barnCtrl;
 }

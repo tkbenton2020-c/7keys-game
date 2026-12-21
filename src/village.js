@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import { LANDMARKS } from './data.js?v=20261220m';
-import { detailShopExterior, detailShopRoof, makeSignMesh, getDetailMaterials } from './building_detail.js?v=20261220m';
+import { LANDMARKS } from './data.js?v=20261220n';
+import { detailShopExterior, detailShopRoof, makeSignMesh, getDetailMaterials } from './building_detail.js?v=20261220n';
 
 function colorGeom(geom, hex) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
@@ -81,7 +81,7 @@ function buildWalkableShopBuilding(parentGroup, collision, cfg, yBase, interiorP
   ];
   const shellMesh = new THREE.Mesh(mergeColorParts(shellParts), sharedMat);
   shellMesh.castShadow = true;
-  shellMesh.receiveShadow = true;
+  shellMesh.receiveShadow = true; shellMesh.frustumCulled = false;
   root.add(shellMesh);
 
   // Stocked Interior (1 merged draw call!)
@@ -121,12 +121,12 @@ function buildWalkableShopBuilding(parentGroup, collision, cfg, yBase, interiorP
   const frontRW = toWorld(hw - sideW / 2, hd - 0.15);
   const doorWorld = toWorld(0, hd + 0.15);
 
-  collision.addOrientedBox(backW.x, backW.z, w, 0.45, rotY, tagPrefix + '_back');
-  collision.addOrientedBox(leftW.x, leftW.z, 0.45, d, rotY, tagPrefix + '_left');
-  collision.addOrientedBox(rightW.x, rightW.z, 0.45, d, rotY, tagPrefix + '_right');
-  collision.addOrientedBox(frontLW.x, frontLW.z, sideW, 0.45, rotY, tagPrefix + '_fl');
-  collision.addOrientedBox(frontRW.x, frontRW.z, sideW, 0.45, rotY, tagPrefix + '_fr');
-  const doorCol = collision.addOrientedBox(doorWorld.x, doorWorld.z, doorW, 0.50, rotY, tagPrefix + '_door');
+  collision.addOrientedBox(backW.x, backW.z, w + 0.55, 0.68, rotY, tagPrefix + '_back', 'home_hollows');
+  collision.addOrientedBox(leftW.x, leftW.z, 0.68, d + 0.55, rotY, tagPrefix + '_left', 'home_hollows');
+  collision.addOrientedBox(rightW.x, rightW.z, 0.68, d + 0.55, rotY, tagPrefix + '_right', 'home_hollows');
+  collision.addOrientedBox(frontLW.x, frontLW.z, sideW + 0.35, 0.68, rotY, tagPrefix + '_fl', 'home_hollows');
+  collision.addOrientedBox(frontRW.x, frontRW.z, sideW + 0.35, 0.68, rotY, tagPrefix + '_fr', 'home_hollows');
+  const doorCol = collision.addOrientedBox(doorWorld.x, doorWorld.z, doorW + 0.18, 0.62, rotY, tagPrefix + '_door', 'home_hollows');
 
   return {
     isOpen: false,
@@ -146,7 +146,7 @@ function buildWalkableShopBuilding(parentGroup, collision, cfg, yBase, interiorP
         const dx = heroPos.x - x, dz = heroPos.z - z;
         const lx = dx * cos - dz * sin;
         const lz = dx * sin + dz * cos;
-        const inside = Math.abs(lx) < hw + 0.4 && Math.abs(lz) < hd + 0.6;
+        const inside = Math.abs(lx) < hw - 0.15 && Math.abs(lz) < hd - 0.15;
         roofGroup.visible = !(inside || (this.isOpen && Math.hypot(heroPos.x - doorWorld.x, heroPos.z - doorWorld.z) < 4.5));
       }
     }

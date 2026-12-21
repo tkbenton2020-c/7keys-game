@@ -1,14 +1,14 @@
-import { applyMountedRiderPose } from './anim.js?v=20261220m';
-import { createSceneManager } from './scenes.js?v=20261220m';
+import { applyMountedRiderPose } from './anim.js?v=20261220n';
+import { createSceneManager, buildScenePerimeters, sceneOf } from './scenes.js?v=20261220n';
 import * as THREE from '../vendor/three.module.js';
 import * as SkeletonUtils from '../vendor/addons/SkeletonUtils.js';
-import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220m';
-import { createHeroEquipmentManager } from './equipment.js?v=20261220m';
-import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220m';
-import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261220m';
-import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220m';
-import { sfx } from './audio.js?v=20261220m';
-import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220m';
+import { DIFFICULTIES, HEROES, ITEMS, EQUIPMENT_SLOTS, AARON_SHOP_ITEMS, LUCAS_SHOP_ITEMS, BEN_SHOP_ITEMS, HAWK_SECRETS, COMPANIONS, SECRET_DIG_SPOTS, LANDMARKS, POUR_FARM_NPCS, DISCOVERY_ZONES } from './data.js?v=20261220n';
+import { createHeroEquipmentManager } from './equipment.js?v=20261220n';
+import { SAVE_SLOTS, listSaves, hasAnySave, getLatestSaveSlot, writeSave, readSave, deleteSave, formatSaveDate } from './save.js?v=20261220n';
+import { buildPourFarmWorld, loadGLTF, normalizeModel, setLoadProgressCallback, getWalkHeight, isDeepCoveWater } from './world.js?v=20261220n';
+import { MAP_LANDMARKS, clampMapPan, hitTestMapLandmark, renderMaps } from './minimap.js?v=20261220n';
+import { sfx } from './audio.js?v=20261220n';
+import { setupHumanoidAnimation, applyAttackSwing } from './anim.js?v=20261220n';
 
 // ---- DOM ELEMENTS ----
 const canvas = document.getElementById('game-canvas');
@@ -575,7 +575,7 @@ function getCurrentLocationLabel() {
 
 function buildSavePayload() {
   return {
-    version: '20261220m',
+    version: '20261220n',
     locationLabel: getCurrentLocationLabel(),
     heroId: state.heroId,
     difficulty: state.difficulty,
@@ -1186,7 +1186,7 @@ function openModal(which) {
   sfx.ui();
   if (which === 'pack') { renderPackModal(); packModal.classList.remove('hidden'); }
   if (which === 'chest') { renderChestModal(); chestModal.classList.remove('hidden'); }
-  if (which === 'map') { mapModal.classList.remove('hidden'); renderMaps(miniCanvas, fullCanvas, state, true); }
+  if (which === 'map') { state.mapView = { zoom: 1.0, panX: 0, panY: 0 }; mapModal.classList.remove('hidden'); updateMapZoomUI(); }
   if (which === 'pause') { renderPauseModal(); pauseModal.classList.remove('hidden'); }
   if (which === 'shop') { renderShopModal(); shopModal.classList.remove('hidden'); }
   if (which === 'companion') { renderCompanionModal(); companionModal.classList.remove('hidden'); }
@@ -1484,13 +1484,13 @@ canvas.addEventListener('wheel', (e) => {
 // ---- INTERACTIVE FULL-SCREEN MAP CONTROLS (Zoom, Pan, Tap-to-Travel) ----
 const mapZoomValEl = document.getElementById('map-zoom-val');
 function updateMapZoomUI() {
-  clampMapPan(state.mapView, fullCanvas.width);
+  clampMapPan(state.mapView, fullCanvas.width, fullCanvas.height);
   if (mapZoomValEl) mapZoomValEl.textContent = state.mapView.zoom.toFixed(1) + '×';
   renderMaps(miniCanvas, fullCanvas, state, !mapModal.classList.contains('hidden'), state.mapView);
 }
 
 function setMapZoom(z) {
-  state.mapView.zoom = Math.max(1.0, Math.min(3.5, z));
+  state.mapView.zoom = Math.max(1.0, Math.min(2.0, z));
   if (state.mapView.zoom <= 1.01) {
     state.mapView.panX = 0;
     state.mapView.panY = 0;
@@ -1524,6 +1524,7 @@ function travelToLandmark(id) {
     showToast('🔒 ' + lm.label + ' is undiscovered — travel there on foot first!', 2800);
     return false;
   }
+  applyScene(sceneOf(lm.tx, lm.tz));
   state.hero.x = lm.tx;
   state.hero.z = lm.tz;
   state.hero.yaw = lm.tyaw;
@@ -1848,7 +1849,7 @@ function findNearestInteractable() {
 const SCENE_TITLES = {
   pour_farm: 'Pour Farm & Cove',
   training_woods: 'Training Yard & Bracken Hollow',
-  home_hollows: 'Home Hollows Village',
+  home_hollows: 'Millbrook',
   ridgeback: 'Ridgeback Ravine & Eagle Ridge'
 };
 let sceneTransitioning = false;
@@ -1878,12 +1879,12 @@ function checkSceneGates() {
   if (!state.started || sceneTransitioning) return;
   const x = state.hero.x, z = state.hero.z;
   const sc = state.currentScene || 'pour_farm';
-  if (sc === 'pour_farm' && z > 46 && x > -2 && x < 20) transitionToScene('training_woods', 8, 56, Math.PI);
-  else if (sc === 'training_woods' && z < 50 && x > -4 && x < 22) transitionToScene('pour_farm', 9, 40, 0);
-  else if (sc === 'training_woods' && z > 186 && x > 6) transitionToScene('home_hollows', 22, 196, -Math.PI / 2);
-  else if (sc === 'home_hollows' && x < 14 && z > 184) transitionToScene('training_woods', 4, 176, Math.PI);
-  else if (sc === 'home_hollows' && x > 54 && z > 198) transitionToScene('ridgeback', 60, 210, -Math.PI / 2);
-  else if (sc === 'ridgeback' && x < 56) transitionToScene('home_hollows', 50, 206, Math.PI / 2);
+  if (sc === 'pour_farm' && z > 45.2 && x > 2.5 && x < 15.5) transitionToScene('training_woods', 9.0, 53.5, 0);
+  else if (sc === 'training_woods' && z < 52.8 && x > 2.5 && x < 15.5) transitionToScene('pour_farm', 9.0, 43.5, Math.PI);
+  else if (sc === 'training_woods' && x > 10.6 && z > 190.0 && z < 202.0) transitionToScene('home_hollows', 16.5, 196.0, Math.PI / 2);
+  else if (sc === 'home_hollows' && x < 14.8 && z > 190.0 && z < 202.0) transitionToScene('training_woods', 8.5, 196.0, -Math.PI / 2);
+  else if (sc === 'home_hollows' && x > 54.0 && z > 202.5 && z < 214.5) transitionToScene('ridgeback', 58.8, 208.5, Math.PI / 2);
+  else if (sc === 'ridgeback' && x < 56.8 && z > 202.5 && z < 214.5) transitionToScene('home_hollows', 51.5, 208.5, -Math.PI / 2);
 }
 
 function animate() {
@@ -2055,7 +2056,8 @@ async function boot() {
     if (Array.isArray(o.material)) return;
     o.geometry.clearGroups();
   });
-  window.__sceneMgr = createSceneManager(scene);
+  buildScenePerimeters(scene, getWalkHeight);
+  window.__sceneMgr = createSceneManager(scene, world.collision);
   worldReady = true;
   btnPlay.textContent = hasAnySave() ? 'New Game' : 'Enter Pour Farm';
   updateTitleContinueBtn();

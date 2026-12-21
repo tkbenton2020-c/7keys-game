@@ -1,4 +1,4 @@
-// Rich painterly building-detail toolkit for 7 Keys (v=20261220m)
+// Rich painterly building-detail toolkit for 7 Keys (v=20261220n)
 // - High-detail canvas textures (half-timber plaster, fieldstone, shingles, barn boards, leaded glass, painted signs)
 //   each with a matching bump map, shared across every building.
 // - Builders that paint every box/prism with WORLD-SCALE planar UVs, so merged detail meshes
@@ -671,7 +671,7 @@ export function decorateFarmhouse(root, roofGroup, lm) {
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const len = Math.hypot(hd + 0.65, ridgeH) + 0.1;
-      RT.box(M.timber, TILE.timber, 0.08, 0.2, len, sx * (hw + 0.46), wallH + ridgeH / 2 + 0.06, sz * (hd + 0.65) / 2, sz > 0 ? -slopeAng : slopeAng, 0, 0);
+      RT.box(M.timber, TILE.timber, 0.08, 0.2, len, sx * (hw + 0.46), wallH + ridgeH / 2 + 0.06, sz * (hd + 0.65) / 2, sz > 0 ? +slopeAng : -slopeAng, 0, 0);
     }
   }
   // exposed rafter tails under the eaves
