@@ -1,300 +1,90 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <link rel="icon" href="data:," />
-  <title>7 Keys: The Broken Crown — Home Hollows (Isometric ARPG)</title>
-  <link rel="stylesheet" href="./src/style.css?v=20261221b" />
-</head>
-<body>
-  <canvas id="game-canvas"></canvas>
-
-  <!-- TITLE / HERO PICKER OVERLAY -->
-  <div id="title-overlay" class="overlay visible">
-    <div class="title-card">
-      <div class="crest-badge">CHAPTER 1 · HOME HOLLOWS</div>
-      <h1>7 KEYS</h1>
-      <div class="subtitle">The Broken Crown · Isometric ARPG</div>
-
-      <div class="section-label">Choose Your Hero</div>
-      <div class="hero-grid" id="hero-picker">
-        <button class="hero-option selected" data-hero="male" type="button">
-          <img src="./assets/portraits/hero_m.webp" alt="Male Human Warrior" />
-          <div class="hero-meta">
-            <strong>Human Warrior</strong>
-            <span>Male · Knight</span>
-          </div>
-        </button>
-        <button class="hero-option" data-hero="female" type="button">
-          <img src="./assets/portraits/hero_f.webp" alt="Female Human Warrior" />
-          <div class="hero-meta">
-            <strong>Human Warrior</strong>
-            <span>Female · Knight</span>
-          </div>
-        </button>
-      </div>
-
-      <div class="section-label">Difficulty</div>
-      <div class="diff-row" id="diff-picker">
-        <button class="diff-btn" data-diff="squire" type="button">
-          <strong>Squire</strong>
-          <span>Helper rings ON · 6 ♥</span>
-        </button>
-        <button class="diff-btn selected" data-diff="normal" type="button">
-          <strong>Normal</strong>
-          <span>Natural clues · 5 ♥</span>
-        </button>
-        <button class="diff-btn" data-diff="hero" type="button">
-          <strong>Hero</strong>
-          <span>No rings · Tough · 4 ♥</span>
-        </button>
-      </div>
-
-      <div class="title-cta-row">
-        <button id="btn-continue" class="play-btn continue-btn hidden" type="button">▶ Continue Saved Game</button>
-        <button id="btn-play" class="play-btn" type="button">Loading Pour Farm…</button>
-      </div>
-      <div id="boot-status" style="margin-top:8px;font-size:12px;color:#e8c987;min-height:16px;text-align:center;">Initializing 3D world…</div>
-      <div class="controls-hint">
-        Touch: Stick Move · Swipe Turn · Pinch Zoom &nbsp;|&nbsp; Desktop: WASD · Space Attack · E Use · I Pack · M Map · Esc Menu
-      </div>
-    </div>
-  </div>
-
-  <!-- IN-GAME HUD -->
-  <div id="hud" class="hud hidden">
-    <!-- Top-Left: Hero Status + Active Objective -->
-    <div class="hud-tl">
-      <div class="hero-plate">
-        <img id="hud-portrait" src="./assets/portraits/hero_m.webp" alt="Hero" />
-        <div class="hero-bars">
-          <div class="hearts-row" id="hud-hearts"></div>
-          <div class="xp-bar"><div class="xp-fill" id="hud-xp-fill"></div></div>
-          <div class="xp-label" id="hud-xp-text">Lv 1 · 0 XP · 🪙 0 · 🧪 2</div>
-        </div>
-      </div>
-      <div class="objective-banner" id="hud-objective">
-        <div class="obj-head">
-          <span class="obj-zone">Home Hollows</span>
-          <button id="btn-toggle-obj" class="obj-toggle" type="button" aria-label="Toggle Objective">▾</button>
-        </div>
-        <span class="obj-text" id="hud-obj-text">Smoke rises from the east barn! Find Bucket & Rope.</span>
-      </div>
-    </div>
-
-    <!-- Top-Right: Minimap + Pause Menu Button -->
-    <div class="hud-tr">
-      <div class="minimap-wrap" id="btn-open-map" title="Tap to expand Map (M)">
-        <canvas id="minimap-canvas" width="144" height="144"></canvas>
-        <span class="minimap-tag">MAP</span>
-      </div>
-      <div class="tr-pills">
-        <button id="btn-dismount" class="pill-btn hidden" type="button">🐎 Dismount</button>
-        <button id="btn-menu" class="pill-btn" type="button">☰ Menu</button>
-      </div>
-    </div>
-
-    <!-- Context Interact Prompt Pill -->
-    <div id="context-pill" class="context-pill hidden"></div>
-
-    <!-- Toast Notification -->
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- Bottom-Left: Virtual Thumbstick -->
-    <div id="stick-zone" class="stick-zone">
-      <div class="stick-base" id="stick-base">
-        <div class="stick-knob" id="stick-knob"></div>
-      </div>
-    </div>
-
-    <!-- Bottom-Right: Action Cluster -->
-    <div class="action-cluster">
-      <button id="btn-map" class="act-btn act-small" type="button" aria-label="Map">
-        <span class="act-ico">🗺️</span>
-        <span class="act-lbl">Map</span>
-      </button>
-      <button id="btn-pack" class="act-btn act-small" type="button" aria-label="Backpack">
-        <span class="act-ico">🎒</span>
-        <span class="act-lbl">Pack</span>
-        <span class="act-badge" id="pack-badge">2</span>
-      </button>
-      <button id="btn-interact" class="act-btn act-med" type="button" aria-label="Interact">
-        <span class="act-ico">✋</span>
-        <span class="act-lbl" id="interact-lbl">Use</span>
-      </button>
-      <button id="btn-attack" class="act-btn act-large" type="button" aria-label="Attack">
-        <span class="act-ico">⚔️</span>
-        <span class="act-lbl">Attack</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- DIABLO / BARD'S TALE DIALOGUE BOX -->
-  <div id="dialogue-box" class="dialogue-box hidden">
-    <img id="dlg-portrait" src="./assets/portraits/mel.webp" alt="Speaker" />
-    <div class="dlg-body">
-      <div class="dlg-head">
-        <strong id="dlg-name">Mel</strong>
-        <span id="dlg-role">The Heart</span>
-      </div>
-      <p id="dlg-text"></p>
-      <div class="dlg-actions">
-        <button id="dlg-shop" class="dlg-btn dlg-btn-alt hidden" type="button">🛡️ Quartermaster Gear</button>
-        <button id="dlg-companions" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Companion Store</button>
-        <button id="dlg-companion" class="dlg-btn dlg-btn-alt hidden" type="button">🐾 Come along</button>
-        <button id="dlg-next" class="dlg-btn" type="button">Continue ▸</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- PAUSE / SAVE-LOAD MENU MODAL -->
-  <div id="pause-modal" class="modal hidden">
-    <div class="modal-card pause-card">
-      <div class="modal-head">
-        <h2>☰ Menu · Save &amp; Load</h2>
-        <button class="close-btn" data-close="pause-modal" type="button">✕</button>
-      </div>
-      <div class="pause-grid">
-        <div class="pause-left">
-          <button id="btn-pause-resume" class="pause-action-btn primary" type="button">▶ Resume Game</button>
-          <div class="pause-section-lbl">Difficulty</div>
-          <div class="pause-diff-row" id="pause-diff-row">
-            <button class="pause-diff-btn" data-diff="squire" type="button">Squire</button>
-            <button class="pause-diff-btn" data-diff="normal" type="button">Normal</button>
-            <button class="pause-diff-btn" data-diff="hero" type="button">Hero</button>
-          </div>
-          <button id="btn-pause-mute" class="pause-action-btn" type="button">🔊 Sound: ON</button>
-          <button id="btn-pause-title" class="pause-action-btn danger" type="button">🏠 Return to Title</button>
-        </div>
-        <div class="pause-right">
-          <div class="pause-section-lbl">Save &amp; Load Slots</div>
-          <div id="save-slots-list" class="save-slots-list"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- TWO-PANE PAPER-DOLL CHARACTER & BACKPACK MODAL -->
-  <div id="pack-modal" class="modal hidden">
-    <div class="modal-card pack-card">
-      <div class="modal-head">
-        <h2>🎒 Character &amp; Backpack</h2>
-        <button class="close-btn" data-close="pack-modal" type="button">✕</button>
-      </div>
-      <div class="pack-layout">
-        <!-- Left Pane: Paper-Doll Character Body -->
-        <div class="paperdoll-pane">
-          <div class="paperdoll-stage" id="paperdoll-stage">
-            <svg class="hero-silhouette" viewBox="0 0 120 185" aria-hidden="true">
-              <circle cx="60" cy="26" r="14" />
-              <path d="M40 46 Q60 40 80 46 L88 94 L76 96 L73 142 L64 176 L56 176 L58 124 L54 124 L52 176 L44 176 L42 142 L40 96 L32 94 Z" />
-              <path d="M40 48 L22 86 L30 92 L43 66 Z" />
-              <path d="M80 48 L98 86 L90 92 L77 66 Z" />
-            </svg>
-            <button class="equip-slot slot-head" data-slot="head" type="button"></button>
-            <button class="equip-slot slot-weapon" data-slot="weapon" type="button"></button>
-            <button class="equip-slot slot-armor" data-slot="armor" type="button"></button>
-            <button class="equip-slot slot-shield" data-slot="shield" type="button"></button>
-            <button class="equip-slot slot-cloak" data-slot="cloak" type="button"></button>
-          </div>
-          <div class="hero-stats-bar" id="hero-stats-bar">
-            <span>⚔️ ATK <strong>1</strong></span>
-            <span>🛡️ DEF <strong>0</strong></span>
-            <span>❤️ <strong>5</strong></span>
-            <span>🪙 <strong>0</strong></span>
-          </div>
-        </div>
-
-        <!-- Right Pane: Backpack Items -->
-        <div class="backpack-pane">
-          <div id="combine-banner" class="combine-banner hidden"></div>
-          <div id="pack-list" class="item-list"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- SHANLEE'S ANIMAL COMPANION STORE MODAL -->
-  <div id="companion-modal" class="modal hidden">
-    <div class="modal-card comp-modal-card">
-      <div class="modal-head">
-        <h2>🐾 Shanlee's Companion Store <small>(Choose 1 Active Animal)</small></h2>
-        <button class="close-btn" data-close="companion-modal" type="button">✕</button>
-      </div>
-      <div id="companion-list" class="item-list"></div>
-    </div>
-  </div>
-
-  <!-- AARON'S QUARTERMASTER GEAR MODAL -->
-  <div id="shop-modal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2><span id="shop-title">🛡️ Aaron's Quartermaster Gear</span> <small id="shop-gold-lbl">🪙 0 Gold</small></h2>
-        <button class="close-btn" data-close="shop-modal" type="button">✕</button>
-      </div>
-      <div id="shop-list" class="item-list"></div>
-    </div>
-  </div>
-
-  <!-- UNLIMITED STORAGE CHEST MODAL -->
-  <div id="chest-modal" class="modal hidden">
-    <div class="modal-card modal-wide">
-      <div class="modal-head">
-        <h2>🧰 Pour Farm Storage Chest <small>(Unlimited)</small></h2>
-        <button class="close-btn" data-close="chest-modal" type="button">✕</button>
-      </div>
-      <div class="chest-cols">
-        <div class="chest-col">
-          <h3>Your Backpack</h3>
-          <div id="chest-pack-list" class="item-list"></div>
-        </div>
-        <div class="chest-col">
-          <h3>Storage Chest</h3>
-          <div id="chest-store-list" class="item-list"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- EXPANDED HOMESTEAD MAP MODAL -->
-  <div id="map-modal" class="modal hidden">
-    <div class="modal-card map-card">
-      <div class="modal-head">
-        <h2>🗺️ Home Hollows — World Map</h2>
-        <button class="close-btn" data-close="map-modal" type="button">✕</button>
-      </div>
-      <div class="map-toolbar">
-        <div class="map-zoom-group">
-          <button id="btn-map-zoom-out" class="map-tool-btn" type="button" aria-label="Zoom Out">−</button>
-          <span id="map-zoom-val" class="map-zoom-val">1.0×</span>
-          <button id="btn-map-zoom-in" class="map-tool-btn" type="button" aria-label="Zoom In">+</button>
-          <button id="btn-map-reset" class="map-tool-btn map-reset-btn" type="button">Reset</button>
-        </div>
-        <span class="map-tip">Pinch / drag to zoom &amp; pan · Tap a pin to travel</span>
-      </div>
-      <canvas id="fullmap-canvas" width="640" height="640"></canvas>
-      <div class="map-legend">
-        <span><i class="dot dot-hero"></i>You</span>
-        <span><i class="dot dot-item"></i>Discovered (Tap to Travel)</span>
-        <span><i class="dot dot-npc"></i>Undiscovered</span>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    window.__7KEYS_ERR_HOOK__ = true;
-    function __showBootErr(msg) {
-      var el = document.getElementById('boot-status');
-      if (el) { el.style.color = '#ff8a80'; el.textContent = 'Error: ' + msg; }
-      var b = document.getElementById('btn-play');
-      if (b) { b.textContent = 'Tap to Reload'; b.onclick = function(){ location.reload(); }; }
-    }
-    window.addEventListener('error', function(e){ __showBootErr(e.message || String(e.error || 'Script error')); });
-    window.addEventListener('unhandledrejection', function(e){ __showBootErr((e.reason && e.reason.message) || String(e.reason || 'Promise error')); });
-  </script>
-  <script type="module" src="./src/main.js?v=20261221b"></script>
-<div id="scene-fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 350ms ease;z-index:80"></div>
-<div id="scene-title" style="position:fixed;left:50%;top:18%;transform:translateX(-50%);color:#f6e7b4;font:700 22px Georgia,serif;text-shadow:0 2px 6px #000;opacity:0;transition:opacity 300ms;z-index:81;pointer-events:none"></div>
-</body>
-</html>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="./favicon.ico"><title>7 Keys • The Broken Crown | One Willing Hand</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071315;color:ivory;font:17px Georgia,serif;user-select:none;overflow:hidden}button,input,select{font:inherit;color:#ffedc7;padding:10px 14px;border:1px solid #d8b47588;background:#0d2022ed;border-radius:5px;cursor:pointer;touch-action:manipulation}button:hover,button:active,button:focus-visible{border-color:#ffe5ac;background:#473720}button:disabled{opacity:.5}strong,b,small{color:#ffd993}small,label{font:600 11px system-ui;letter-spacing:2px;text-transform:uppercase}p{line-height:1.45;margin:12px 0}h1,h2{margin:10px 0}h1{font-size:clamp(62px,7vw,115px);line-height:1;color:#ffe1a0;letter-spacing:.045em;text-shadow:0 3px #965626,0 9px 18px #000}h2{font-size:clamp(24px,3vw,36px);font-weight:normal;color:#ffe4a8}h3{font-weight:400;letter-spacing:.18em;text-transform:uppercase;margin:0 0 24px}button.gold{background:linear-gradient(#ffdf97,#cb9141);color:#281809;border-color:#ffeda8;font-weight:bold;box-shadow:0 3px 18px #0005}button.gold:hover{filter:brightness(1.13)}
+[hidden]{display:none!important}#cover,#veil,#hud{position:fixed;inset:0}#cover{background-size:cover;background-position:center;display:flex;align-items:flex-start;padding:3vh 6vw;overflow:auto}main{width:min(420px,100%);margin:auto 0;text-align:center;text-shadow:0 2px 6px #000}main button{width:100%;margin:5px 0}main p{font-style:italic;font-size:19px;margin:24px auto;max-width:320px}.row{display:flex;gap:7px;margin:8px 0}.row>*{flex:1;min-width:0}input{width:100%;font-size:16px}#stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:10px 0}.stat{display:flex;align-items:center;justify-content:space-between;font-size:15px}.stat button{width:31px;padding:6px 0}.stat span{width:44%;text-align:left}#cover a{color:#eedab3;display:inline-block;margin:14px 0;font:13px system-ui}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hud{pointer-events:none;inset:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#hud button{pointer-events:auto;touch-action:none;font-size:15px;box-shadow:0 3px 14px #0004}
+#top{display:flex;align-items:flex-start;gap:8px}.panel,#card{background:linear-gradient(120deg,#081a1ef5,#162325ed);border:1px solid #d5ae69ab;border-radius:6px;box-shadow:0 4px 24px #0006;padding:12px 18px}
+#hp{margin:6px 0 0;width:140px;height:7px;background:#461c19}#life{background:linear-gradient(90deg,#ad2823,#ff8053);height:100%}
+#task{margin:auto;max-width:48%;text-align:center}#objective{margin-top:4px}
+#actions{position:absolute;bottom:0;right:0;display:flex;gap:6px}#actions button{min-width:73px;padding:10px}kbd{display:block;font:600 10px system-ui;color:#dcb885;letter-spacing:1px;margin-bottom:4px}.gold kbd{color:#563417}
+#feedback{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);text-align:center;max-width:94%;width:max-content;background:#031118e8;color:#ffe2ae;padding:9px 15px;border-radius:4px}#feedback:empty{display:none}
+#veil{display:flex;align-items:center;justify-content:center;background:#03101677;padding:14px}
+#card{max-height:96dvh;overflow:auto;width:min(550px,96vw);padding:24px;text-align:center;background:linear-gradient(140deg,#142a2e,#071114);border-color:#d1a75f}#card img{width:80px;height:80px;border-radius:50%;border:2px solid #dcaf64;object-fit:cover}#card button{margin:6px}#card p{font-size:19px}#card .note{font:14px/1.5 system-ui;color:#edd4a9}
+#move{position:absolute;bottom:0;font:14px system-ui;color:#fff3d0;background:#061b1fd9;padding:9px;border-radius:5px}
+@media(max-width:900px),(max-height:540px){#hud{font-size:14px}.panel,#hud button{padding:7px 9px}#hp{width:90px}#move{font-size:11px}#card{padding:16px}#card img{width:58px;height:58px}#card p{font-size:16px}#actions button{min-width:60px}#feedback{bottom:65px}main{background:#061619d9;border-radius:9px;padding:14px}#cover{background-position:80% center}h3{font-size:16px}#stats{gap:0 8px}}
+@media(orientation:portrait){#cover{padding:14px;background-position:79% center}main{margin:auto auto 0}#top{flex-wrap:wrap}#task{order:3;max-width:100%;width:100%}#status{margin-right:auto}#move{bottom:80px}#actions{width:100%}#actions button{flex:1}#feedback{bottom:120px}#hud{inset:9px}#card{padding:16px}#stats .stat{font-size:13px}#stats button{width:24px}}
+body{overscroll-behavior:none}
+button,select,input{min-height:50px;touch-action:manipulation}
+#cover{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) max(22px,env(safe-area-inset-bottom))}
+#cover main{max-width:440px;margin:auto auto auto 4vw}
+#hud{inset:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#actions{gap:18px;width:min(100%,370px);left:50%;transform:translateX(-50%);justify-content:center}
+#actions button{min-height:64px;flex:1;border-radius:16px;font:bold 19px Georgia;max-width:330px}
+#actions #counter{background:#143c48;border:2px solid #9dd7d8;color:white}
+#feedback{bottom:84px;font-size:15px}
+#task{font-size:16px;line-height:1.25}
+#pause,#journal{min-width:66px}
+#top{gap:12px}
+#status{min-height:50px;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+#card{border-radius:16px;max-height:90dvh}
+#card button{width:100%;margin:7px 0;min-height:54px}
+#stats{grid-template-columns:1fr;gap:6px}
+#stats .stat{font-size:16px;justify-content:space-between}
+#stats .stat button{width:48px;min-height:44px;margin:0}
+#stats .stat span{text-align:left}
+#hint{font-size:14px;min-height:30px;color:#fbe2bd}
+#setup{padding:4px}
+#setup .row{gap:12px}
+#setup #name{flex:1.5}
+#cover a{padding:12px}
+#cover main:has(#setup:not([hidden])){margin:auto;background:#071b1ef5;padding:16px}
+#cover main{border-radius:16px}
+@media(orientation:portrait){
+ #cover main{margin:auto auto 0}
+ #task{padding:8px 4px;min-height:62px}
+ #top{gap:10px}
+ #hud{background:linear-gradient(#09191e99,transparent 22%)}
+ #status{font-size:15px}
+ #feedback{bottom:88px}
+}
+@media(max-height:520px){
+ #actions{left:auto;right:0;transform:none;width:min(42%,310px)}
+ #actions button{min-height:54px;font-size:16px}
+ #actions #use:only-child{max-width:180px}
+ #feedback{bottom:6px;left:0;transform:none;max-width:46%}
+ #task{max-width:46%;font-size:14px}
+ #status{max-width:24%}
+ #top{gap:8px}
+ #hud button{min-height:46px}
+}
+#actions.duel button{flex:none;width:calc(50% - 9px)} #actions.duel{justify-content:flex-end} #actions.duel #counter{background:#104b56} #status{overflow-wrap:anywhere} summary{min-height:48px} #actions button{touch-action:manipulation} 
+#cover{background-image:linear-gradient(90deg,#041619c9,transparent 82%),url(art/dawn.webp)}
+#fx{pointer-events:none}
+#pad{position:absolute;bottom:6px;left:6px;width:clamp(106px,29vw,138px);aspect-ratio:1;border:2px solid #fff9d280;border-radius:50%;background:#09262866;box-shadow:inset 0 0 22px #0007;display:grid;place-items:center}
+#pad i{width:43%;height:43%;background:radial-gradient(circle at 40% 28%,#ffeabf,#c28234);border:2px solid #ffe9ad;border-radius:50%;box-shadow:0 2px 9px #0007}
+#actions,#actions.duel{left:auto;right:3px;bottom:13px;transform:none;justify-content:flex-end;align-items:end;width:auto;gap:14px}
+#actions #use,#actions.duel #use{width:clamp(90px,26vw,132px);min-height:78px;font-size:17px;line-height:1.1;flex:none;padding:7px}
+#actions.duel #counter{width:73px;font-size:16px;min-height:59px}
+#actions button:disabled{opacity:.8}
+#feedback{bottom:150px;left:50%;transform:translateX(-50%);max-width:94%;pointer-events:none}
+#task{pointer-events:none;text-shadow:0 1px #000}
+#card canvas{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:52dvh;margin:auto}
+#veil{background:#03141c6b}
+#card{max-height:90dvh}
+#card button{margin:5px 0}
+#cover a{display:block}
+#begin:disabled{opacity:.55}
+#status{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:359px){#actions.duel #counter{width:64px}#pad{left:0;width:94px}#actions.duel{gap:8px}}
+@media(max-height:540px){#feedback{bottom:36px;max-width:38%;font-size:13px}#pad{width:105px}#task{max-width:45%}#actions.duel #use{min-height:68px}}
+</style><link rel=stylesheet href="phone.css?v=21"><canvas id=world></canvas>
+<canvas id=fx></canvas><div id=hud hidden><div id=top><div class=panel id=status><b id=who></b><div id=hp><div id=life></div></div></div><div class=panel id=task><button aria-label="Face north" id=compass><i id=dial><b>N</b></i><i id=bearing></i></button><small id=place></small><div id=objective></div></div><button class="tool" id="journal" aria-label="Map"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>Map</button><button class="tool" id="tasks" aria-label="Tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15M5 9l4 1m6 0 4-1M5 13l4 1m6 0 4-1"/></svg>Tasks</button><button class="tool" id="pack" aria-label="Bag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V10a8 7 0 0 1 16 0v11zM9 4V2h6v2M7 21v-7h10v7M9 9h6"/></svg>Bag</button><button class="tool" id="pause" aria-label="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>Pause</button></div>
+<div id="pad"><i></i></div><div id=feedback></div><div id=actions><button id=counter hidden>Evade</button><button id=use class=gold>Use</button><button id=strike>Attack</button></div></div>
+<div id=cover><main><div id=title><small id=edition>Mobile 21 · 3D</small><h1>7 KEYS</h1><h3>The Broken Crown</h3><p id=intro>You came for three days of harvest work.<br>On the third night, the mountain woke.</p><button class=gold id=resume hidden>Continue</button><button class=gold id=newgame>Begin your story</button><br><a id=farmwalk href="./?v=21&amp;visit=farm">Walk Pour Farm</a><br><a id=offline  href="./?v=21&amp;mode=light">Use lighter graphics</a></div>
+<div id=setup hidden><small>Valley militia　 ◆　 Roll call</small><h2>Who’s taking the trial?</h2><div class=row><input id=name aria-label="Hero name" maxlength=16 placeholder="Your name"><select id=sex aria-label=Hero><option value=male>Man</option><option value=female>Woman</option></select></div><div class=row><select id=level aria-label=Difficulty><option>Squire</option><option selected>Knight</option><option>Warrior</option><option>Hero</option></select></div>
+<details><summary style="padding:15px;cursor:pointer">Adjust attributes</summary><small id=left></small><div id=stats></div><div id=hint>Ready to play. Tap − to move points.</div>
+</details><button id=begin class=gold>Enter the yard</button><button id=back>Back</button></div></main></div>
+<div id=veil hidden><article id=card></article></div>
+<section id=passage hidden><div><small>Home Hollows</small><h2 id=destination></h2><progress id=loadbar max=1></progress><p id=passnote></p></div></section><script type=importmap>{"imports": {"./motion.js":"./motion.js?v=21","./tools3d.js":"./tools3d.js?v=21","./inventory.js":"./inventory.js?v=21","./gear.js":"./gear.js?v=21","./combat.js": "./combat.js?v=21", "./land.js": "./land.js?v=21", "./landmarks.js": "./landmarks.js?v=21", "./travel.js": "./travel.js?v=21", "./explore.js": "./explore.js?v=21", "./lite.js": "./lite.js?v=21", "./life.js": "./life.js?v=21", "./loot.js": "./loot.js?v=21", "./regions.js": "./regions.js?v=21", "./mystery.js": "./mystery.js?v=21", "./view.js": "./view.js?v=21"}}</script><script type=module src="./explore.js?v=21"></script></html>

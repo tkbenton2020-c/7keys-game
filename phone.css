@@ -1,0 +1,212 @@
+#world,#fx{inset:0}
+#pad{pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;z-index:3;bottom:max(15px,env(safe-area-inset-bottom));left:8px;box-shadow:0 0 0 6px #0d1d2233,inset 0 0 22px #0007}
+#pad i{pointer-events:none;will-change:transform}
+#pad.active{border-color:#ffdf8d;background:#163530bb}
+#hud,#world{touch-action:none;-webkit-touch-callout:none}
+#actions,#actions.duel{bottom:16px;right:4px;display:flex;flex-direction:row;gap:12px;align-items:flex-end}
+#actions #use,#actions.duel #use,#actions #counter,#actions.duel #counter,#actions #strike,#actions.duel #strike{flex:none;min-width:0;min-height:0;width:clamp(70px,20vw,92px);height:clamp(70px,20vw,92px);padding:5px;font:bold 16px Georgia;border-radius:50%;overflow-wrap:anywhere}
+#actions #strike{background:radial-gradient(ellipse at top,#ab4938,#50241f);border:2px solid #f0bb7c;color:#fff1cf}
+#actions #strike:active{background:#cc6e32}
+#actions #counter,#actions.duel #counter{position:absolute;bottom:calc(100% + 10px);right:7px;width:65px;height:65px}
+#hud #top button{min-width:0;font:600 14px system-ui;padding:8px 11px}
+#top{gap:8px}
+#status{min-width:0;flex:0 1 146px}
+#hp{max-width:100%}
+#card.travel{width:min(580px,96vw);padding:12px;display:flex;flex-direction:column;align-items:center;max-height:94dvh}
+#card.travel canvas{width:auto;max-width:100%;max-height:48dvh;min-height:0;border-radius:8px;touch-action:manipulation}
+#card.travel h2{margin:0 0 6px;font-size:23px}
+#card.travel p{margin:5px 0;font:14px system-ui}
+#card.travel select{width:100%;margin:6px 0;min-height:46px;flex-shrink:0}
+#card.travel .row{width:100%;margin:0;gap:10px}
+#card.travel button{min-height:46px;margin:0}
+#card.travel button:disabled{opacity:.45}
+.packrow{display:flex;align-items:center;text-align:left;gap:14px;border-top:1px solid #dfc18842;padding:12px 0}
+.packrow span{flex:1;font-size:17px}
+.packrow em{color:#c6d8d0;font:13px system-ui}
+#card .packrow img{width:58px;height:58px;border-radius:9px;background:#315052;border:1px solid #987547}
+@media(orientation:portrait){
+ #top{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto}
+ #task{grid-column:1/-1}
+ #status{max-width:100%;width:100%}
+ #feedback{bottom:180px}
+}
+@media(max-width:355px){
+ #hud{left:7px;right:7px}#hud #top button{padding:7px}
+ #actions,#actions.duel{gap:7px}#pad{width:98px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #card.travel{width:92vw;display:grid;grid-template-columns:44% 1fr;gap:6px 14px}
+ #card.travel canvas{grid-area:1/1/7/2;max-height:78dvh;margin:auto}
+ #card.travel h2{font-size:20px}#card.travel p{margin:0}
+ #task{flex:1}#status{flex-basis:100px}
+}
+#card p{white-space:pre-line}
+/* Keep thumb targets inside the visible phone viewport. */
+#hud{position:fixed;inset:0;height:100dvh;isolation:isolate;--lift:calc(env(safe-area-inset-bottom,0px) + clamp(36px,7dvh,68px))}
+#top{padding:max(8px,env(safe-area-inset-top)) max(9px,env(safe-area-inset-right)) 0 max(9px,env(safe-area-inset-left))}
+#hud #actions,#hud #actions.duel{position:absolute;bottom:var(--lift);right:max(12px,env(safe-area-inset-right));z-index:6;gap:12px;flex-wrap:nowrap;transform:none;width:max-content}
+#hud #actions button{width:clamp(66px,20vw,86px);height:clamp(66px,20vw,86px);box-shadow:0 0 0 3px #100f12,0 5px 14px #0009,inset 0 0 0 3px #fff2;color:white;text-shadow:0 1px 3px black}
+#hud #actions #use{background:#193f44;border:2px solid #d2efeb}
+#hud #actions #use.gold{background:linear-gradient(#ffeab7,#e09c42);border-color:#fff7da;color:#302216;text-shadow:none}
+#hud #actions #counter{height:62px;width:62px}
+#hud #actions button:active{filter:brightness(1.4);transform:scale(.95)}
+#hud #pad{bottom:var(--lift);left:max(15px,env(safe-area-inset-left))}
+#hud #feedback{bottom:calc(var(--lift) + 165px)}
+#hud #task{position:relative;padding:9px 10px 9px 67px;min-height:64px;text-align:left}
+#hud #task #compass{position:absolute;left:6px;top:50%;transform:translateY(-50%);height:52px;width:52px;border-radius:50%;padding:0;background:radial-gradient(#244243,#09181e);border:1px solid #e4c077;box-shadow:inset 0 0 0 3px #122527, inset 0 0 0 4px #af9264}
+#compass i{position:absolute;inset:0;font: bold 12px Georgia;color:white}
+#dial b{position:absolute;top:4px;left:0;width:100%;color:#fff}
+#dial:before,#dial:after{content:"";position:absolute;left:21px;top:16px;border:4px solid transparent;border-bottom:10px solid #ff7866;border-top:0}
+#dial:after{top:26px;transform:rotate(180deg);border-bottom-color:#dedbcc}
+#bearing:after{content:"";position:absolute;left:21px;top:-2px;width:8px;height:8px;transform:rotate(45deg);background:#ffcf5e;box-shadow:0 0 4px #170e08}
+@media(orientation:portrait){#hud #task{width:100%;max-width:100%}}
+@media(max-height:520px) and (orientation:landscape){
+ #hud{--lift:max(18px,env(safe-area-inset-bottom))}
+ #hud #feedback{bottom:var(--lift);max-width:33%}
+ #hud #task{font-size:13px}
+ #hud #actions button{height:68px;width:68px}
+ #hud #top button{padding:6px}
+}
+#card.travel{width:min(600px,100%);max-height:96dvh;gap:4px}
+#card.travel canvas{width:100%;height:clamp(215px,calc(94dvh - 300px),68dvh);max-height:none;flex:none;touch-action:none;border:1px solid #e0ba76}
+.atlasbar{display:flex;gap:6px;width:100%}
+#card .atlasbar button{flex:1;padding:4px;min-height:43px;font:bold 15px system-ui}
+#card.travel p{margin:2px 0;font-size:13px}
+@media(max-height:520px) and (orientation:landscape){
+ #card.travel{width:95vw;grid-template-columns:48% 1fr;grid-template-rows:auto auto auto auto auto auto}
+ #card.travel canvas{height:83dvh;grid-area:1/1/7/2}
+}
+#hud.raised{--lift:calc(env(safe-area-inset-bottom,0px) + min(15dvh,128px))}
+#passage{position:fixed;inset:0;z-index:40;display:grid;align-items:end;text-align:center;background:#091d21 url(art/dawn.webp) center/cover}
+#passage.yard{background-position:70% center}
+#passage div{background:linear-gradient(transparent,#07171bf5 38%);padding:22vh 7vw 10vh}
+#passage h2{color:#ffe2a1;font-size:clamp(32px,8vw,60px)}
+#passage progress{height:6px;width:min(72vw,440px);accent-color:#edbc67}
+/* One stacking order for the game, both renderers and the phone controls. */
+#world{z-index:0}
+#fx{z-index:1}
+#hud{z-index:3;display:block;height:100%;height:100dvh;--lift:calc(40px + env(safe-area-inset-bottom,0px));--lift:calc(env(safe-area-inset-bottom,0px) + clamp(36px,7dvh,68px))}
+#cover{z-index:5}
+#veil{z-index:8}
+#hud #top,#hud #actions{visibility:visible;opacity:1}
+#hud #actions{left:auto;right:max(12px,env(safe-area-inset-right));bottom:var(--lift)}
+#hud #pad,#hud #actions button,#hud #top button{pointer-events:auto;touch-action:none}
+#hud #pad{bottom:var(--lift)}
+@media(orientation:landscape) and (max-height:520px){#hud{--lift:max(18px,env(safe-area-inset-bottom))}}
+#hud.raised{--lift:calc(env(safe-area-inset-bottom,0px) + min(15dvh,128px))}
+#hud #top{gap:5px}
+#hud #top .tool{height:52px;min-width:45px;padding:3px 4px;line-height:1;font:600 11px system-ui;color:#ffe2a8;background:#0b2027f5}
+.tool svg{display:block;width:23px;height:23px;margin:0 auto 2px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#hud #hp{max-width:100%}
+#compass.side #bearing:after{background:#2095ff;border:1px solid #b4e6ff;box-shadow:0 0 7px #309bff;top:-4px;left:19px;width:10px;height:10px}
+#hud #task:has(.side) #objective{color:#87ceff}
+@media(orientation:portrait){#hud #top{grid-template-columns:minmax(0,1fr) repeat(4,auto)}}
+@media(orientation:landscape){#hud #task{min-width:0;flex:1}#hud #status{flex-shrink:2}}
+#card.taskbook button{width:100%;display:block;text-align:left;margin:7px 0;min-height:48px;white-space:pre-line}
+#card.taskbook .blue{color:#cbebff;background:#11406a;border-color:#62baff}
+#card.bag{width:min(100%,440px);padding:14px}
+#card.bag h2,#card.bag p{margin:4px 0}
+.outfit{margin:10px auto;position:relative;display:grid;grid-template-columns:1fr 1fr;gap:18px 33%;align-content:center;height:clamp(200px,36dvh,288px);border:1px solid #cfab644f;border-radius:9px;overflow:hidden;padding:4px;background:radial-gradient(ellipse at center,#446059,#0a191d 75%)}
+.figure{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:142%;aspect-ratio:1;background-size:1800% 500%;background-position:0 0;pointer-events:none}
+.figure svg{width:100%;height:100%}
+#card .wear{z-index:1;min-width:0;margin:0;padding:6px 2px;min-height:66px;line-height:1.15;font-size:14px;background:#0c2129ed;color:#fff1cb}
+#card .wear small{display:block;font:600 10px system-ui;letter-spacing:1px;color:#d8aa68;margin-bottom:4px}
+#card .wear:active{background:#305154}
+#card.bag button.gold{width:100%;margin:4px 0}
+#card.bag,#card.healing{max-width:calc(100vw - 40px);padding:12px}
+#card .vitality{position:relative;isolation:isolate;overflow:hidden;background:#401e22;border:1px solid #e2af7a;border-radius:20px;height:28px;margin:8px 0;line-height:26px}
+.vitality i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#64bb75,#21744d);z-index:-1}
+.vitality strong{font:bold 15px system-ui;color:white;text-shadow:0 1px 3px #000}
+#card.bag p{font:13px system-ui;color:#e2cdab}
+#card .itemgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#card .itemtile{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:2px;font:bold 14px Georgia;margin:0;padding:6px 1px;background:radial-gradient(ellipse at top,#355448,#0a1d24 85%);border-radius:10px}
+#card .itemtile b{font:600 12px system-ui;color:#e7c486}
+#card .itemart{display:block;object-fit:contain;width:51px;height:51px;border:0;border-radius:0;margin:auto;filter:drop-shadow(0 3px 3px #0006)}
+#card .wear .itemart{width:28px;height:28px}
+#card.taskbook .itemart{float:right;width:34px;height:34px}
+#card.healing .itemart{width:90px;height:90px}
+#card.healing{width:min(360px,100%);padding:20px}
+#card.healing button{margin:4px 0;min-height:50px}
+#card.bag .outfit{gap:8px 33%;height:clamp(205px,32dvh,255px)}
+#card.bag .wear{padding:3px;font-size:13px}
+#card.bag .wear small{margin-bottom:1px}
+#card .itemtile:active{border-color:#ffdf91;filter:brightness(1.25)}
+#card.travel{max-width:calc(100vw - 40px)}
+#card.dialogue img{width:clamp(132px,40vw,176px);height:auto;max-height:30dvh;border-radius:18px;box-shadow:0 5px 20px #0008}
+#card.dialogue h2{margin:6px auto}
+#card.dialogue p{margin:10px auto}
+@media(max-height:500px) and (orientation:landscape){#card.dialogue img{float:left;max-height:54dvh;width:auto;margin:6px 16px 6px 0}}
+#hud.acting #actions,#hud.acting #pad,#hud.acting button,#hud.acting #feedback{visibility:hidden;pointer-events:none}
+#card.bag .wear .relic{display:block;width:42px;height:clamp(32px,5dvh,44px);object-fit:cover;object-position:50% 20%;margin:0 auto 3px;border-radius:6px;border:1px solid #c59b56}
+#card.bag .outfit{height:clamp(230px,35dvh,275px);grid-template-rows:1fr 1fr}
+#card.bag .wear{overflow-wrap:anywhere;line-height:1.08}
+#card.wardrobe{width:min(430px,94vw);padding:14px}
+#card.wardrobe h2{margin:0;color:#ffdf98}
+#card.wardrobe p{margin:6px auto 12px;font:14px system-ui}
+#card.wardrobe .note{display:none}
+#card.wardrobe button{margin:0;width:100%;min-height:48px}
+#card.wardrobe .compare{display:grid;grid-template-columns:36% minmax(0,1fr);align-items:center;text-align:left;gap:10px;padding:9px;margin-bottom:10px;background:linear-gradient(115deg,#253e40,#0a181c);border:1px solid #72837b;border-radius:13px;color:#e9ece4;font:14px/1.35 system-ui;white-space:normal}
+#card.wardrobe .compare.worn{border-color:#ecc271;background:linear-gradient(115deg,#50472b,#182827)}
+#card.wardrobe .compare:disabled{opacity:1;filter:none;background:#121d21}
+.compare small,.compare strong,.compare em{display:block}
+.compare small{font:700 11px system-ui;letter-spacing:1px;text-transform:uppercase;color:#88e8dc}
+.worn small{color:#ffdb83}
+.compare:disabled small{color:#dbb4a1}
+.compare strong{font:700 19px/1.1 Georgia;color:#fff3d6;margin:6px 0}
+.compare em{margin-top:6px;color:#e6c28d;font:13px/1.3 system-ui}
+#card.wardrobe .compare img,#card.wardrobe .compare svg{display:block;width:100%;height:clamp(110px,21dvh,184px);object-fit:contain;border:0;border-radius:0;margin:auto;filter:drop-shadow(0 3px 4px #0008)}
+@media(max-height:500px){#card.wardrobe .compare img,#card.wardrobe .compare svg{height:92px}}
+#card.bag{width:min(460px,96vw);max-width:96vw;padding:12px}
+#card.bag h2{margin:0;font-size:23px}
+#card.bag p:empty{display:none}
+#card.bag p{margin:6px 0}
+.packtabs{display:flex;gap:8px;margin:10px 0}
+#card .packtabs button{min-height:46px;margin:0;flex:1;font:bold 16px Georgia;background:#0a1a20;color:#efdaab}
+#card .packtabs button[aria-pressed=true]{background:#e4bf7a;color:#22190e}
+#card.bag .itemgrid h3{grid-column:1/-1;margin:8px 0 0;text-align:left;font-size:16px;color:#edcc93}
+#card.bag .itemtile{min-height:96px;overflow-wrap:anywhere}
+#card.bag .itemtile .relic{width:100%;height:72px;object-fit:contain;border:0;border-radius:0}
+#card.bag .outfit{display:grid;height:auto;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,84px);grid-auto-rows:minmax(66px,auto);gap:6px;padding:5px;overflow:visible}
+#card.bag .figure{grid-column:2;grid-row:1/4;position:relative;align-self:center;justify-self:center;left:auto;top:auto;transform:none;height:116%;width:auto;pointer-events:none}
+#card.bag .wear{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.05;font-size:12px;width:100%;padding:3px;margin:0;min-height:60px}
+#card.bag .wear small{font:600 12px system-ui;color:#f3ce8c;letter-spacing:0}
+#card.bag .wear:disabled{color:#bcc9c6;opacity:1;background:#091d23ad;border:1px dashed #52706e}
+#card.bag .wear[data-ready]{border:1px solid #75ddc1}
+#card.bag .wear strong{color:#8ce8d1;font:600 14px system-ui}
+#card.bag .wear .relic{width:34px;height:29px;margin:0}
+#card.bag .wear.pin{grid-column:1/-1;flex-direction:row;gap:10px}
+#card.wardrobe button:not(.compare){margin:4px 0}
+#card.wardrobe .compare.worn:disabled{background:#283b33;border-color:#ecc271}
+#card.wardrobe .compare.worn small{color:#ffdb83}
+@media(max-width:355px){#card.bag .wear{font-size:11px}#card.bag .outfit{gap:4px}}
+#farmwalk{display:inline-flex;align-items:center;min-height:44px;margin:4px 0;color:#f4d295}
+
+/* Mobile 21: smooth zone fade, manual save/load slots, companion call-in picker */
+#passage{transition:opacity .28s ease;opacity:1}
+#passage.fade-out{opacity:0}
+#card.saves .slot-list{display:flex;flex-direction:column;gap:8px;margin:10px 0;text-align:left}
+#card.saves .slot-row{background:#091e23;border:1px solid #d5ae6966;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+#card.saves .slot-row.auto{border-color:#75ddc188;background:#0a252b}
+#card.saves .slot-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:600 13px system-ui;color:#ffe2a6}
+#card.saves .slot-meta{font:13px/1.35 system-ui;color:#cfe3de}
+#card.saves .slot-btns{display:flex;gap:6px;flex-wrap:wrap}
+#card.saves .slot-btns button{flex:1;min-width:70px;min-height:38px;margin:0;padding:6px 8px;font-size:14px}
+#card.saves .slot-btns button.danger{border-color:#d9726088;color:#ffb4a6;background:#291314}
+#card.callin .callin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#card.callin .callin-btn{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 8px;margin:0;min-height:112px;text-align:center}
+#card.callin .callin-btn img{width:52px;height:52px;margin:0;border-radius:50%;border:2px solid #dcaf64;object-fit:cover}
+#card.callin .callin-btn strong{font:600 15px Georgia;color:#ffe4a8}
+#card.callin .callin-btn small{font:12px/1.2 system-ui;letter-spacing:0;text-transform:none;color:#c9ded9}
+.companion-strip{margin:8px 0 4px;padding:8px 10px;border:1px solid #75ddc177;border-radius:7px;background:#0a2328;display:flex;align-items:center;gap:10px;text-align:left}
+.companion-strip img{width:42px!important;height:42px!important;margin:0!important;flex:none}
+.companion-strip div{font:13px/1.35 system-ui;color:#d6ebe5}
+.companion-strip strong{display:block;color:#ffe19c;font:600 14px Georgia}
+
+@media(max-height:460px){
+ #card.callin{padding:14px}
+ #card.callin .callin-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+ #card.callin .callin-btn{min-height:84px;padding:6px 4px;gap:3px}
+ #card.callin .callin-btn img{width:40px;height:40px}
+ #card.callin .callin-btn strong{font-size:13px}
+ #card.callin .callin-btn small{font-size:11px}
+}
