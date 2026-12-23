@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.js'
 import {asset,actor,makeInstancedPool} from './view.js'
 import {quadruped} from './wolf.js'
 import {height,dist,obstacle,blocks} from './land.js'
+import {hogbackTerrainDetail,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 export const mainPath=[[0,242],[0,262],[-5,280],[-5,293],[2,303],[8,311],[14,326],[14,334]]
 const branch=[[0,262],[11,268],[20,279],[19,288]]
@@ -33,8 +34,8 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1,.1,115)
  const renderer=previous?.isWebGLRenderer?previous:new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
  scene.background=new T.Color(0xbad4dc);scene.fog=new T.FogExp2(0xbad4dc,.013)
- scene.add(new T.HemisphereLight(0xffefd7,0x829568,2.1))
- const sun=new T.DirectionalLight(0xffd6a9,2.9);sun.position.set(-20,30,15);scene.add(sun)
+ scene.add(new T.HemisphereLight(0xfff0d4,0x3f5646,0.95))
+ const sun=new T.DirectionalLight(0xffd7a0,2.95);sun.position.set(-20,30,15);scene.add(sun)
  const other=hero==='male'?'female':'male'
  // Mobile 21: use lightweight q_pine_1 (439 tris) and q_oak_3 (786 tris) + instanced static props
  const names=[hero,other,'mel_villager','goblin_scavenger','timberfang_wolf','q_pine_1','q_oak_3','fern_02','shrub_02','mossy_boulder','supply_cart','barrel_crate_cluster','storage_chest','wooden_signpost','timber_fence','tree_stump_logs','campfire_stones','hunting_bow','travis_ogre']
@@ -49,12 +50,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  for(let i=0;i<attr.count;i++)attr.setY(i,height(attr.getX(i),attr.getZ(i)))
  terrain.computeVertexNormals()
  const ground=new T.Mesh(terrain,new T.MeshStandardMaterial({map:groundTex,color:0xb5cf95,roughness:1}));scene.add(ground)
- ground.material.onBeforeCompile=shader=>{
-  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.23,.075),.24);
-  `)
- }
- ground.material.customProgramCacheKey=()=>'hogback-grass'
+ hogbackTerrainDetail(ground.material,false)
  function roadmesh(route,width){
   const pts=[],uv=[],ids=[];let along=0;const p=[]
   for(let i=1;i<route.length;i++){
@@ -73,13 +69,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ids);g.computeVertexNormals()
   const mat=new T.MeshStandardMaterial({map:dirtTex,color:0xe7c6a0,roughness:1,side:T.DoubleSide,transparent:true,depthWrite:false})
-  mat.onBeforeCompile=shader=>{
-   shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      float edge=smoothstep(0.,.115,vMapUv.x)*smoothstep(0.,.115,1.-vMapUv.x);
-      diffuseColor.a*=edge;
-   `)
-  }
-  mat.customProgramCacheKey=()=>'hogback-path-edge'
+  hogbackTerrainDetail(mat,true)
   const mesh=new T.Mesh(g,mat);mesh.renderOrder=1;scene.add(mesh)
  }
  roadmesh(mainPath,3.8);roadmesh(branch,2.2)
@@ -121,15 +111,18 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const sz=.11+rnd()*.28;tufts.push({x,z,sz,tint:[0x6c853d,0x9baa62,0x486938,0xa1aa51][i%4]})
   if(i%6===0&&d<5)stones.push({x,z,sz:.09+rnd()*.15,tint:[0x8c8875,0xc4b49d,0x786c59][i%3]})
  }
- function instanced(name,geometry,list,isGrass){
-  if(!list.length)return
+ function instancedDynamic(name,geometry,list,isGrass){
+  if(!list.length)return null
   const mat=new T.MeshStandardMaterial({roughness:1,side:T.DoubleSide})
-  const m=new T.InstancedMesh(geometry,mat,list.length);m.name=name
-  list.forEach(({x,z,sz,tint},i)=>{
+  const m=new T.InstancedMesh(geometry,mat,list.length);m.name=name;m.frustumCulled=false
+  const prepared=list.map(({x,z,sz,tint})=>{
    markerObject.position.set(x,height(x,z)+(isGrass?-.01:.025),z)
    markerObject.rotation.y=rnd()*6.28;markerObject.scale.set(sz*(isGrass?1:1.3),sz*(isGrass?1:.45),sz)
-   markerObject.updateMatrix();m.setMatrixAt(i,markerObject.matrix);m.setColorAt(i,new T.Color(tint))
-  });m.computeBoundingSphere();scene.add(m)
+   markerObject.updateMatrix()
+   return {x,z,mat:markerObject.matrix.clone(),col:new T.Color(tint)}
+  })
+  scene.add(m)
+  return {mesh:m,prepared}
  }
  const blades=[]
  for(let i=0;i<5;i++){
@@ -137,7 +130,8 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const x=dx*.12,z=dz*.12;blades.push(x-dz*.055,0,z+dx*.055,x+dz*.055,0,z-dx*.055,x+dx*.32,l,z+dz*.32)
  }
  const blade=new T.BufferGeometry();blade.setAttribute('position',new T.Float32BufferAttribute(blades,3));blade.computeVertexNormals()
- instanced('Roadside grass',blade,tufts,true);instanced('Trail pebbles',new T.IcosahedronGeometry(1,0),stones,false)
+ const grassPool=instancedDynamic('Roadside grass',blade,tufts,true)
+ const pebblePool=instancedDynamic('Trail pebbles',new T.IcosahedronGeometry(1,0),stones,false)
 
  for(let i=0;i<8;i++)addStatic('mossy_boulder',-12-i*.7,286+i*1.4,3.2+rnd()*1.8,.9+i*.7,1.8)
  addStatic('wooden_signpost',2.4,262,2.4,Math.PI,.34)
@@ -149,19 +143,54 @@ export async function createRoad(canvas,hero,progress,key,previous){
  addStatic('wooden_signpost',16.7,326,2.4,Math.PI,.34)
  addStatic('tree_stump_logs',-5.8,289,1.7,.7,.8)
 
+ // Mobile 22: Per-category distance culling + lightweight low-poly distant tree LOD (22m–54m)
+ const CULL_RADIUS={
+  fern_02:18,shrub_02:18,
+  mossy_boulder:24,barrel_crate_cluster:24,tree_stump_logs:24,campfire_stones:24,timber_fence:25,wooden_signpost:26,
+  q_pine_1:21,q_oak_3:21
+ }
  const instPools=[]
  for(const [name,list] of staticBuckets.entries()){
-  instPools.push(makeInstancedPool(scene,name,sources[name].scene,list,-.04,null))
+  const pool=makeInstancedPool(scene,name,sources[name].scene,list,-.04,null)
+  pool.name=name
+  pool.r2=(CULL_RADIUS[name]||24)**2
+  pool.isTree=name==='q_pine_1'||name==='q_oak_3'
+  instPools.push(pool)
  }
+ // Low-poly LOD meshes for distant pines & oaks (21m..54m) so the skyline stays lush at ~12 tris/tree
+ const pineItems=staticBuckets.get('q_pine_1')||[],oakItems=staticBuckets.get('q_oak_3')||[]
+ const pineLodGeo=new T.ConeGeometry(.42,1.0,5);pineLodGeo.translate(0,.55,0)
+ const oakLodGeo=new T.IcosahedronGeometry(.44,0);oakLodGeo.translate(0,.62,0)
+ const pineLod=new T.InstancedMesh(pineLodGeo,new T.MeshStandardMaterial({color:0x335334,roughness:1}),Math.max(1,pineItems.length))
+ const oakLod=new T.InstancedMesh(oakLodGeo,new T.MeshStandardMaterial({color:0x4b6a35,roughness:1}),Math.max(1,oakItems.length))
+ pineLod.frustumCulled=oakLod.frustumCulled=false;pineLod.count=oakLod.count=0
+ scene.add(pineLod);scene.add(oakLod)
+ const lodDummy=new T.Object3D()
  const instTmp=new T.Matrix4()
  let lastPackZ=1e9,lastPackX=1e9
  function packInstances(px,pz){
+  let pLodN=0,oLodN=0
   for(const pool of instPools){
-   const active=[]
-   for(const it of pool.prepared){
-    const dx=it.x-px,dz=it.z-pz
-    if(dx*dx+dz*dz>1089)continue // 33m radius
-    active.push(it.baseMat)
+   const active=[],r2=pool.r2
+   const rawList=pool.isTree?(pool.name==='q_pine_1'?pineItems:oakItems):null
+   for(let idx=0;idx<pool.prepared.length;idx++){
+    const it=pool.prepared[idx]
+    const dx=it.x-px,dz=it.z-pz,d2=dx*dx+dz*dz
+    if(d2<=r2){
+     active.push(it.baseMat)
+    }else if(pool.isTree&&d2<=2916){ // 54m distant LOD silhouette
+     const src=rawList[idx]
+     lodDummy.position.set(src.x,height(src.x,src.z)-.05,src.z)
+     lodDummy.rotation.set(0,src.yaw,0)
+     const w=src.w
+     if(pool.name==='q_pine_1'){
+      lodDummy.scale.set(w*.48,w*.95,w*.48);lodDummy.updateMatrix()
+      pineLod.setMatrixAt(pLodN++,lodDummy.matrix)
+     }else{
+      lodDummy.scale.set(w*.68,w*.78,w*.68);lodDummy.updateMatrix()
+      oakLod.setMatrixAt(oLodN++,lodDummy.matrix)
+     }
+    }
    }
    for(const sub of pool.subs){
     const n=active.length
@@ -172,6 +201,23 @@ export async function createRoad(canvas,hero,progress,key,previous){
     sub.im.count=n
     sub.im.instanceMatrix.needsUpdate=true
    }
+  }
+  pineLod.count=pLodN;pineLod.instanceMatrix.needsUpdate=true
+  oakLod.count=oLodN;oakLod.instanceMatrix.needsUpdate=true
+  // Distance-cull roadside grass & trail pebbles beyond 22m
+  for(const dp of [grassPool,pebblePool]){
+   if(!dp)continue
+   let n=0
+   for(const it of dp.prepared){
+    const dx=it.x-px,dz=it.z-pz
+    if(dx*dx+dz*dz>484)continue
+    dp.mesh.setMatrixAt(n,it.mat)
+    dp.mesh.setColorAt(n,it.col)
+    n++
+   }
+   dp.mesh.count=n
+   dp.mesh.instanceMatrix.needsUpdate=true
+   if(dp.mesh.instanceColor)dp.mesh.instanceColor.needsUpdate=true
   }
   lastPackX=px;lastPackZ=pz
  }
@@ -234,7 +280,25 @@ export async function createRoad(canvas,hero,progress,key,previous){
  arrow.rotation.x=Math.PI/2;const arrowWrap=new T.Group();arrowWrap.add(arrow);scene.add(arrowWrap);arrowWrap.visible=false
  const guide=new T.Mesh(new T.RingGeometry(.45,.54,28),new T.MeshBasicMaterial({color:0xffd66e,side:T.DoubleSide}));guide.rotation.x=-Math.PI/2;scene.add(guide)
  const shadeCanvas=document.createElement('canvas');shadeCanvas.width=shadeCanvas.height=64;const ctx=shadeCanvas.getContext('2d'),grad=ctx.createRadialGradient(32,32,2,32,32,32);grad.addColorStop(0,'#171e16b0');grad.addColorStop(1,'#171e1600');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64)
- const sh=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadeCanvas),transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;scene.add(sh)
+ const castShadowTex=createCastShadowTexture()
+ const castShadowGeo=new T.PlaneGeometry(1,1);castShadowGeo.rotateX(-Math.PI/2)
+ const castShadowMat=new T.MeshBasicMaterial({map:castShadowTex,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
+ const castShadowMesh=new T.InstancedMesh(castShadowGeo,castShadowMat,160)
+ castShadowMesh.count=0;castShadowMesh.frustumCulled=false;castShadowMesh.renderOrder=2;scene.add(castShadowMesh)
+ const castDummy=new T.Object3D()
+ const staticShadowItems=[]
+ for(const [name,list] of staticBuckets.entries()){
+  if(name==='fern_02'||name==='shrub_02')continue
+  const isTree=name==='q_pine_1'||name==='q_oak_3'
+  for(const it of list){
+   staticShadowItems.push({x:it.x,z:it.z,y:height(it.x,it.z)+.055,sx:isTree?it.w*.75:it.w*.92,sz:isTree?it.w*1.48:it.w*1.32})
+  }
+ }
+ // Skinny birch + hanging cart + overhanging oak shadows
+ staticShadowItems.push({x:2.6,z:267.8,y:height(2.6,267.8)+.055,sx:.9,sz:4.6})
+ staticShadowItems.push({x:-9,z:293,y:height(-9,293)+.055,sx:3.6,sz:4.8})
+ staticShadowItems.push({x:-5.6,z:289.3,y:height(-5.6,289.3)+.055,sx:3.2,sz:4.8})
+ const sh={position:new T.Vector3(),rotation:{x:0}}
  let t=0,lastW,lastH,melPos={x:1.3,z:246.1}
 
  function drawActor(a,o,dt,isSquire=false){
@@ -334,7 +398,32 @@ export async function createRoad(canvas,hero,progress,key,previous){
   // Mobile 21: ground helper ring ONLY on Squire difficulty!
   guide.visible=isSquire&&!!goal
   if(guide.visible)at(guide,goal.x,goal.z,.08)
-  renderer.render(scene,camera)
+  // Pack directional sun-angled cast shadows for all characters + nearby trees & props (1 draw call)
+  let cSh=0
+  const pushShadow=(x,z,sx,sz)=>{
+   if(cSh>=160)return
+   castDummy.position.set(x+SUN_SHADOW_DIR.x*(sz*.18),height(x,z)+.055,z+SUN_SHADOW_DIR.z*(sz*.18))
+   castDummy.rotation.set(0,SUN_SHADOW_YAW,0)
+   castDummy.scale.set(sx,1,sz)
+   castDummy.updateMatrix()
+   castShadowMesh.setMatrixAt(cSh++,castDummy.matrix)
+  }
+  // Hero & Mel
+  pushShadow(p.x,p.z,1.9,2.8)
+  pushShadow(melPos.x,melPos.z,1.8,2.6)
+  // Travis the Ogre (huge unmistakable shadow behind the birch!)
+  if(ogre.g.visible)pushShadow(ogre.g.position.x,ogre.g.position.z,3.4,4.8)
+  // Guard & active enemies
+  if(guard.g.visible)pushShadow(guard.g.position.x,guard.g.position.z,1.9,2.8)
+  for(const en of enemies)if(en.g.visible)pushShadow(en.g.position.x,en.g.position.z,2.0,2.9)
+  // Nearby trees, birch, boulders, cart & props
+  for(const st of staticShadowItems){
+   const dx=st.x-p.x,dz=st.z-p.z
+   if(dx*dx+dz*dz>784)continue
+   pushShadow(st.x,st.z,st.sx,st.sz)
+  }
+  castShadowMesh.count=cSh;castShadowMesh.instanceMatrix.needsUpdate=true
+  renderer.render(scene,camera);window.__7kRenderer=renderer
  }
  function projection(o,y){const v=V(o.x,height(o.x,o.z)+y,o.z).project(camera);return [(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,v.z<1]}
  function unload(){

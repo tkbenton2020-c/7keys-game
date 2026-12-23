@@ -1,7 +1,7 @@
 import { buildApproach, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=17'
 import {quadruped} from './wolf.js'
 import {getDetailMaterials,makeTexBuilder} from './farm/building_detail.js?v=20261221b'
-import {dressTrails,terrainGrain} from './world_detail.js'
+import {dressTrails,terrainGrain,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {createTools} from './tools3d.js'
 import {area,quests,scenery} from './regions.js'
 import {landmarks} from './landmarks.js'
@@ -165,7 +165,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
 
  const renderer=previous||new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
  const scene=new T.Scene(),tools=createTools(scene),camera=new T.PerspectiveCamera(47,1,.15,165)
- const hemi=new T.HemisphereLight(0xfff3d4,0x9eb9ae,1.88),sun=new T.DirectionalLight(0xffdeb1,2.18)
+ const hemi=new T.HemisphereLight(0xfff0d0,0x4f686a,0.92),sun=new T.DirectionalLight(0xffdda6,2.78)
  sun.position.set(-15,21,10);scene.add(sun,hemi)
  scene.background=new T.Color(0xffe0ab);scene.fog=new T.FogExp2(0xffe4bb,.020)
  const fire=new T.PointLight(0xff7425,0,15,1.4);place(fire,60,-120,2);scene.add(fire)
@@ -211,8 +211,8 @@ export async function create(canvas,hero,progress,key='yard',previous){
  detail.onload=()=>{
   const tex=new T.Texture(detail)
   tex.wrapS=tex.wrapT=T.RepeatWrapping
-  tex.repeat.set(96,96);tex.anisotropy=4;tex.needsUpdate=true
-  surface.normalMap=tex;surface.normalScale.set(.56,.56);surface.needsUpdate=true
+  tex.repeat.set(160,160);tex.anisotropy=4;tex.needsUpdate=true
+  surface.normalMap=tex;surface.normalScale.set(1.18,1.18);surface.needsUpdate=true
  }
  detail.src='art/grass_path_2_nor.webp'
  const sea=new T.Mesh(new T.PlaneGeometry(99,490),new T.MeshPhongMaterial({color:0x228697,shininess:55}))
@@ -367,16 +367,32 @@ export async function create(canvas,hero,progress,key='yard',previous){
   fox=actor(await asset('fox'),.67);scene.add(fox.g)
  }
 
- const shade=texture(64,(g,n)=>{let gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'#152024bf');gr.addColorStop(1,'#0a121500');g.fillStyle=gr;g.fillRect(0,0,n,n)})
- const shadowMat=new T.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false})
- const shadowGeo=new T.PlaneGeometry(2.2,1.6);shadowGeo.rotateX(-Math.PI/2)
+ const shade=createCastShadowTexture()
+ const shadowMat=new T.MeshBasicMaterial({map:shade,transparent:true,opacity:.8,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
+ const shadowGeo=new T.PlaneGeometry(1,1);shadowGeo.rotateX(-Math.PI/2)
  const shadowSlots=[]
- const shadowMesh=new T.InstancedMesh(shadowGeo,shadowMat,32);shadowMesh.count=0;shadowMesh.frustumCulled=false;scene.add(shadowMesh)
- const shadowMat4=new T.Matrix4()
- function shadow(){
-  const slot={visible:false,position:new T.Vector3()}
+ const shadowMesh=new T.InstancedMesh(shadowGeo,shadowMat,48);shadowMesh.count=0;shadowMesh.frustumCulled=false;shadowMesh.renderOrder=2;scene.add(shadowMesh)
+ const shadowDummy=new T.Object3D()
+ function shadow(sx=2.1,sz=3.0){
+  const slot={position:new T.Vector3(),visible:true,sx,sz}
   shadowSlots.push(slot);return slot
  }
+ // Mobile 22: 1-draw-call directional cast shadow pool for trees, barrels, carts, fences, boulders, coop & buildings
+ const propShadows=[]
+ for(const data of models){
+  const {name:n,x,z,w}=data
+  if(n==='fern_02'||n==='shrub_02')continue
+  const isTree=/pine|oak|autumn|tree/.test(n)
+  const sx=isTree?w*.74:w*.92,sz=isTree?w*1.45:w*1.32
+  propShadows.push({x,z,y:height(x,z)+.06,sx,sz})
+ }
+ if(yard){
+  propShadows.push({x:0,z:155.5,y:height(0,155.5)+.06,sx:1.5,sz:2.6})
+ }else{
+  propShadows.push({x:-22,z:-36,y:height(-22,-36)+.06,sx:4.6,sz:6.0})
+ }
+ const propShadowMesh=new T.InstancedMesh(shadowGeo,shadowMat,Math.max(1,propShadows.length))
+ propShadowMesh.count=0;propShadowMesh.frustumCulled=false;propShadowMesh.renderOrder=2;scene.add(propShadowMesh)
  function addActor(data,h,weapon=false){
   let a=actor(data,h);a.shade=shadow();scene.add(a.g)
   if(weapon){
@@ -568,7 +584,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const dark=n>=6&&n<10||n===15||n===16
   night+=((dark?1:0)-night)*Math.min(1,dt*2.2)
   scene.fog.density=.016+night*.012;scene.fog.color.set(yard?0xffdfb6:0xc9e4ed).lerp(dusk,night);scene.background.copy(scene.fog.color)
-  hemi.color.set(0xfff2da).lerp(sky,night);hemi.intensity=1.52-.37*night;sun.intensity=2.56-night*1.67
+  hemi.color.set(0xfff0d0).lerp(sky,night);hemi.intensity=.92-.34*night;sun.intensity=2.78-night*1.85
   sun.color.set(yard?0xffc588:0xffe6ba).lerp(moon,night)
   let indoor=false
   for(const d of doors){
@@ -655,11 +671,25 @@ export async function create(canvas,hero,progress,key='yard',previous){
   let shCount=0
   for(const sl of shadowSlots){
    if(!sl.visible)continue
-   shadowMat4.makeTranslation(sl.position.x,sl.position.y,sl.position.z)
-   shadowMesh.setMatrixAt(shCount++,shadowMat4)
+   shadowDummy.position.set(sl.position.x+SUN_SHADOW_DIR.x*(sl.sz*.16),sl.position.y,sl.position.z+SUN_SHADOW_DIR.z*(sl.sz*.16))
+   shadowDummy.rotation.set(0,SUN_SHADOW_YAW,0)
+   shadowDummy.scale.set(sl.sx,1,sl.sz)
+   shadowDummy.updateMatrix()
+   shadowMesh.setMatrixAt(shCount++,shadowDummy.matrix)
   }
   shadowMesh.count=shCount;shadowMesh.instanceMatrix.needsUpdate=true
-  renderer.render(scene,camera)
+  let pShCount=0
+  for(const ps of propShadows){
+   const dx=ps.x-p.x,dz=ps.z-p.z
+   if(dx*dx+dz*dz>1849)continue
+   shadowDummy.position.set(ps.x+SUN_SHADOW_DIR.x*(ps.sz*.18),ps.y,ps.z+SUN_SHADOW_DIR.z*(ps.sz*.18))
+   shadowDummy.rotation.set(0,SUN_SHADOW_YAW,0)
+   shadowDummy.scale.set(ps.sx,1,ps.sz)
+   shadowDummy.updateMatrix()
+   propShadowMesh.setMatrixAt(pShCount++,shadowDummy.matrix)
+  }
+  propShadowMesh.count=pShCount;propShadowMesh.instanceMatrix.needsUpdate=true
+  renderer.render(scene,camera);window.__7kRenderer=renderer
  }
  function unload(keep=[]){
   const geometries=new Set(),materials=new Set(),textures=new Set()

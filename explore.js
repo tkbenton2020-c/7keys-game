@@ -1,5 +1,5 @@
 import {inChapter,hogback,chapterGoal,advance,migrate,roadSpawn,roadStops,discoverRoad,foxBaitSpot,foxCoverSpot} from './chapter1-progress.js'
-import { farmArrival } from './farm/approach.js?v=21'
+import { farmArrival } from './farm/approach.js?v=22'
 import {sequence,particles as drawMotion} from './motion.js'
 function expression(name,line){
  const index={
@@ -59,7 +59,7 @@ function task(){
 const verb=()=>inChapter(s)?chapterGoal(s).label:s.step===19&&s.unearthed?'Open':s.step===5&&s.day?work[s.day-1][3]:s.step===18&&s.pried?'Take':labels[s.step]
 import {stops,discover,destination,atlas} from './travel.js'
 import {safePosition,spots,region,free,move,routes,dist,clamp,height} from './land.js'
-import {wave,state,battle,roll,strike,near} from './combat.js'
+import {wave,state,battle,roll,strike,guard,near} from './combat.js'
 const $=id=>document.getElementById(id),canvas=$('world'),fx=$('fx'),ctx=fx.getContext('2d')
 const sources={faceaaron:'art/faceaaron.webp',faceed:'art/faceed.webp',facemel:'art/facemel.webp'}
 const statNames=['Might','Aim','Arcana','Vigor','Guard','Swiftness']
@@ -154,6 +154,65 @@ async function loadState(data){
  $('objective').textContent=task()
  toast('Loaded · '+titles[targetKey],2.5)
 }
+function buildJumpPreset(id){
+ const base={
+  name:s?.name||'Travis',hero:s?.hero||'male',level:s?.level??1,
+  stats:s?.stats?.length===6?[...s.stats]:[4,2,1,4,2,3],
+  raised:!!s?.raised,valley:2,
+  gear:{weapon:'stick'},owned:['stick'],
+  trails:{yard:{ids:[]},farm:{ids:[]}},clues:[],cleared:[]
+ }
+ if(id==='yard')return {...base,step:0,day:0,pos:{x:0,z:160},visited:['yard']}
+ if(id==='coop')return {
+  ...base,step:22,day:3,pried:true,pos:{x:-29.5,z:-40.5},visited:['yard','farm'],
+  chapter1:{stage:0,mel:false,rescued:false,loot:false,secret:false,scouts:[],seen:['gate'],roadEntered:false,foxCreeping:false,foxAtBait:false}
+ }
+ if(id==='birch')return {
+  ...base,step:22,day:3,pried:true,pie:true,pos:{x:0.4,z:261},visited:['yard','farm','hogback'],
+  chapter1:{stage:7,mel:true,rescued:false,loot:false,secret:false,scouts:[],seen:['gate','post'],roadEntered:true,travisFight1:false,travisBrawl:false,active:null}
+ }
+ if(id==='wagon')return {
+  ...base,step:22,day:3,pried:true,pie:true,pos:{x:-3.8,z:289.2},visited:['yard','farm','hogback'],
+  chapter1:{stage:7,mel:true,rescued:false,loot:false,secret:false,scouts:[0],seen:['gate','post','cart'],roadEntered:true,travisFight1:true,travisBrawl:false,wagonBraced:false,wagonMisses:0,active:null}
+ }
+ return {
+  ...base,step:22,day:3,pried:true,pie:true,pos:{x:10.5,z:312},visited:['yard','farm','hogback'],
+  chapter1:{stage:10,mel:true,rescued:true,loot:false,secret:false,scouts:[0],seen:['gate','post','cart'],roadEntered:true,travisFight1:true,travisBrawl:false,active:null}
+ }
+}
+async function jumpToScene(id,label){
+ if(loading)return
+ const preset=buildJumpPreset(id)
+ trialHits=0;spar=wave(60)
+ await loadState(preset)
+ if(id==='birch'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
+ else if(id==='wagon'){rig.yaw=Math.PI*.82;rig.zoom=.9;p.dir=-.6}
+ else if(id==='scouts'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=.3}
+ else if(id==='coop'){rig.yaw=-Math.PI/2;rig.zoom=.76;p.dir=Math.PI/2}
+ else{rig.yaw=0;rig.zoom=.76;p.dir=Math.PI}
+ world?.render(p,s,s.step<4?[]:foes(),0,0,bearing())
+ toast('Jumped · '+label,2.5)
+}
+function sceneJumpMenu(){
+ if(p?.perform)return
+ card('Scene Jump','Pick any scene to test or replay immediately.','Jump straight to any scene to test or replay. Manual save slots stay untouched.',[['Back to pause',pause],['Resume',closeCard]])
+ const box=$('card');box.classList.add('jumps')
+ const list=document.createElement('div');list.className='jump-list'
+ const presets=[
+  ['yard','Militia Grounds · Dummy Trial','Yard opening trial with Aaron & combat target'],
+  ['coop','Pour Farm · Fox & Coop Beat','3-beat coop repair, feather tracks & fox bait scene'],
+  ['birch','Hogback Road · Travis behind the Skinny Birch','Replay the birch hiding gag, brawl & wooden stool payoff'],
+  ['wagon','Hogback Road · Hanging Wagon Rescue','Replay inspect, wheel brace & on-scene Call Mel bow shot'],
+  ['scouts','Hogback Road · Goblin Scouts & Broken Hills Gate','Test combat, Dodge/Block & Broken Hills border sign']
+ ]
+ for(const [id,title,desc] of presets){
+  const btn=document.createElement('button');btn.className='jump-btn';btn.dataset.jump=id
+  btn.innerHTML='<strong>'+title+'</strong><small>'+desc+'</small>'
+  btn.onclick=()=>{sound(540,.22,.05,820);jumpToScene(id,title)}
+  list.append(btn)
+ }
+ box.insertBefore(list,box.querySelector('button'))
+}
 function saveLoadMenu(){
  if(p?.perform)return
  card('Save & Load','Manage your autosave and 3 manual slots.','Saves stay private on this device.',[['Back to pause',pause],['Resume',closeCard]])
@@ -200,11 +259,11 @@ function saveLoadMenu(){
 }
 function home(){
  complete=null;if(p)p.perform=null;$('hud').classList.remove('acting')
- $('edition').textContent=lightMode?'Mobile 21 · Light':'Mobile 21 · 3D'
+ $('edition').textContent=lightMode?'Mobile 22 · Light':'Mobile 22 · 3D'
  $('offline').textContent=lightMode?'Switch to 3D':'Use lighter graphics'
- $('offline').href=(lightMode?'./?v=21':'./?v=21&mode=light')+(farmVisit?'&visit=farm':'')
+ $('offline').href=(lightMode?'./?v=22':'./?v=22&mode=light')+(farmVisit?'&visit=farm':'')
  $('farmwalk').textContent=farmVisit?'Back to main game':'Walk Pour Farm'
- $('farmwalk').href=farmVisit?'./?v=21':'./?v=21&visit=farm'
+ $('farmwalk').href=farmVisit?'./?v=22':'./?v=22&visit=farm'
  if(farmVisit)$('intro').textContent='Follow the cart tracks to the farmhouse. The front door opens when you get close and tap Open.'
  release();
  playing=false;$('cover').hidden=false;$('hud').hidden=$('veil').hidden=$('setup').hidden=true;$('title').hidden=false
@@ -302,7 +361,7 @@ async function crossing(forcedKey){
   await new Promise(resolve=>setTimeout(resolve,260))
  }catch(e){
   console.error(e);world=null;home()
-  $('intro').textContent='Couldn’t load '+titles[key]+'. Your crossing is saved. Tap Continue to retry.'
+  window.__showErrorToast?.('Couldn’t load '+titles[key]+'. Your crossing is saved. Tap Continue to retry.')
  }finally{screen.hidden=true;screen.classList.remove('fade-out');loading=false}
 }
 async function start(data){
@@ -352,7 +411,7 @@ async function start(data){
   for(let d of discoveries){if(s.found?.includes(d.name))discover(s,d)}
   discover(s,p);enter(s.step,true)
  }catch(e){
-  console.error(e);home();$('intro').textContent='The scene could not start. Retry or switch graphics modes below.'
+  console.error(e);home();window.__showErrorToast?.('The scene could not start. Retry or switch graphics modes below.')
  }finally{$('passage').hidden=true;loading=false;button.textContent=old;for(let b of document.querySelectorAll('#cover button'))b.disabled=false}
 }
 let outside=null,downOutside=false
@@ -378,7 +437,7 @@ function card(title,body,note,buttons=[['Continue',closeCard]]){
 function pause(){
  if(p?.perform)return
  if(!danger())save()
- card('At rest',task(),saveOK?'Autosave runs at each objective, or use Save & Load for manual slots.':'Storage unavailable. Progress lasts until this tab closes.',[['Resume',closeCard],['Save & Load',saveLoadMenu],['Face north',()=>{rig.yaw=0;rig.zoom=.76;closeCard()}],[s.raised?'Lower controls':'Raise controls',()=>{s.raised=!s.raised;$('hud').classList.toggle('raised',s.raised);save();closeCard()}],['Task book',tasks],[muted?'Sound on':'Mute',()=>{muted=!muted;pause()}],['Title',home]])
+ card('At rest',task(),saveOK?'Autosave runs at each objective, or use Save & Load for manual slots.':'Storage unavailable. Progress lasts until this tab closes.',[['Resume',closeCard],['Save & Load',saveLoadMenu],['Scene Jump',sceneJumpMenu],['Face north',()=>{rig.yaw=0;rig.zoom=.76;closeCard()}],[s.raised?'Lower controls':'Raise controls',()=>{s.raised=!s.raised;$('hud').classList.toggle('raised',s.raised);save();closeCard()}],['Task book',tasks],[muted?'Sound on':'Mute',()=>{muted=!muted;pause()}],['Title',home]])
 }
 $('compass').onclick=()=>{rig.yaw=0;toast('Facing north',1)}
 $('pause').onclick=pause
@@ -609,7 +668,7 @@ function challenge(n,misses=0){
  else card('The fence line','Both posts wobble in the soil. Which part do you fix first?',help?'Firm up the ground around the posts.':'The replacement rails lie beside you.',[['Hang the top rail',retry],['Pack earth around the posts',done]])
 }
 const labels=['Attack','Guard','Evade','Attack','Read','Talk','Fill','Douse','Pull hay','Rescue','Gather','Repair','Fill','Pour','Talk','Strike','Collect','Talk','Pry','Dig','Talk','Depart']
-const pad=$('pad'),knob=pad.firstElementChild,primary=$('use'),dodge=$('counter')
+const stickZone=$('stickZone'),pad=$('pad'),knob=pad.firstElementChild,primary=$('use'),talkButton=$('talk'),dodgeBlock=$('dodgeblock')
 const discoveries=[
  {x:-116,z:4,name:'Tide pools',note:'Salt water runs between the stones. From here a sheep trail follows the shore to the well.'},
  {x:68,z:76,name:'Cart tracks',note:'A spoke has scored a deep groove. Follow it northeast to the timber piles.'},
@@ -620,32 +679,53 @@ const locals=folk.filter(a=>a.name)
 const touches=new Map()
 function doorway(){return world.doors.find(d=>dist(p,d.doorWorld)<2.5)}
 function inside(){return world.doors.find(d=>d.isHeroInside(p.x,p.z))}
+const keysDown=new Set()
+function keyVec(){
+ let kx=(keysDown.has('KeyD')||keysDown.has('ArrowRight')?1:0)-(keysDown.has('KeyA')||keysDown.has('ArrowLeft')?1:0)
+ let kz=(keysDown.has('KeyS')||keysDown.has('ArrowDown')?1:0)-(keysDown.has('KeyW')||keysDown.has('ArrowUp')?1:0)
+ const l=Math.hypot(kx,kz)
+ return l>1?{x:kx/l,z:kz/l}:{x:kx,z:kz}
+}
 function direction(){
+ const kv=keyVec()
+ const sx=Math.hypot(stick.x,stick.z)>.05?stick.x:kv.x
+ const sz=Math.hypot(stick.x,stick.z)>.05?stick.z:kv.z
  const c=Math.cos(rig.yaw),b=Math.sin(rig.yaw)
- return {x:stick.x*c+stick.z*b,z:stick.z*c-stick.x*b}
+ return {x:sx*c+sz*b,z:sz*c-sx*b}
 }
 function speaker(){return locals.filter(q=>dist(p,q)<3.5).sort((a,b)=>dist(p,a)-dist(p,b))[0]}
+function resetPad(){
+ pointer=null;stick={x:0,z:0};knob.style.transform=''
+ pad.classList.remove('active','floating')
+ pad.style.left='';pad.style.top=''
+}
 function release(){
- touches.clear()
- pointer=null;stick={x:0,z:0};held=false;attackId=null;knob.style.transform='';pad.classList.toggle('active',false)
+ touches.clear();keysDown.clear()
+ resetPad();held=false;attackId=null;if(typeof clearDodgeBlock==='function')clearDodgeBlock(false)
 }
 const paused=()=>loading||!playing||!$('veil').hidden
 function drag(e){
  const x=e.clientX-origin.x,z=e.clientY-origin.y,d=Math.hypot(x,z)
- const scale=d<=3?0:Math.min(1,(d-3)/(origin.r-3))/d
+ const dz=5
+ const scale=d<=dz?0:Math.min(1,(d-dz)/(origin.r-dz))/d
  stick={x:x*scale,z:z*scale}
  knob.style.transform='translate3d('+stick.x*origin.r+'px,'+stick.z*origin.r+'px,0)'
 }
 function beginStick(e){
  if(paused()||p.perform||pointer!==null)return
  const b=pad.getBoundingClientRect()
- origin={x:b.left+b.width/2,y:b.top+b.height/2,r:b.width*.31}
-
+ const half=b.width/2
+ const cx=clamp(e.clientX,half+8,innerWidth*0.46)
+ const cy=clamp(e.clientY,innerHeight*0.48,innerHeight-half-8)
+ origin={x:cx,y:cy,r:b.width*.34}
+ pad.style.left=(cx-half)+'px'
+ pad.style.top=(cy-half)+'px'
+ pad.classList.add('floating','active')
  e.preventDefault();pointer=e.pointerId
  try{e.currentTarget.setPointerCapture(pointer)}catch{}
- pad.classList.toggle('active',true);drag(e)
+ drag(e)
 }
-pad.onpointerdown=beginStick
+stickZone.onpointerdown=beginStick
 canvas.onpointerdown=e=>{
  if(paused()||p.perform)return
  e.preventDefault();canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e)
@@ -665,7 +745,7 @@ canvas.onpointermove=e=>{
 }
 function endPointer(e){
  touches.delete(e.pointerId)
- if(e.pointerId===pointer){pointer=null;stick={x:0,z:0};knob.style.transform='';pad.classList.toggle('active',false)}
+ if(e.pointerId===pointer){resetPad()}
  if(e.pointerId===attackId){held=false;attackId=null}
 }
 window.addEventListener('pointermove',e=>{if(pointer===e.pointerId&&!paused())drag(e)},true)
@@ -746,7 +826,44 @@ function action(){
  if([6,8,9,10,12,13,16,18].includes(n))return perform(verb(),()=>enter(n+1))
  enter(n+1)
 }
+function talkTarget(){
+ if(hogback(s)){
+  const c=s.chapter1
+  if(c.stage===7&&!c.travisFight1&&dist(p,{x:2.6,z:267.8})<5.8)return {name:'Travis',roadBeat:true}
+  if((c.stage===7||c.stage===8||c.stage===9)&&dist(p,{x:-8,z:294})<5.8)return {name:'Caravan guard',roadBeat:true}
+  return {name:'Mel',companion:true}
+ }
+ if(readyToUse()&&verb()==='Talk')return {name:'Story',story:true}
+ const sp=speaker()
+ if(sp)return {name:sp.name,person:sp}
+ const opt=side()
+ if(opt&&opt.turnIn)return {name:'Quest',opt}
+ return null
+}
+function talkAction(){
+ if(paused()||p.perform)return
+ const t=talkTarget()
+ if(!t)return toast('Move closer to someone to talk.')
+ if(t.roadBeat){chapterAction();return}
+ if(t.companion){
+  const c=s.chapter1
+  const line=c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Hold the wheel steady first, then call me in for that high rope.”':'“Stay sharp on the road ahead. The Broken Hills aren’t far.”'
+  return card('Mel',line,task())
+ }
+ if(t.story){action();return}
+ if(t.opt){investigate(t.opt);return}
+ const person=t.person,n=s.step
+ if(person.name==='Leslie')p.hp=maxHP()
+ const clue=evidence.find((q,i)=>q.who===person.name&&s.clues.includes(i))
+ if(clue&&!s.solved)return card(person.name,clue.line,person.name==='Leslie'?'Health restored · The silent bells':'The silent bells')
+ if(person.name==='Leslie'){p.hp=maxHP();return card('Leslie',n<6?'Bread first. You can pay me back by keeping the hens out of my flour.':'Hold still. Your sleeve’s stuck to the burn. There, good as new.','Health restored')}
+ if(person.name==='Mel'&&n>=6)return card('Mel',n>=20?'That coop roof won’t nail itself up.':'The hens went quiet just before it happened. Now they won’t go near the well.',task())
+ if(person.name==='Ed'&&n>=15)return card('Ed',n>=18?'My father marked the ground past the well. Look for the ash.':'Watch their shovels. Give yourself room to move.',task())
+ const words={Aaron:'The target’s the one with the red paint. Get close before you swing.',Mel:'The stone well is west of the house. Look for the road bending toward the shore.',Ed:'See the path by the fence? It runs east to the woodlot and north to the barn.'}
+ card(person.name,person.name==='Aaron'&&n>=4?'The farm’s up the north road. Open Tasks for my notes on the three bells.':words[person.name],goals[n])
+}
 primary.onclick=action
+talkButton.onclick=talkAction
 strikeButton.onpointerdown=e=>{
  if(paused()||p.perform||attackId!==null)return
  e.preventDefault();attackId=e.pointerId
@@ -755,7 +872,44 @@ strikeButton.onpointerdown=e=>{
  held=true;attack()
 }
 strikeButton.onclick=e=>{if(e.detail===0&&!paused())attack()}
-dodge.onclick=()=>{if(!paused()&&roll(p,direction()))sound(275,.18,.05,60)}
+let dbPointer=null,dbTimer=0,dbGuarding=false,dbHoldEnd=0
+function clearDodgeBlock(doTap){
+ clearTimeout(dbTimer);dbTimer=0
+ const wasGuard=dbGuarding
+ dbGuarding=false;dbPointer=null;dbHoldEnd=0
+ if(wasGuard){dodgeBlock.classList.remove('guarding');p.guard=Math.min(p.guard,.15);p.guardCool=.65;return}
+ if(doTap&&!paused()&&roll(p,direction())){dodgeBlock.disabled=true;sound(275,.18,.05,60)}
+}
+dodgeBlock.onpointerdown=e=>{
+ if(paused()||p.perform||dbPointer!==null)return
+ e.preventDefault();dbPointer=e.pointerId;dbGuarding=false
+ try{dodgeBlock.setPointerCapture(dbPointer)}catch{}
+ dbTimer=setTimeout(()=>{
+  if(dbPointer===null||paused())return
+  if(guard(p,true)){
+   dbGuarding=true;dbHoldEnd=performance.now()+2000
+   dodgeBlock.classList.add('guarding')
+   sound(520,.14,.05,820,'triangle')
+   particles.push({x:p.x,z:p.z,word:'Guard',col:'#a8e6ff',t:.5})
+  }
+ },180)
+}
+dodgeBlock.onpointerup=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(true)}
+dodgeBlock.onpointercancel=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(false)}
+dodgeBlock.onlostpointercapture=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(false)}
+dodgeBlock.onclick=e=>{if(e.detail===0&&!paused()&&roll(p,direction()))sound(275,.18,.05,60)}
+window.addEventListener('keydown',e=>{
+ if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA'))return
+ keysDown.add(e.code)
+ if(e.repeat||paused())return
+ if(e.code==='Space'||e.code==='KeyJ'){e.preventDefault();attack()}
+ else if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK'){if(roll(p,direction()))sound(275,.18,.05,60)}
+ else if(e.code==='KeyQ'||e.code==='KeyL'){if(guard(p)){sound(520,.14,.05,820,'triangle');particles.push({x:p.x,z:p.z,word:'Guard',col:'#a8e6ff',t:.45})}}
+ else if(e.code==='KeyE'){action()}
+ else if(e.code==='KeyT'){talkAction()}
+ else if(e.code==='Escape'){pause()}
+})
+window.addEventListener('keyup',e=>{keysDown.delete(e.code)})
 window.addEventListener('blur',()=>{if(!paused())pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused())pause()})
 function travel(id){
@@ -874,8 +1028,13 @@ function update(dt){
  const label=ready?verb():door?door.isOpen?'Close':'Open':optional?optional.turnIn?'Talk':optional.i===0?'Inspect':quests[optional.key].verb:evidenceNear()?'Inspect':inside()?.i===1&&s.step>=4?'Bells':inside()?'Search':person?'Talk':'Use'
  if(primary.textContent!==label)primary.textContent=label
  primary.classList.toggle('gold',!!(ready||person||door||optional||inside()||evidenceNear()))
+ if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
+ else if(dbGuarding)clearDodgeBlock(false)
  $('actions').classList.toggle('duel',combat)
- dodge.hidden=!combat;dodge.disabled=p.reuse>0
+ talkButton.classList.toggle('gold',!!talkTarget())
+ dodgeBlock.disabled=p.reuse>0&&p.guard<=0&&!dbGuarding
+ dodgeBlock.classList.toggle('guarding',p.guard>0||dbGuarding)
+ strikeButton.textContent='Attack'
  $('dial').style.transform='rotate('+rig.yaw+'rad)'
  const mark=bearing()
  $('compass').classList.toggle('side',!!s.track)
@@ -947,7 +1106,7 @@ function makeRoadFoes(s){
  if(!s?.chapter1)return []
  const list=[{x:-2,z:284,wolf:false},{x:12,z:317,wolf:false},{x:19,z:282,wolf:true}].map((q,id)=>{
   const max=Math.round((q.wolf?55:65)*[.75,1,1.25,1.55][s.level])
-  return {...state(),...q,id,max,hp:s.chapter1.scouts.includes(id)?0:max,home:{x:q.x,z:q.z},side:id%2?-1:1}
+  return {...state(),...q,id,max,hp:(s.chapter1.scouts||[]).includes(id)?0:max,home:{x:q.x,z:q.z},side:id%2?-1:1}
  })
  if(s.chapter1.travisBrawl&&!s.chapter1.travisFight1){
   const max=Math.round(95*[.8,1,1.15,1.3][s.level])
@@ -1106,8 +1265,13 @@ function chapterUpdate(dt){
  $('objective').textContent=combat&&enemy?(enemy.wolf?'Timberfang':'Goblin scout')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
  primary.textContent=road&&dist(p,sideCache)<2.7&&!c.secret?'Search camp':ready?verb():door?door.isOpen?'Close':'Open':optional?optional.turnIn?'Talk':'Inspect':person?'Talk':'Use'
  primary.classList.toggle('gold',ready||!!door||!!person||!!optional||road&&dist(p,sideCache)<2.7)
+ if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
+ else if(dbGuarding)clearDodgeBlock(false)
  strikeButton.textContent=c.active==='mel'?'Bow':'Attack'
- $('actions').classList.toggle('duel',combat);dodge.hidden=!combat;dodge.disabled=p.reuse>0
+ $('actions').classList.toggle('duel',combat)
+ talkButton.classList.toggle('gold',!!talkTarget())
+ dodgeBlock.disabled=p.reuse>0&&p.guard<=0&&!dbGuarding
+ dodgeBlock.classList.toggle('guarding',p.guard>0||dbGuarding)
  $('dial').style.transform='rotate('+rig.yaw+'rad)';$('bearing').hidden=false
  $('bearing').style.transform='rotate('+(rig.yaw+Math.atan2(goal().x-p.x,p.z-goal().z))+'rad)'
  $('life').style.width=clamp(p.hp/maxHP()*100,0,100)+'%'
@@ -1162,12 +1326,12 @@ function frame(now){
   if(delta)update(delta)
   shake=Math.max(0,shake-dt*3)
   try{world.render(p,s,s.step<4?[]:foes(),delta,shake,bearing())}catch(err){
-   console.error(err);home();$('intro').textContent='Rendering stopped. Retry or switch graphics modes below.'
+   console.error(err);home();window.__showErrorToast?.('Rendering stopped. Retry or switch graphics modes below.')
   }
   if(playing)overlay(delta)
  }
  requestAnimationFrame(frame)
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();$('intro').textContent='Graphics paused. Reload this page to resume from your last objective.'})
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();window.__showErrorToast?.('Graphics paused. Reload this page to resume from your last objective.')})
 home();requestAnimationFrame(frame)
 if((params.get('region')==='hogback'&&saved?.chapter1?.stage>=6&&!lightMode)||(params.get('region')==='chapter1'&&saved?.chapter1))start(structuredClone(saved))

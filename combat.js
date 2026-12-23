@@ -1,12 +1,20 @@
 import {move,dist,free} from './land.js'
 export const face=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 export const near=(p,arr)=>arr.filter(v=>v.hp>0).sort((a,b)=>dist(a,p)-dist(b,p))[0]
-export const state=()=>({dir:Math.PI,moving:false,dash:0,guard:0,inv:0,combo:0,chain:0,swing:0,weaponTime:0,stagger:0,dig:0,reuse:0,wind:0,windTime:0,count:0,cool:0,hit:false})
+export const state=()=>({dir:Math.PI,moving:false,dash:0,guard:0,guardCool:0,inv:0,combo:0,chain:0,swing:0,weaponTime:0,stagger:0,dig:0,reuse:0,wind:0,windTime:0,count:0,cool:0,hit:false})
 export function wave(hp){
  return [[-109,-165],[-104,-160],[-111,-169]].map(([x,z],i)=>({...state(),x,z,hp,max:hp,side:i===1?-1:1,cool:i*.6,wake:false}))
 }
 export function tick(o,dt){
- for(let k of ['inv','guard','dash','swing','chain','reuse','stagger','cool','dig'])o[k]=Math.max(0,o[k]-dt)
+ for(let k of ['inv','guard','guardCool','dash','swing','chain','reuse','stagger','cool','dig'])o[k]=Math.max(0,o[k]-dt)
+}
+export function guard(p,hold=false){
+ if(p.stagger||p.dash)return false
+ if(!hold&&p.guardCool)return false
+ p.guard=hold?.35:.65
+ if(!hold)p.guardCool=.9
+ p.swing=0
+ return true
 }
 export function roll(p,stick){
  if(p.reuse||p.stagger)return false
@@ -71,9 +79,15 @@ export function battle(dt,p,stick,foes,stats,level,effect){
     if(e.swing<=.32){
      e.hit=true
      if(dist(e,p)<(e.wolf?1.95:2.48)&&Math.cos(face(e,p)-e.dir)>(e.wolf?.55:.22)&&!p.inv){
-      const dmg=Math.round((e.wolf?16:20)*(p.apron?.85:1)*[.7,1,1.3,1.6][level]*(1-.008*stats[4]))
-      p.hp-=dmg;p.inv=.56;p.stagger=.17
-      shove(p,e.dir,e.wolf?.85:.63);effect(p,'−'+dmg,'#ff8972')
+      const raw=Math.round((e.wolf?16:20)*(p.apron?.85:1)*[.7,1,1.3,1.6][level]*(1-.008*stats[4]))
+      if(p.guard>0){
+       const dmg=Math.max(1,Math.round(raw*.25))
+       p.hp-=dmg;p.inv=.42;p.guard=0
+       shove(p,e.dir,.22);effect(p,'Blocked −'+dmg,'#a8e6ff')
+      }else{
+       p.hp-=raw;p.inv=.56;p.stagger=.17
+       shove(p,e.dir,e.wolf?.85:.63);effect(p,'−'+raw,'#ff8972')
+      }
      }else effect(e,'Miss','#c2ebff')
     }
    }

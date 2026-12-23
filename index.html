@@ -12,9 +12,8 @@ canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:crossha
 #feedback{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);text-align:center;max-width:94%;width:max-content;background:#031118e8;color:#ffe2ae;padding:9px 15px;border-radius:4px}#feedback:empty{display:none}
 #veil{display:flex;align-items:center;justify-content:center;background:#03101677;padding:14px}
 #card{max-height:96dvh;overflow:auto;width:min(550px,96vw);padding:24px;text-align:center;background:linear-gradient(140deg,#142a2e,#071114);border-color:#d1a75f}#card img{width:80px;height:80px;border-radius:50%;border:2px solid #dcaf64;object-fit:cover}#card button{margin:6px}#card p{font-size:19px}#card .note{font:14px/1.5 system-ui;color:#edd4a9}
-#move{position:absolute;bottom:0;font:14px system-ui;color:#fff3d0;background:#061b1fd9;padding:9px;border-radius:5px}
-@media(max-width:900px),(max-height:540px){#hud{font-size:14px}.panel,#hud button{padding:7px 9px}#hp{width:90px}#move{font-size:11px}#card{padding:16px}#card img{width:58px;height:58px}#card p{font-size:16px}#actions button{min-width:60px}#feedback{bottom:65px}main{background:#061619d9;border-radius:9px;padding:14px}#cover{background-position:80% center}h3{font-size:16px}#stats{gap:0 8px}}
-@media(orientation:portrait){#cover{padding:14px;background-position:79% center}main{margin:auto auto 0}#top{flex-wrap:wrap}#task{order:3;max-width:100%;width:100%}#status{margin-right:auto}#move{bottom:80px}#actions{width:100%}#actions button{flex:1}#feedback{bottom:120px}#hud{inset:9px}#card{padding:16px}#stats .stat{font-size:13px}#stats button{width:24px}}
+@media(max-width:900px),(max-height:540px){#hud{font-size:14px}.panel,#hud button{padding:7px 9px}#hp{width:90px}#card{padding:16px}#card img{width:58px;height:58px}#card p{font-size:16px}#actions button{min-width:60px}#feedback{bottom:65px}main{background:#061619d9;border-radius:9px;padding:14px}#cover{background-position:80% center}h3{font-size:16px}#stats{gap:0 8px}}
+@media(orientation:portrait){#cover{padding:14px;background-position:79% center}main{margin:auto auto 0}#top{flex-wrap:wrap}#task{order:3;max-width:100%;width:100%}#status{margin-right:auto}#feedback{bottom:120px}#hud{inset:9px}#card{padding:16px}#stats .stat{font-size:13px}#stats button{width:24px}}
 body{overscroll-behavior:none}
 button,select,input{min-height:50px;touch-action:manipulation}
 #cover{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) max(22px,env(safe-area-inset-bottom))}
@@ -79,12 +78,37 @@ button,select,input{min-height:50px;touch-action:manipulation}
 #status{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 @media(max-width:359px){#actions.duel #counter{width:64px}#pad{left:0;width:94px}#actions.duel{gap:8px}}
 @media(max-height:540px){#feedback{bottom:36px;max-width:38%;font-size:13px}#pad{width:105px}#task{max-width:45%}#actions.duel #use{min-height:68px}}
-</style><link rel=stylesheet href="phone.css?v=21"><canvas id=world></canvas>
+</style><link rel=stylesheet href="phone.css?v=22"><canvas id=world></canvas>
 <canvas id=fx></canvas><div id=hud hidden><div id=top><div class=panel id=status><b id=who></b><div id=hp><div id=life></div></div></div><div class=panel id=task><button aria-label="Face north" id=compass><i id=dial><b>N</b></i><i id=bearing></i></button><small id=place></small><div id=objective></div></div><button class="tool" id="journal" aria-label="Map"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>Map</button><button class="tool" id="tasks" aria-label="Tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15M5 9l4 1m6 0 4-1M5 13l4 1m6 0 4-1"/></svg>Tasks</button><button class="tool" id="pack" aria-label="Bag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V10a8 7 0 0 1 16 0v11zM9 4V2h6v2M7 21v-7h10v7M9 9h6"/></svg>Bag</button><button class="tool" id="pause" aria-label="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>Pause</button></div>
-<div id="pad"><i></i></div><div id=feedback></div><div id=actions><button id=counter hidden>Evade</button><button id=use class=gold>Use</button><button id=strike>Attack</button></div></div>
-<div id=cover><main><div id=title><small id=edition>Mobile 21 · 3D</small><h1>7 KEYS</h1><h3>The Broken Crown</h3><p id=intro>You came for three days of harvest work.<br>On the third night, the mountain woke.</p><button class=gold id=resume hidden>Continue</button><button class=gold id=newgame>Begin your story</button><br><a id=farmwalk href="./?v=21&amp;visit=farm">Walk Pour Farm</a><br><a id=offline  href="./?v=21&amp;mode=light">Use lighter graphics</a></div>
+<div id="stickZone" aria-label="Move"><div id="pad"><i></i></div></div><div id=feedback></div><div id=actions><button id=use class=gold>Use</button><button id=talk>Talk</button><button id=dodgeblock aria-label="Tap to Dodge, hold to Block"><span>Dodge</span><small>Block</small></button><button id=strike>Attack</button></div></div>
+<div id=cover><main><div id=title><small id=edition>Mobile 22 · 3D</small><h1>7 KEYS</h1><h3>The Broken Crown</h3><p id=intro>You came for three days of harvest work.<br>On the third night, the mountain woke.</p><button class=gold id=resume hidden>Continue</button><button class=gold id=newgame>Begin your story</button><br><a id=farmwalk href="./?v=22&amp;visit=farm">Walk Pour Farm</a><br><a id=offline  href="./?v=22&amp;mode=light">Use lighter graphics</a></div>
 <div id=setup hidden><small>Valley militia　 ◆　 Roll call</small><h2>Who’s taking the trial?</h2><div class=row><input id=name aria-label="Hero name" maxlength=16 placeholder="Your name"><select id=sex aria-label=Hero><option value=male>Man</option><option value=female>Woman</option></select></div><div class=row><select id=level aria-label=Difficulty><option>Squire</option><option selected>Knight</option><option>Warrior</option><option>Hero</option></select></div>
 <details><summary style="padding:15px;cursor:pointer">Adjust attributes</summary><small id=left></small><div id=stats></div><div id=hint>Ready to play. Tap − to move points.</div>
 </details><button id=begin class=gold>Enter the yard</button><button id=back>Back</button></div></main></div>
 <div id=veil hidden><article id=card></article></div>
-<section id=passage hidden><div><small>Home Hollows</small><h2 id=destination></h2><progress id=loadbar max=1></progress><p id=passnote></p></div></section><script type=importmap>{"imports": {"./motion.js":"./motion.js?v=21","./tools3d.js":"./tools3d.js?v=21","./inventory.js":"./inventory.js?v=21","./gear.js":"./gear.js?v=21","./combat.js": "./combat.js?v=21", "./land.js": "./land.js?v=21", "./landmarks.js": "./landmarks.js?v=21", "./travel.js": "./travel.js?v=21", "./explore.js": "./explore.js?v=21", "./lite.js": "./lite.js?v=21", "./life.js": "./life.js?v=21", "./loot.js": "./loot.js?v=21", "./regions.js": "./regions.js?v=21", "./mystery.js": "./mystery.js?v=21", "./view.js": "./view.js?v=21"}}</script><script type=module src="./explore.js?v=21"></script></html>
+<section id=passage hidden><div><small>Home Hollows</small><h2 id=destination></h2><progress id=loadbar max=1></progress><p id=passnote></p></div></section><div id=errtoast role=status aria-live=polite hidden></div><script>
+(function(){
+ var timer=0;
+ function showErrToast(msg){
+  var el=document.getElementById('errtoast');
+  if(!el)return;
+  var text=String(msg||'Something went wrong').replace(/^Uncaught\s+/i,'').slice(0,140);
+  el.textContent='Notice: '+text;
+  el.hidden=false;
+  el.classList.add('show');
+  clearTimeout(timer);
+  timer=setTimeout(function(){el.classList.remove('show');setTimeout(function(){if(!el.classList.contains('show'))el.hidden=true},240)},4500);
+ }
+ window.__showErrorToast=showErrToast;
+ window.onerror=function(message,source,lineno,colno,error){
+  console.error('[7Keys error]',message,source,lineno,colno,error);
+  showErrToast(error&&error.message?error.message:message);
+  return true;
+ };
+ window.onunhandledrejection=function(ev){
+  var r=ev&&ev.reason;
+  console.error('[7Keys unhandledrejection]',r);
+  showErrToast(r&&r.message?r.message:String(r||'Async error'));
+ };
+})();
+</script><script type=importmap>{"imports": {"./motion.js":"./motion.js?v=22","./tools3d.js":"./tools3d.js?v=22","./inventory.js":"./inventory.js?v=22","./gear.js":"./gear.js?v=22","./combat.js": "./combat.js?v=22", "./land.js": "./land.js?v=22", "./landmarks.js": "./landmarks.js?v=22", "./travel.js": "./travel.js?v=22", "./explore.js": "./explore.js?v=22", "./lite.js": "./lite.js?v=22", "./life.js": "./life.js?v=22", "./loot.js": "./loot.js?v=22", "./regions.js": "./regions.js?v=22", "./mystery.js": "./mystery.js?v=22", "./view.js": "./view.js?v=22"}}</script><script type=module src="./explore.js?v=22"></script></html>
