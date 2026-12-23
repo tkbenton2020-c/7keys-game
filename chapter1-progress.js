@@ -10,7 +10,7 @@ export const stops1=[
  {x:24,z:200,label:'Enter road',task:'Head to the south gate for Hogback Road'},
  {x:0,z:262,label:'Inspect road',task:'Follow the caravan ruts down Hogback Road'},
  {x:-5,z:293,label:'Inspect cart',task:'Inspect the hanging caravan cart on the ledge'},
- {x:-5,z:293,label:'Call help',task:'Call on an ally to free the snagged rope'},
+ {x:-5,z:293,label:'Free rope',task:'Figure out how to free the snagged rope on the oak limb'},
  {x:-8.5,z:296.3,label:'Untie guard',task:'Untie the rescued caravan guard'},
  {x:8,z:311,label:'Dig cache',task:'Recover the caravan loot by the split rock'},
  {x:14,z:326,label:'Inspect',task:'Follow the goblin tracks to the Broken Hills crossing'},
@@ -26,8 +26,8 @@ export const chapterGoal=s=>{
  if(c?.stage===3&&c.foxAtBait)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Scare fox!',task:'The fox is at the bait — scare it off!'}
  if(c?.stage===3&&c.foxCreeping)return {x:foxCoverSpot.x,z:foxCoverSpot.z,label:'Watch trail',task:'Hold behind the fence as the fox creeps in…'}
  if(c?.stage===7&&!c.travisFight1){
-  if(c.travisBrawl)return {x:3.2,z:267,label:'Brawl',task:'Dodge Travis’s windup and counter-strike!'}
-  return {x:3,z:267,label:'Inspect birch',task:'See who is “hiding” behind the skinny birch'}
+  if(c.travisBrawl)return {x:2.6,z:267.4,label:'Brawl',task:'Dodge Travis’s windup and counter-strike!'}
+  return {x:1.8,z:266.2,label:'Inspect birch',task:'See who is “hiding” behind the skinny birch'}
  }
  if(c?.stage===8&&c.active==='mel')return {x:-5,z:293,label:'Mel: Bow Shot',task:'Loose Mel’s arrow to cut the frayed rope!'}
  return stops1[c?.stage??0]

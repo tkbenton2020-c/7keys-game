@@ -210,3 +210,11 @@
  #card.callin .callin-btn strong{font-size:13px}
  #card.callin .callin-btn small{font-size:11px}
 }
+
+#card.callin .callin-icon{width:52px;height:52px;border-radius:50%;border:2px solid #dcaf6488;background:#0a2227;display:grid;place-items:center}
+#card.callin .callin-icon svg{width:26px;height:26px}
+#card.callin .callin-btn.mel-pick{border-color:#ffd993}
+@media(max-height:460px){
+ #card.callin .callin-icon{width:40px;height:40px}
+ #card.callin .callin-icon svg{width:20px;height:20px}
+}

@@ -176,9 +176,9 @@ export async function createRoad(canvas,hero,progress,key,previous){
   lastPackX=px;lastPackZ=pz
  }
 
- // Real skinny birch tree beside Hogback Road + wooden stool beside the sign
- buildSkinnyBirch(scene, 3.1, 266.2)
- roadWalls.push(obstacle(3.1,266.2,.42))
+ // Real skinny birch tree right beside Hogback Road so giant Travis hilariously hides behind it
+ buildSkinnyBirch(scene, 2.6, 267.8)
+ roadWalls.push(obstacle(2.6,267.8,.36))
 
  // Hanging caravan cart + overhanging oak limb + frayed rope + timber wheel wedge
  const cart=prop('supply_cart',-9,293,4.1,.4,2.6,.23);cart.rotation.z=-.34
@@ -214,7 +214,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const stool=new T.Group(),wood=new T.MeshStandardMaterial({color:0x7e4f2a,roughness:.9})
  stool.add(new T.Mesh(new T.CylinderGeometry(.32,.32,.08,10),wood))
  for(let i=0;i<3;i++){const leg=new T.Mesh(new T.CylinderGeometry(.04,.04,.46,6),wood);leg.position.set(Math.cos(i*2.1)*.18,-.23,Math.sin(i*2.1)*.18);stool.add(leg)}
- at(stool,2.2,265.2,.46);scene.add(stool)
+ at(stool,1.5,265.1,.46);scene.add(stool)
 
  const lead=actor(sources[hero],1.94),mel=actor(sources.mel_villager,1.82),guard=actor(sources[other],1.92),ogre=actor(sources.travis_ogre,2.85)
  const enemies=[actor(sources.goblin_scavenger,1.34),actor(sources.goblin_scavenger,1.34),quadruped(sources.timberfang_wolf,1.02)]
@@ -272,7 +272,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
 
   const ogreAge=Date.now()-(c.travisFellAt||0),falling=c.travisFight1&&ogreAge<3500
   const travisFoe=foes.find(o=>o.isTravis&&o.hp>0)
-  const wantMel=activeMel?{x:-4.6,z:291.8,dir:-1.9}:falling?{x:2.7,z:266.8,dir:1.25}:{x:p.x+1.35,z:p.z-1.15,dir:p.dir}
+  const wantMel=activeMel?{x:-4.6,z:291.8,dir:-1.9}:falling?{x:2.0,z:267.2,dir:.95}:(c.stage===7&&!c.travisFight1?{x:p.x-1.45,z:p.z-1.15,dir:p.dir}:{x:p.x+1.35,z:p.z-1.15,dir:p.dir})
   melPos.x+=(wantMel.x-melPos.x)*Math.min(1,dt*5);melPos.z+=(wantMel.z-melPos.z)*Math.min(1,dt*5)
   drawActor(mel,{x:melPos.x,z:melPos.z,dir:wantMel.dir,moving:!activeMel&&Math.hypot(wantMel.x-melPos.x,wantMel.z-melPos.z)>.35},dt,isSquire)
   bowLine.visible=c.stage===8&&activeMel
@@ -281,16 +281,24 @@ export async function createRoad(canvas,hero,progress,key,previous){
    bowLine.rotation.y=mel.g.rotation.y
   }
 
-  // Travis the Ogre: hiding behind the skinny birch (3.1, 266.2), or brawling, or toppling from Mel's stool!
-  const nearBirch=dist(p,{x:3.5,z:266.5})<22
+  // Travis the Ogre: pressed right up tight behind the skinny birch (2.6, 267.8), peeking around the narrow trunk!
+  const nearBirch=dist(p,{x:2.6,z:267.8})<22
   if(travisFoe){
+   ogre.g.scale.set(1,1,1)
    drawActor(ogre,travisFoe,dt,isSquire)
   }else if(nearBirch&&((c.stage===7&&!c.travisFight1)||falling)){
-   // Comically "hiding" right behind the skinny birch at (3.85, 266.5)
-   drawActor(ogre,{x:3.85,z:266.5,dir:-1.35,moving:false},dt,isSquire)
    if(falling){
+    ogre.g.scale.set(1,1,1)
+    drawActor(ogre,{x:2.7,z:268.2,dir:Math.PI,moving:false},0,isSquire)
     const f=Math.min(1,ogreAge/650)
     ogre.g.rotation.z=f*1.45;ogre.g.position.y+=.18*f
+   }else{
+    // Hiding pose: tucked tight against the far side of the skinny birch trunk, crouched slightly, peeking nervously toward the road!
+    ogre.g.visible=true;if(ogre.warning)ogre.warning.visible=false
+    at(ogre.g,2.66,268.54,-.04)
+    ogre.g.scale.set(1.06,.86,1.06)
+    ogre.play('idle',0,.24)
+    ogre.g.rotation.set(.14,Math.PI+Math.sin(t*1.8)*.15,0,'YXZ')
    }
   }else{
    ogre.g.visible=false;if(ogre.warning)ogre.warning.visible=false
@@ -299,10 +307,10 @@ export async function createRoad(canvas,hero,progress,key,previous){
   stool.visible=nearBirch&&(!c.travisFight1||falling)
   if(falling){
    const f=Math.min(1,ogreAge/650)
-   stool.position.set(2.4+1.5*f,height(2.4,266.4)+.46+.75*Math.sin(f*Math.PI),266.4)
+   stool.position.set(1.7+1.1*f,height(1.7,266.8)+.46+.75*Math.sin(f*Math.PI),266.8+1.2*f)
    stool.rotation.z=f*2.2
   }else{
-   at(stool,2.2,265.2,.46);stool.rotation.z=0
+   at(stool,1.5,265.1,.46);stool.rotation.z=0
   }
 
   const shotAge=Date.now()-(c.shotAt||0);arrowWrap.visible=shotAge>=0&&shotAge<520

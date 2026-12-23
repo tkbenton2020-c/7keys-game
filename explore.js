@@ -951,7 +951,7 @@ function makeRoadFoes(s){
  })
  if(s.chapter1.travisBrawl&&!s.chapter1.travisFight1){
   const max=Math.round(95*[.8,1,1.15,1.3][s.level])
-  list.push({...state(),x:3.6,z:266.8,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:3.6,z:266.8},side:1})
+  list.push({...state(),x:2.65,z:268.1,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:2.65,z:268.1},side:1})
  }
  return list
 }
@@ -960,8 +960,8 @@ function startTravisBrawl(){
  c.travisBrawl=true;save();closeCard()
  roadFoes=roadFoes.filter(o=>!o.isTravis)
  const max=Math.round(74*[.8,1,1.15,1.3][s.level])
- roadFoes.push({...state(),x:3.4,z:266.6,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:3.4,z:266.6},side:1})
- p.dir=Math.atan2(3.4-p.x,266.6-p.z)
+ roadFoes.push({...state(),x:2.65,z:268.1,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:2.65,z:268.1},side:1})
+ p.dir=Math.atan2(2.65-p.x,268.1-p.z)
  sound(140,.35,.08,75,'triangle')
  toast('Travis charges out! Watch his windup, evade, and strike back!',4)
 }
@@ -969,26 +969,26 @@ function openWagonCallIn(){
  const c=s.chapter1
  c.wagonMisses=c.wagonMisses||0
  const showHint=s.level===0?c.wagonMisses>=1:c.wagonMisses>=2
- const note=showHint?'Hint: The frayed rope is snagged high on the overhanging oak limb — who carries a Ranger’s Bow?':'The rear wheel is braced, and the guard is calling out. Who can cut a frayed rope twenty feet up on that branch?'
- card('Call for Help','Choose who to call in for the snagged rope.',note,[['Step back',closeCard]])
+ const note=showHint?'Hint: The frayed rope hangs high on the branch — and Mel is right beside you with her Ranger’s Bow.':'The rear wheel is braced and the guard is calling out. How do you sever a frayed rope twenty feet up on that oak limb?'
+ card('Free the Snagged Rope','Choose how to handle the high rope.',note,[['Step back',closeCard]])
  const box=$('card');box.classList.add('callin')
  const grid=document.createElement('div');grid.className='callin-grid'
- const allies=[
-  {id:'mel',name:'Mel',role:'Ranger’s Bow',img:'art/facemel.webp',ok:true},
-  {id:'aaron',name:'Aaron',role:'Militia Chief',img:'art/faceaaron.webp',nudge:'“By the book, I’d bring a ladder and a harness—which are both back at the militia yard. You need someone who can reach that branch from down here.”'},
-  {id:'leslie',name:'Leslie',role:'Healer & Hearth',img:'art/faceleslie.webp',nudge:'“I’ve got bandages ready the moment that lad’s on solid ground, dear, not a way to cut a rope twenty feet up in an oak.”'},
-  {id:'ed',name:'Ed',role:'Pour Farm',img:'art/faceed.webp',nudge:'“With this knee? I’d snap the branch and the cart both. Who in this family never misses a high mark?”'},
+ const choices=[
+  {id:'climb',name:'Climb the oak',role:'Try it yourself',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V8M12 8l-5-4M12 11l6-4M8 16l4-2 4 2" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Look at that bark—it’s slick with dew and too thin to hold your weight. You’ll end up in the ravine faster than the cart.”'},
+  {id:'stone',name:'Throw a stone',role:'Aim for the snag',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="4" fill="#ffd993" opacity=".85"/><path d="M13 11l7-7m-4 0h4v4" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“A river stone won’t even nick hemp that thick—it’ll just bounce off and rattle the cart loose.”'},
+  {id:'pull',name:'Yank the rope',role:'Pull the loose tail',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c4-4 5-10 14-14M15 5h4v4M6 14v5h5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Don’t yank that! One hard tug and the whole wagon slides straight off the ledge before the guard’s clear.”'},
+  {id:'mel',name:'Call Mel',role:'Ranger’s Bow',img:'art/facemel.webp',ok:true},
  ]
- for(const a of allies){
-  const b=document.createElement('button');b.className='callin-btn'
-  b.innerHTML='<img src="'+a.img+'" alt="'+a.name+'"><strong>'+a.name+'</strong><small>'+a.role+'</small>'
+ for(const a of choices){
+  const b=document.createElement('button');b.className='callin-btn'+(a.ok?' mel-pick':'')
+  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
   b.onclick=()=>{
    if(a.ok){
     c.active='mel';save();sound(560,.28,.06,860)
     card('Mel','“Hold that wheel steady—I’ve got the snag.”','Mel steps up with her Ranger’s Bow aimed at the frayed rope. Tap Mel: Bow Shot (or Bow) to loose the arrow!',[['Ready the shot',closeCard]])
    }else{
     c.wagonMisses=(c.wagonMisses||0)+1;save();sound(155,.25,.05,95)
-    card(a.name,a.nudge,c.wagonMisses>=2||s.level===0?'Hint: Look up at the frayed rope on the high oak branch — who has a bow?':'Listen to the clues and try another ally.',[['Pick another ally',openWagonCallIn]])
+    card('Mel',a.nudge,c.wagonMisses>=2||s.level===0?'Hint: The frayed rope is too high to climb or yank — call on Mel’s Ranger’s Bow!':'Check the clues and try another approach.',[['Try another approach',openWagonCallIn]])
    }
   }
   grid.append(b)
@@ -1045,7 +1045,7 @@ function chapterAction(){
  }
  if(stage===7){
   if(roadFoes.some(a=>a.id===0&&a.hp>0))return toast('Clear the raider at the caravan before inspecting the cart.'),true
-  return card('The hanging caravan cart','Three things jump out at once: the rear wheel is slipping over the drop, a frayed rope is snagged twenty feet up on an overhanging oak limb, and the tied guard shouts: “Don’t cut it until someone holds the wheel—and nobody can climb that limb!”','Step 1 of 3 · Wedge and brace the rear wheel yourself first.',[['Brace the rear wheel',()=>perform('Repair',()=>{c.wagonBraced=true;c.wagonMisses=0;nextChapter(8);toast('Wheel wedged and braced! Now call on an ally for the high rope.',4)})],['Step back',closeCard]]),true
+  return card('The hanging caravan cart','Three things jump out at once: the rear wheel is slipping over the drop, a frayed rope is snagged twenty feet up on an overhanging oak limb, and the tied guard shouts: “Don’t cut it until someone holds the wheel—and nobody can climb that limb!”','Step 1 of 3 · Wedge and brace the rear wheel yourself first.',[['Brace the rear wheel',()=>perform('Repair',()=>{c.wagonBraced=true;c.wagonMisses=0;nextChapter(8);toast('Wheel wedged and braced! Now figure out how to free the high rope.',4)})],['Step back',closeCard]]),true
  }
  if(stage===8){
   openWagonCallIn();return true
