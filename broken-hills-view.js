@@ -4,6 +4,7 @@ import {height,obstacle,blocks} from './land.js'
 import {createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
+import {createHeroWeapon,createSecretProp} from './weapon3d.js'
 
 export const bhPath=[
  [0,472],[0,490],[-2,506],[-1,526],[0,544],[2,566],[4,592],[4,620]
@@ -163,7 +164,10 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const updateBHPerimeter=await buildPerimeter(scene,'brokenhills')
 
  // Actors: Hero, Mel (with hunting_bow), Grokthar (real 3D boss!), Charli (real 3D!), 2 Goblin Raiders
- const lead=actor(sources[hero],1.78,true,true)
+ const lead=actor(sources[hero],1.78)
+ const heroWeapon=createHeroWeapon(scene)
+ lead.stick=heroWeapon.group
+ createSecretProp(scene,24,534,height(24,534),{yaw:-Math.PI*.5,locked:true})
  const mel=actor(sources.mel_villager,1.72,false)
  const grokthar=actor(sources.grokthar,2.42,false)
  const charli=actor(sources.charli,1.72,false)
@@ -189,7 +193,12 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const bossRing=new T.Mesh(new T.RingGeometry(1.4,2.1,24),new T.MeshBasicMaterial({color:0xff4c38,side:T.DoubleSide,transparent:true,opacity:.45}))
  bossRing.rotation.x=-Math.PI/2;bossRing.visible=false;scene.add(bossRing)
 
- const raiders=[0,1].map(()=>actor(sources.goblin_scavenger,1.28,false))
+ const raiders=[0,1,2,3,4,5].map(i=>{
+  const isBrute=i===2||i===3
+  const a=actor(sources.goblin_scavenger,isBrute?1.68:1.28)
+  if(isBrute)a.g.traverse(ch=>{if(ch.isMesh&&ch.material){ch.material=ch.material.clone();ch.material.color.multiplyScalar(.62);ch.material.color.r=Math.min(1,ch.material.color.r*1.35)}})
+  return a
+ })
  for(const r of raiders){r.g.visible=false;scene.add(r.g)}
 
  // 1-draw-call directional cast shadow pool
@@ -220,14 +229,14 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  }
  let time=0,look=V(0,1.5,478),melPos={x:-1.5,z:475}
  function placeActor(a,o,dt){
-  at(a.g,o.x,o.z)
+  at(a.g,o.x,o.z,o.dash>0?.12:0)
   if(o.dir!==undefined)a.g.rotation.y=o.dir
-  const mv=Math.hypot(o.vx||0,o.vz||0)
+  const moving=!!o.moving
   if(a.play){
-   const n=o.swing>0?'attack':o.roll>0?'dodge':mv>.15?'run':'idle'
-   a.play(n,dt)
+   const clip=o.swing>0?(o.combo===3?'heavy':o.combo===2?'attack_high':'slash'):o.guard>0?'block':moving?'run':'idle'
+   a.play(clip,dt)
   }else{
-   a.g.position.y+=mv>.15?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
+   a.g.position.y+=moving?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
   }
  }
 
@@ -245,6 +254,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
 
   // Hero & Mel
   placeActor(lead,p,dt)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
   if(c.active==='mel'&&c.bellAim&&c.stage===13){
    melPos.x=-3.2;melPos.z=508.5
    mel.g.rotation.y=Math.atan2(bellAnchor.x-melPos.x,bellAnchor.z-melPos.z)
@@ -380,5 +390,5 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();roadTex.dispose()
  }
- return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload}
+ return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon}
 }

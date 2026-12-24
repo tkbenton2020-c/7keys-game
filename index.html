@@ -1,251 +1,114 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>7 Keys — Broken Crown</title>
-  <link rel="icon" href="favicon.ico" />
-  <link rel="stylesheet" href="style.css" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "./vendor/three.module.js",
-        "three/addons/": "./vendor/addons/"
-      }
-    }
-  </script>
-</head>
-<body>
-  <div id="game-root">
-    <canvas id="game-canvas"></canvas>
-    <div id="world-overlays"></div>
-    <div id="damage-layer"></div>
-
-    <!-- TITLE / CHARACTER SELECT -->
-    <div id="title-screen" class="screen-overlay">
-      <div class="title-card">
-        <div class="title-crest">7 KEYS</div>
-        <h1 class="title-sub">The Broken Crown · Valley Prologue</h1>
-        <p class="title-blurb">Train on Aaron's highland plateau, descend to the coastal Pour Farm, uncover hidden valley secrets, and earn real steel.</p>
-
-        <div class="title-form">
-          <div class="form-row">
-            <label for="hero-name-input">Hero Name</label>
-            <input id="hero-name-input" type="text" value="Ash" maxlength="16" autocomplete="off" />
-          </div>
-
-          <div class="form-row">
-            <label>Warrior</label>
-            <div class="seg-group" id="gender-group">
-              <button type="button" class="seg-btn active" data-gender="male">Male Warrior</button>
-              <button type="button" class="seg-btn" data-gender="female">Female Warrior</button>
-            </div>
-          </div>
-
-          <div class="form-row">
-            <label>Difficulty</label>
-            <div class="seg-group" id="diff-group">
-              <button type="button" class="seg-btn" data-diff="squire">Squire</button>
-              <button type="button" class="seg-btn active" data-diff="normal">Normal</button>
-              <button type="button" class="seg-btn" data-diff="hero">Hero</button>
-            </div>
-            <div class="diff-hint" id="diff-hint">Normal: Balanced foes, natural world clues (no ground helper rings).</div>
-          </div>
-        </div>
-
-        <div class="title-actions">
-          <button type="button" id="btn-continue" class="btn-primary hidden">Continue Journey</button>
-          <button type="button" id="btn-new-game" class="btn-primary">Begin Journey</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- HUD -->
-    <div id="hud" class="hidden">
-      <div class="hud-top">
-        <div class="hud-stats">
-          <div class="stat-hero-row">
-            <span id="hud-name" class="hud-name">Ash</span>
-            <span id="hud-weapon-badge" class="weapon-badge">Practice Stick</span>
-          </div>
-          <div class="hp-bar-wrap">
-            <div id="hud-hp-fill" class="hp-bar-fill" style="width:100%"></div>
-            <span id="hud-hp-text" class="hp-bar-text">100 / 100</span>
-          </div>
-          <div class="sub-stats">
-            <span id="hud-coin">0 Coin</span>
-            <span id="hud-xp">Lv 1 · 0 XP</span>
-            <span id="hud-zone">Militia Grounds</span>
-          </div>
-        </div>
-
-        <div class="hud-objective">
-          <div class="compass-row">
-            <span id="hud-compass" class="compass-dir">N</span>
-            <span id="hud-obj-title" class="obj-title">Speak with Aaron</span>
-          </div>
-          <div id="hud-obj-sub" class="obj-sub">Complete Dummy Trial I to open the South Gate</div>
-        </div>
-
-        <div class="hud-menu-btns">
-          <button type="button" id="btn-map" class="hud-pill" aria-label="Map">Map</button>
-          <button type="button" id="btn-tasks" class="hud-pill" aria-label="Tasks">Tasks</button>
-          <button type="button" id="btn-bag" class="hud-pill" aria-label="Bag">Bag</button>
-          <button type="button" id="btn-pause" class="hud-pill" aria-label="Pause">Pause</button>
-        </div>
-      </div>
-
-      <!-- Companion Call-In Pill (appears once Mel joins) -->
-      <button type="button" id="btn-companion" class="companion-pill hidden">
-        <img src="art/facemel.webp" alt="Mel" />
-        <span><strong>Mel</strong> · Ranger's Bow</span>
-      </button>
-
-      <!-- Context Prompt -->
-      <div id="interact-prompt" class="interact-prompt hidden"></div>
-
-      <!-- Dynamic Floating Left Thumbstick Zone -->
-      <div id="stick-zone">
-        <div id="stick-base" class="stick-base">
-          <div id="stick-knob" class="stick-knob"></div>
-        </div>
-      </div>
-
-      <!-- Compact Bottom-Right Action Arc -->
-      <div id="action-arc">
-        <button type="button" id="btn-use" class="act-btn act-use disabled" aria-label="Use">
-          <span class="act-label">Use</span>
-        </button>
-        <button type="button" id="btn-talk" class="act-btn act-talk disabled" aria-label="Talk">
-          <span class="act-label">Talk</span>
-        </button>
-        <button type="button" id="btn-dodge" class="act-btn act-dodge" aria-label="Dodge or Hold to Block">
-          <span class="act-label">Dodge</span>
-          <span class="act-sub">Hold: Block</span>
-        </button>
-        <button type="button" id="btn-attack" class="act-btn act-attack" aria-label="Attack">
-          <span class="act-label">Attack</span>
-          <span id="combo-pip" class="combo-pip"></span>
-        </button>
-      </div>
-    </div>
-
-    <!-- DIALOGUE OVERLAY -->
-    <div id="dialogue-modal" class="modal-backdrop hidden">
-      <div class="dialogue-box">
-        <div class="dialogue-header">
-          <img id="dlg-portrait" class="dlg-portrait" src="art/faceaaron.webp" alt="" />
-          <div>
-            <div id="dlg-speaker" class="dlg-speaker">Aaron</div>
-            <div id="dlg-role" class="dlg-role">Militia Captain</div>
-          </div>
-        </div>
-        <div id="dlg-text" class="dlg-text"></div>
-        <div id="dlg-choices" class="dlg-choices"></div>
-      </div>
-    </div>
-
-    <!-- BAG / EQUIPMENT MODAL -->
-    <div id="bag-modal" class="modal-backdrop hidden">
-      <div class="panel-card bag-card">
-        <div class="panel-head">
-          <h2>Equipment &amp; Bag</h2>
-          <div class="bag-head-meta">
-            <span id="bag-coin">0 Coin</span>
-            <button type="button" class="btn-close" data-close="bag-modal">✕</button>
-          </div>
-        </div>
-        <div class="bag-body">
-          <div class="bag-col equipped-col">
-            <h3>Equipped</h3>
-            <div id="equipped-slots" class="equipped-slots"></div>
-          </div>
-          <div class="bag-col items-col">
-            <h3>Bag <span class="hint-inline">(Tap or drag to slot)</span></h3>
-            <div id="bag-grid" class="bag-grid"></div>
-          </div>
-          <div class="bag-col compare-col">
-            <h3>Compare</h3>
-            <div id="compare-card" class="compare-card">
-              <p class="muted">Select an item to inspect stats and compare against your equipped gear.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- FOG-OF-WAR MAP MODAL -->
-    <div id="map-modal" class="modal-backdrop hidden">
-      <div class="panel-card map-card">
-        <div class="panel-head">
-          <h2 id="map-title">Valley Map</h2>
-          <div class="map-stats">
-            <span id="map-explored">Explored 0%</span>
-            <span id="map-secrets">Secrets 0 / 3</span>
-            <button type="button" class="btn-close" data-close="map-modal">✕</button>
-          </div>
-        </div>
-        <div class="map-body">
-          <canvas id="fog-canvas" width="520" height="440"></canvas>
-          <div class="map-legend">
-            <span><i class="dot dot-hero"></i> You</span>
-            <span><i class="dot dot-quest"></i> Objective</span>
-            <span><i class="dot dot-secret"></i> Secret Area</span>
-            <span><i class="dot dot-gate"></i> Gate</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- TASKS MODAL -->
-    <div id="tasks-modal" class="modal-backdrop hidden">
-      <div class="panel-card tasks-card">
-        <div class="panel-head">
-          <h2>Tasks &amp; Secrets</h2>
-          <button type="button" class="btn-close" data-close="tasks-modal">✕</button>
-        </div>
-        <div id="tasks-list" class="tasks-list"></div>
-      </div>
-    </div>
-
-    <!-- PAUSE / SAVE / SCENE JUMP MODAL -->
-    <div id="pause-modal" class="modal-backdrop hidden">
-      <div class="panel-card pause-card">
-        <div class="panel-head">
-          <h2>Pause &amp; Saves</h2>
-          <button type="button" class="btn-close" data-close="pause-modal">✕</button>
-        </div>
-        <div class="pause-section">
-          <label>Difficulty</label>
-          <div class="seg-group" id="pause-diff-group">
-            <button type="button" class="seg-btn" data-diff="squire">Squire</button>
-            <button type="button" class="seg-btn" data-diff="normal">Normal</button>
-            <button type="button" class="seg-btn" data-diff="hero">Hero</button>
-          </div>
-        </div>
-        <div class="pause-section">
-          <label>Save Slots (Autosave runs automatically)</label>
-          <div id="save-slots" class="save-slots"></div>
-        </div>
-        <div class="pause-section">
-          <label>Scene Jump (Test)</label>
-          <div class="jump-grid">
-            <button type="button" class="btn-secondary" data-jump="militia">Militia Grounds</button>
-            <button type="button" class="btn-secondary" data-jump="pourFarm">Pour Farm</button>
-            <button type="button" class="btn-secondary" data-jump="seaCove">Smuggler's Sea-Cove</button>
-            <button type="button" class="btn-secondary" data-jump="oldOrchard">Old Orchard</button>
-          </div>
-        </div>
-        <div class="pause-footer">
-          <button type="button" id="btn-resume" class="btn-primary">Resume</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- TOAST & ERROR LAYER -->
-    <div id="toast-stack"></div>
-  </div>
-
-  <script type="module" src="src/main.js"></script>
-</body>
-</html>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="./favicon.ico"><title>7 Keys • The Broken Crown | One Willing Hand</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071315;color:ivory;font:17px Georgia,serif;user-select:none;overflow:hidden}button,input,select{font:inherit;color:#ffedc7;padding:10px 14px;border:1px solid #d8b47588;background:#0d2022ed;border-radius:5px;cursor:pointer;touch-action:manipulation}button:hover,button:active,button:focus-visible{border-color:#ffe5ac;background:#473720}button:disabled{opacity:.5}strong,b,small{color:#ffd993}small,label{font:600 11px system-ui;letter-spacing:2px;text-transform:uppercase}p{line-height:1.45;margin:12px 0}h1,h2{margin:10px 0}h1{font-size:clamp(62px,7vw,115px);line-height:1;color:#ffe1a0;letter-spacing:.045em;text-shadow:0 3px #965626,0 9px 18px #000}h2{font-size:clamp(24px,3vw,36px);font-weight:normal;color:#ffe4a8}h3{font-weight:400;letter-spacing:.18em;text-transform:uppercase;margin:0 0 24px}button.gold{background:linear-gradient(#ffdf97,#cb9141);color:#281809;border-color:#ffeda8;font-weight:bold;box-shadow:0 3px 18px #0005}button.gold:hover{filter:brightness(1.13)}
+[hidden]{display:none!important}#cover,#veil,#hud{position:fixed;inset:0}#cover{background-size:cover;background-position:center;display:flex;align-items:flex-start;padding:3vh 6vw;overflow:auto}main{width:min(420px,100%);margin:auto 0;text-align:center;text-shadow:0 2px 6px #000}main button{width:100%;margin:5px 0}main p{font-style:italic;font-size:19px;margin:24px auto;max-width:320px}.row{display:flex;gap:7px;margin:8px 0}.row>*{flex:1;min-width:0}input{width:100%;font-size:16px}#stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:10px 0}.stat{display:flex;align-items:center;justify-content:space-between;font-size:15px}.stat button{width:31px;padding:6px 0}.stat span{width:44%;text-align:left}#cover a{color:#eedab3;display:inline-block;margin:14px 0;font:13px system-ui}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hud{pointer-events:none;inset:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#hud button{pointer-events:auto;touch-action:none;font-size:15px;box-shadow:0 3px 14px #0004}
+#top{display:flex;align-items:flex-start;gap:8px}.panel,#card{background:linear-gradient(120deg,#081a1ef5,#162325ed);border:1px solid #d5ae69ab;border-radius:6px;box-shadow:0 4px 24px #0006;padding:12px 18px}
+#hp{margin:6px 0 0;width:140px;height:7px;background:#461c19}#life{background:linear-gradient(90deg,#ad2823,#ff8053);height:100%}
+#task{margin:auto;max-width:48%;text-align:center}#objective{margin-top:4px}
+#actions{position:absolute;bottom:0;right:0;display:flex;gap:6px}#actions button{min-width:73px;padding:10px}kbd{display:block;font:600 10px system-ui;color:#dcb885;letter-spacing:1px;margin-bottom:4px}.gold kbd{color:#563417}
+#feedback{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);text-align:center;max-width:94%;width:max-content;background:#031118e8;color:#ffe2ae;padding:9px 15px;border-radius:4px}#feedback:empty{display:none}
+#veil{display:flex;align-items:center;justify-content:center;background:#03101677;padding:14px}
+#card{max-height:96dvh;overflow:auto;width:min(550px,96vw);padding:24px;text-align:center;background:linear-gradient(140deg,#142a2e,#071114);border-color:#d1a75f}#card img{width:80px;height:80px;border-radius:50%;border:2px solid #dcaf64;object-fit:cover}#card button{margin:6px}#card p{font-size:19px}#card .note{font:14px/1.5 system-ui;color:#edd4a9}
+@media(max-width:900px),(max-height:540px){#hud{font-size:14px}.panel,#hud button{padding:7px 9px}#hp{width:90px}#card{padding:16px}#card img{width:58px;height:58px}#card p{font-size:16px}#actions button{min-width:60px}#feedback{bottom:65px}main{background:#061619d9;border-radius:9px;padding:14px}#cover{background-position:80% center}h3{font-size:16px}#stats{gap:0 8px}}
+@media(orientation:portrait){#cover{padding:14px;background-position:79% center}main{margin:auto auto 0}#top{flex-wrap:wrap}#task{order:3;max-width:100%;width:100%}#status{margin-right:auto}#feedback{bottom:120px}#hud{inset:9px}#card{padding:16px}#stats .stat{font-size:13px}#stats button{width:24px}}
+body{overscroll-behavior:none}
+button,select,input{min-height:50px;touch-action:manipulation}
+#cover{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) max(22px,env(safe-area-inset-bottom))}
+#cover main{max-width:440px;margin:auto auto auto 4vw}
+#hud{inset:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#actions{gap:18px;width:min(100%,370px);left:50%;transform:translateX(-50%);justify-content:center}
+#actions button{min-height:64px;flex:1;border-radius:16px;font:bold 19px Georgia;max-width:330px}
+#actions #counter{background:#143c48;border:2px solid #9dd7d8;color:white}
+#feedback{bottom:84px;font-size:15px}
+#task{font-size:16px;line-height:1.25}
+#pause,#journal{min-width:66px}
+#top{gap:12px}
+#status{min-height:50px;max-width:40%;overflow:hidden;text-overflow:ellipsis}
+#card{border-radius:16px;max-height:90dvh}
+#card button{width:100%;margin:7px 0;min-height:54px}
+#stats{grid-template-columns:1fr;gap:6px}
+#stats .stat{font-size:16px;justify-content:space-between}
+#stats .stat button{width:48px;min-height:44px;margin:0}
+#stats .stat span{text-align:left}
+#hint{font-size:14px;min-height:30px;color:#fbe2bd}
+#setup{padding:4px}
+#setup .row{gap:12px}
+#setup #name{flex:1.5}
+#cover a{padding:12px}
+#cover main:has(#setup:not([hidden])){margin:auto;background:#071b1ef5;padding:16px}
+#cover main{border-radius:16px}
+@media(orientation:portrait){
+ #cover main{margin:auto auto 0}
+ #task{padding:8px 4px;min-height:62px}
+ #top{gap:10px}
+ #hud{background:linear-gradient(#09191e99,transparent 22%)}
+ #status{font-size:15px}
+ #feedback{bottom:88px}
+}
+@media(max-height:520px){
+ #actions{left:auto;right:0;transform:none;width:min(42%,310px)}
+ #actions button{min-height:54px;font-size:16px}
+ #actions #use:only-child{max-width:180px}
+ #feedback{bottom:6px;left:0;transform:none;max-width:46%}
+ #task{max-width:46%;font-size:14px}
+ #status{max-width:24%}
+ #top{gap:8px}
+ #hud button{min-height:46px}
+}
+#actions.duel button{flex:none;width:calc(50% - 9px)} #actions.duel{justify-content:flex-end} #actions.duel #counter{background:#104b56} #status{overflow-wrap:anywhere} summary{min-height:48px} #actions button{touch-action:manipulation} 
+#cover{background-image:linear-gradient(90deg,#041619c9,transparent 82%),url(art/dawn.webp)}
+#fx{pointer-events:none}
+#pad{position:absolute;bottom:6px;left:6px;width:clamp(106px,29vw,138px);aspect-ratio:1;border:2px solid #fff9d280;border-radius:50%;background:#09262866;box-shadow:inset 0 0 22px #0007;display:grid;place-items:center}
+#pad i{width:43%;height:43%;background:radial-gradient(circle at 40% 28%,#ffeabf,#c28234);border:2px solid #ffe9ad;border-radius:50%;box-shadow:0 2px 9px #0007}
+#actions,#actions.duel{left:auto;right:3px;bottom:13px;transform:none;justify-content:flex-end;align-items:end;width:auto;gap:14px}
+#actions #use,#actions.duel #use{width:clamp(90px,26vw,132px);min-height:78px;font-size:17px;line-height:1.1;flex:none;padding:7px}
+#actions.duel #counter{width:73px;font-size:16px;min-height:59px}
+#actions button:disabled{opacity:.8}
+#feedback{bottom:150px;left:50%;transform:translateX(-50%);max-width:94%;pointer-events:none}
+#task{pointer-events:none;text-shadow:0 1px #000}
+#card canvas{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:52dvh;margin:auto}
+#veil{background:#03141c6b}
+#card{max-height:90dvh}
+#card button{margin:5px 0}
+#cover a{display:block}
+#begin:disabled{opacity:.55}
+#status{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:359px){#actions.duel #counter{width:64px}#pad{left:0;width:94px}#actions.duel{gap:8px}}
+@media(max-height:540px){#feedback{bottom:36px;max-width:38%;font-size:13px}#pad{width:105px}#task{max-width:45%}#actions.duel #use{min-height:68px}}
+</style><link rel=stylesheet href="phone.css?v=27"><canvas id=world></canvas>
+<canvas id=fx></canvas><div id=hud hidden><div id=top><div class=panel id=status><b id=who></b><div id=hp><div id=life></div></div></div><div class=panel id=task><button aria-label="Face north" id=compass><i id=dial><b>N</b></i><i id=bearing></i></button><small id=place></small><div id=objective></div></div><button class="tool" id="journal" aria-label="Map"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>Map</button><button class="tool" id="tasks" aria-label="Tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 4v15q5-2 10 2 5-4 10-2V4q-5-2-10 2v15M5 9l4 1m6 0 4-1M5 13l4 1m6 0 4-1"/></svg>Tasks</button><button class="tool" id="pack" aria-label="Bag"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V10a8 7 0 0 1 16 0v11zM9 4V2h6v2M7 21v-7h10v7M9 9h6"/></svg>Bag</button><button class="tool" id="pause" aria-label="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>Pause</button></div>
+<div id="stickZone" aria-label="Move"><div id="pad"><i></i></div></div><div id=feedback></div><div id=actions><button id=use class=gold>Use</button><button id=talk>Talk</button><button id=dodgeblock aria-label="Tap to Dodge, hold to Block"><span>Dodge</span><small>Block</small></button><button id=strike>Attack</button></div></div>
+<div id=cover><main><div id=title><small id=edition>Mobile 27 · 3D</small><h1>7 KEYS</h1><h3>The Broken Crown</h3><p id=intro>You came for three days of harvest work.<br>On the third night, the mountain woke.</p><button class=gold id=resume hidden>Continue</button><button class=gold id=newgame>Begin your story</button><br><a id=farmwalk href="./?v=27&amp;visit=farm">Walk Pour Farm</a><br><a id=offline  href="./?v=27&amp;mode=light">Use lighter graphics</a></div>
+<div id=setup hidden><small>Valley militia　 ◆　 Roll call</small><h2>Who’s taking the trial?</h2><div class=row><input id=name aria-label="Hero name" maxlength=16 placeholder="Your name"><select id=sex aria-label=Hero><option value=male>Man</option><option value=female>Woman</option></select></div><div class=row><select id=level aria-label=Difficulty><option>Squire</option><option selected>Knight</option><option>Warrior</option><option>Hero</option></select></div>
+<details><summary style="padding:15px;cursor:pointer">Adjust attributes</summary><small id=left></small><div id=stats></div><div id=hint>Ready to play. Tap − to move points.</div>
+</details><button id=begin class=gold>Enter the yard</button><button id=back>Back</button></div></main></div>
+<div id=veil hidden><article id=card></article></div>
+<section id=passage hidden><div><small>Home Hollows</small><h2 id=destination></h2><progress id=loadbar max=1></progress><p id=passnote></p></div></section><div id=errtoast role=status aria-live=polite hidden></div><script>
+(function(){
+ var timer=0;
+ function showErrToast(msg){
+  var el=document.getElementById('errtoast');
+  if(!el)return;
+  var text=String(msg||'Something went wrong').replace(/^Uncaught\s+/i,'').slice(0,140);
+  el.textContent='Notice: '+text;
+  el.hidden=false;
+  el.classList.add('show');
+  clearTimeout(timer);
+  timer=setTimeout(function(){el.classList.remove('show');setTimeout(function(){if(!el.classList.contains('show'))el.hidden=true},240)},4500);
+ }
+ window.__showErrorToast=showErrToast;
+ window.onerror=function(message,source,lineno,colno,error){
+  console.error('[7Keys error]',message,source,lineno,colno,error);
+  showErrToast(error&&error.message?error.message:message);
+  return true;
+ };
+ window.onunhandledrejection=function(ev){
+  var r=ev&&ev.reason;
+  console.error('[7Keys unhandledrejection]',r);
+  showErrToast(r&&r.message?r.message:String(r||'Async error'));
+ };
+})();
+</script><script type=importmap>{"imports": {"./weapon3d.js":"./weapon3d.js?v=27","./hogback-view.js":"./hogback-view.js?v=27","./broken-hills-view.js":"./broken-hills-view.js?v=27","./chapter1-progress.js":"./chapter1-progress.js?v=27","./fog.js":"./fog.js?v=27","./perimeter.js":"./perimeter.js?v=27","./motion.js":"./motion.js?v=27","./tools3d.js":"./tools3d.js?v=27","./inventory.js":"./inventory.js?v=27","./gear.js":"./gear.js?v=27","./combat.js":"./combat.js?v=27","./land.js":"./land.js?v=27","./landmarks.js":"./landmarks.js?v=27","./travel.js":"./travel.js?v=27","./explore.js":"./explore.js?v=27","./lite.js":"./lite.js?v=27","./life.js":"./life.js?v=27","./loot.js":"./loot.js?v=27","./regions.js":"./regions.js?v=27","./mystery.js":"./mystery.js?v=27","./view.js":"./view.js?v=27"}}</script><script type=module src="./explore.js?v=27"></script></html>

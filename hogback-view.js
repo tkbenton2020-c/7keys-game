@@ -5,6 +5,7 @@ import {height,dist,obstacle,blocks} from './land.js'
 import {hogbackTerrainDetail,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
+import {createHeroWeapon,createSecretProp} from './weapon3d.js'
 
 export const mainPath=[
  [0,242],[0,260],[-2,274],[2,294],[2.4,309.2],[-1,328],[-5,344],[-6.5,356],
@@ -209,7 +210,10 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const updateRoadPerimeter=await buildPerimeter(scene,'hogback')
 
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
- const lead=actor(sources[hero],1.78,true,true)
+ const lead=actor(sources[hero],1.78)
+ const heroWeapon=createHeroWeapon(scene)
+ lead.stick=heroWeapon.group
+ createSecretProp(scene,-22,332,height(-22,332),{yaw:Math.PI*.5})
  const mel=actor(sources.mel_villager,1.72,false)
  const guard=actor(sources[other],1.78,false)
  const ogre=actor(sources.travis_ogre,2.78,false)
@@ -225,7 +229,8 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const ring=new T.Mesh(new T.RingGeometry(.55,.8,24),new T.MeshBasicMaterial({color:0xffd86b,side:T.DoubleSide,transparent:true,opacity:.7}))
  ring.rotation.x=-Math.PI/2;scene.add(ring)
 
- const enemies=[0,1,2].map(i=>i===2?quadruped(sources.timberfang_wolf,1.65):actor(sources.goblin_scavenger,1.25,false))
+ const enemies=[0,1,2,3].map(i=>i>=2?quadruped(sources.timberfang_wolf,i===3?2.05:1.65):actor(sources.goblin_scavenger,1.25))
+ enemies[3].g.traverse(ch=>{if(ch.isMesh&&ch.material){ch.material=ch.material.clone();ch.material.color.multiplyScalar(.55)}})
  for(const a of enemies){a.g.visible=false;scene.add(a.g)}
 
  // Road terrain detail + 1-draw-call directional cast shadow pool
@@ -257,14 +262,18 @@ export async function createRoad(canvas,hero,progress,key,previous){
  }
  let time=0,look=V(0,1.5,248),melPos={x:-1.5,z:245}
  function placeActor(a,o,dt){
-  at(a.g,o.x,o.z)
+  at(a.g,o.x,o.z,o.dash>0?.12:0)
   if(o.dir!==undefined)a.g.rotation.y=o.dir
-  const mv=Math.hypot(o.vx||0,o.vz||0)
-  if(a.play){
-   const n=o.swing>0?'attack':o.roll>0?'dodge':mv>.15?'run':'idle'
-   a.play(n,dt)
+  const moving=!!o.moving
+  if(a.gait){
+   const ready=o.wind>0&&o.windTime>0?1-o.wind/o.windTime:0
+   const st=o.swing>0?Math.max(.01,Math.min(1,(.56-o.swing)/.24)):0
+   a.gait({moving,wind:o.wind>0?ready:0,attack:st,dt})
+  }else if(a.play){
+   const clip=o.swing>0?(o.combo===3?'heavy':o.combo===2?'attack_high':'slash'):o.guard>0?'block':moving?'run':'idle'
+   a.play(clip,dt)
   }else{
-   a.g.position.y+=mv>.15?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
+   a.g.position.y+=moving?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
   }
  }
 
@@ -279,6 +288,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
 
   // Hero & Mel companion follow / bow aiming
   placeActor(lead,p,dt)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
   if(c.active==='mel'&&c.stage===9){
    // Mel steps up in front of the oak with her Ranger's Bow aimed up at the snag rope
    melPos.x=-5.2;melPos.z=354.5
@@ -421,5 +431,5 @@ export async function createRoad(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();dirtTex.dispose()
  }
- return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload}
+ return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon}
 }

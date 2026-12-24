@@ -61,7 +61,7 @@ function task(){
 const verb=()=>inChapter(s)?chapterGoal(s).label:s.step===19&&s.unearthed?'Open':s.step===5&&s.day?work[s.day-1][3]:s.step===18&&s.pried?'Take':labels[s.step]
 import {stops,discover,destination,atlas} from './travel.js'
 import {safePosition,spots,region,free,move,routes,dist,clamp,height,zones,zoneOf,perimeterState} from './land.js'
-import {ensureExplored,revealAround,exploredPercent,paintFog} from './fog.js'
+import {ensureExplored,revealAround,exploredPercent,paintFog,SECRETS,secretCount} from './fog.js'
 import {wave,state,battle,roll,strike,guard,near} from './combat.js'
 const $=id=>document.getElementById(id),canvas=$('world'),fx=$('fx'),ctx=fx.getContext('2d')
 const sources={faceaaron:'art/faceaaron.webp',faceed:'art/faceed.webp',facemel:'art/facemel.webp',facecharli:'art/facecharli.webp',facegrokthar:'art/facegrokthar.webp'}
@@ -93,7 +93,7 @@ function goal(){
  return s.step===16?s.drop:spots[s.step]
 }
 const hasRing=id=>s.gear.ring1===id||s.gear.ring2===id
-const maxHP=()=>100+(s.gear.head==='cap'?5:0)+(s.gear.legs==='pants'?4:0)+(s.gear.neck==='locket'?8:0)+(hasRing('copperRing')?4:0)+(s.gear.pin==='watch'?12:0)+12*(s.stats[3]-1)
+const maxHP=()=>100+(s.gear.head==='cap'?5:0)+(s.gear.legs==='pants'?4:0)+(s.gear.neck==='locket'?8:0)+(hasRing('copperRing')?4:0)+(hasRing('tollRing')?8:0)+(s.gear.chest==='jerkin'?10:0)+(s.gear.pin==='watch'?12:0)+12*(s.stats[3]-1)
 const foeHP=()=>Math.round(72*[.7,1,1.4,1.8][s.level])
 const foeDamage=()=>Math.round(18*[.7,1,1.3,1.6][s.level]*(1-.008*s.stats[4]))
 const difficulty=()=>['Squire','Knight','Warrior','Hero'][s.level]
@@ -595,8 +595,9 @@ function healing(key,used=false){
 }
 // ---- Mobile 24: Bag + Equipment side by side, drag-to-equip, live comparison ----
 const gearFx={
- cap:{hp:5},pants:{hp:4},locket:{hp:8},copperRing:{hp:4},watch:{hp:12},
- gloves:{melee:5},band:{melee:6},cudgel:{weapon:45},apron:{resist:15},boots:{speed:10}
+ cap:{hp:5},pants:{hp:4},locket:{hp:8},copperRing:{hp:4},tollRing:{melee:12,hp:8},watch:{hp:12},
+ gloves:{melee:5},band:{melee:6},cudgel:{weapon:45},longsword:{weapon:85},tideBlade:{weapon:105},raiderCleaver:{weapon:125},
+ apron:{resist:15},jerkin:{resist:25,hp:10},boots:{speed:10}
 }
 const fxNames={hp:'max HP',melee:'melee damage',weapon:'weapon damage',resist:'damage taken',speed:'walk speed'}
 const starters={chest:'plain',feet:'shoes',hand:'stick',pin:'none'}
@@ -934,7 +935,7 @@ function beginStick(e){
 stickZone.onpointerdown=beginStick
 canvas.onpointerdown=e=>{
  if(paused()||p.perform)return
- e.preventDefault();canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e)
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{};touches.set(e.pointerId,e)
 }
 canvas.onpointermove=e=>{
  const old=touches.get(e.pointerId)
@@ -968,6 +969,38 @@ function attack(){
   if(!a&&s.step<4&&dist(p,goal())>2.65)toast('Walk closer to the red target.')
  }
 }
+function nearbySecret(){
+ const key=world?.key||area(p)
+ return SECRETS.find(sec=>sec.zone===key&&!(s.secrets||[]).includes(sec.id)&&dist(p,sec)<3.4)||null
+}
+function openSecret(sec){
+ if(!sec)return false
+ s.secrets??=[]
+ if(s.secrets.includes(sec.id))return false
+ if(sec.id==='seacove'){
+  const alpha=wild.find(a=>a.id===13&&a.hp>0)
+  if(alpha&&dist(alpha,sec)<16)return toast('A Timberfang Alpha guards the sea-cove! Defeat it first.',3.5),true
+ }
+ if(sec.id==='splitrock'){
+  const alpha=roadFoes.find(a=>a.id===3&&a.hp>0)
+  if(alpha&&dist(alpha,sec)<16)return toast('A Timberfang Alpha guards Split-Rock Hollow! Defeat it first.',3.5),true
+ }
+ if(sec.id==='tollhouse'){
+  const brute=bhFoes.find(a=>a.id===3&&a.hp>0)
+  if(brute&&dist(brute,sec)<16)return toast('A Goblin Raider Brute guards the Tollhouse vault! Defeat it first.',3.5),true
+  if(!s.chapter1?.ringOfKeys)return card('Locked Tollhouse Vault','A heavy brass padlock seals the old tollhouse strongbox.','Requires Charli’s Ring of Keys (defeat Grokthar and return Charli’s school ledgers first).',[['Step back',closeCard]]),true
+ }
+ s.secrets.push(sec.id)
+ if(sec.id==='watchman'){s.cacheCoins=(s.cacheCoins||0)+8;s.longsword=true}
+ if(sec.id==='seacove'){s.gear.hand='tideBlade';if(!s.gear.neck)s.gear.neck='locket'}
+ if(sec.id==='splitrock'){s.gear.chest='jerkin';s.cacheCoins=(s.cacheCoins||0)+10;s.apples=(s.apples||0)+2}
+ if(sec.id==='tollhouse'){if(!s.gear.ring2)s.gear.ring2='tollRing';else s.gear.ring1='tollRing';s.cacheCoins=(s.cacheCoins||0)+18}
+ p.hp=Math.min(maxHP(),p.hp+15)
+ save()
+ sound(587,.16,.06,880,'triangle');setTimeout(()=>sound(880,.28,.06,1175,'triangle'),110)
+ card('Secret Found · '+sec.name,'You uncovered a hidden cache off the main road!','Earned: '+sec.reward+' · Secrets '+s.secrets.length+' / '+SECRETS.length,[['Take treasure',closeCard]])
+ return true
+}
 function readyToUse(){
  const n=s.step
  if(inChapter(s))return dist(p,chapterGoal(s))<2.75
@@ -982,6 +1015,8 @@ function storyTalkReady(){return readyToUse()&&isTalkVerb(verb())}
 function chapterTalkBeat(){return inChapter(s)&&((s.chapter1.stage===4&&!inRoadZone(s)&&dist(p,chapterGoal(s))<2.95)||(s.chapter1.stage===16&&brokenHills(s)&&dist(p,chapterGoal(s))<3.8))}
 function action(fromTalk=false){
  if(paused()||p.perform)return
+ const sec=nearbySecret()
+ if(sec&&!fromTalk)return openSecret(sec)
  const n=s.step,person=speaker()
  if(!fromTalk&&(storyTalkReady()||chapterTalkBeat())){
   const rd=hogback(s),door=rd?null:doorway(),o=rd?null:side(),room=rd?null:inside()
@@ -1168,7 +1203,7 @@ function openMap(){
  const locked=danger()
  ensureExplored(s)
  const here=area(p)==='yard'?'yard':'farm',there=here==='yard'?'farm':'yard'
- card('Home Hollows',titles[here]+' · '+exploredPercent(s,here)+'% explored · '+titles[there]+' · '+exploredPercent(s,there)+'% explored',locked?'Move clear of the fight before traveling.':'Pinch to zoom · Drag to explore · Tap a stop',[])
+ card('Home Hollows',titles[here]+' · '+exploredPercent(s,here)+'% explored · '+titles[there]+' · '+exploredPercent(s,there)+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Move clear of the fight before traveling.':'Pinch to zoom · Drag to explore · Tap a stop',[])
  const box=$('card');box.classList.add('travel')
  const map=document.createElement('canvas'),select=document.createElement('select'),row=document.createElement('div')
  select.setAttribute('aria-label','Travel destination')
@@ -1203,13 +1238,15 @@ function openMap(){
 }
 $('journal').onclick=openMap
 function impact(o,word,col){
- particles.push({x:o.x,z:o.z,t:.65,word,col})
+ particles.push({x:o.x,z:o.z,t:.72,word,col})
  if(word==='!'||word==='Miss'){if(word==='!')sound(205,.27,.055,405);return}
+ if(word==='PARRY!'){shake=.28;freeze=.075;sound(820,.22,.09,1340,'triangle');return}
+ if(String(word).startsWith('CRIT')){shake=.32;freeze=.065;sound(520,.16,.09,880,'triangle');return}
+ if(String(word).startsWith('Blocked')){shake=.22;freeze=.04;sound(310,.14,.08,180,'square');return}
  shake=o===p?.54:.24;freeze=.056;sound(o===p?105:164,.19,.12,37,'triangle')
  if(o.dummy)trialHits++
 }
 function update(dt){
- p.weaponTime=Math.max(0,p.weaponTime-dt)
  if(p.perform)return animateAction(dt)
  if(inChapter(s))return chapterUpdate(dt)
  refresh(s,p)
@@ -1223,8 +1260,8 @@ function update(dt){
   for(const a of [...wild,...enemies])if(a.wake){Object.assign(a,state(),a.home||{x:-109,z:-165},{wake:false})}
   p.swing=0
  }
- p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)
- p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron'
+ p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.secrets?.includes('watchman')?.10:0)
+ p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
  if(pending&&p.hit){
@@ -1235,7 +1272,7 @@ function update(dt){
   }
  }
  for(const a of wild)if(a.hp<=0&&!s.cleared.includes(a.id)){
-  s.cleared.push(a.id);save();toast((a.wolf?'Timberfang':'Scout')+' defeated · +2 copper')
+  s.cleared.push(a.id);save();toast((a.alpha?'Timberfang Alpha':a.wolf?'Timberfang':'Scout')+' defeated · +'+(a.alpha?6:2)+' copper')
  }
  if(p.hp<=0&&n!==15){
   card('Found on the road','Leslie has dressed your wounds. Your pack is safe.',task(),[['Get up',()=>{
@@ -1351,8 +1388,13 @@ function overlay(dt){
 const sideCache={x:22.0,z:334.2}
 function makeRoadFoes(s){
  if(!s?.chapter1)return []
- const list=[{x:-3.2,z:348,wolf:false},{x:10.5,z:405,wolf:false},{x:19.5,z:336,wolf:true}].map((q,id)=>{
-  const max=Math.round((q.wolf?55:65)*[.75,1,1.25,1.55][s.level])
+ const list=[
+  {x:-3.2,z:348,wolf:false,base:68},
+  {x:10.5,z:405,wolf:false,base:68},
+  {x:19.5,z:336,wolf:true,base:60},
+  {x:-17,z:332,wolf:true,alpha:true,base:115}
+ ].map((q,id)=>{
+  const max=Math.round(q.base*[.75,1,1.25,1.55][s.level])
   return {...state(),...q,id,max,hp:(s.chapter1.scouts||[]).includes(id)?0:max,home:{x:q.x,z:q.z},side:id%2?-1:1}
  })
  if(s.chapter1.travisBrawl&&!s.chapter1.travisFight1){
@@ -1364,16 +1406,17 @@ function makeRoadFoes(s){
 function makeBHFoes(s){
  if(!s?.chapter1)return []
  const c=s.chapter1
- if(c.groktharDefeated||c.stage>=15)return []
  const mult=[.75,1,1.22,1.5][s.level]
  const list=[
-  {x:-6.5,z:536,wolf:false,isGrokthar:false,id:0,base:60},
-  {x:7.5,z:538,wolf:false,isGrokthar:false,id:1,base:60},
-  {x:0,z:546,wolf:false,isGrokthar:true,id:100,base:125}
+  {x:-6.5,z:536,wolf:false,isGrokthar:false,brute:false,id:0,base:65},
+  {x:7.5,z:538,wolf:false,isGrokthar:false,brute:false,id:1,base:65},
+  {x:-3.0,z:526,wolf:false,isGrokthar:false,brute:true,id:2,base:140},
+  {x:19.0,z:534,wolf:false,isGrokthar:false,brute:true,id:3,base:140},
+  {x:0,z:546,wolf:false,isGrokthar:true,brute:false,id:100,base:240,phase:1}
  ].map(q=>{
   const max=Math.round(q.base*mult)
-  const dead=(c.bhFoes||[]).includes(q.id)||(q.isGrokthar&&c.groktharDefeated)
-  return {...state(),x:q.x,z:q.z,id:q.id,wolf:false,isGrokthar:q.isGrokthar,max,hp:dead?0:max,home:{x:q.x,z:q.z},side:q.id%2?-1:1}
+  const dead=(c.bhFoes||[]).includes(q.id)||(q.isGrokthar&&(c.groktharDefeated||c.stage>=15))||(!q.brute&&q.id<2&&(c.groktharDefeated||c.stage>=15))
+  return {...state(),x:q.x,z:q.z,id:q.id,wolf:false,isGrokthar:q.isGrokthar,brute:q.brute,phase:q.phase||1,max,hp:dead?0:max,home:{x:q.x,z:q.z},side:q.id%2?-1:1}
  })
  return list
 }
@@ -1514,7 +1557,7 @@ function chapterAction(fromTalk=false){
   openWagonCallIn();return true
  }
  if(onRoad&&stage===10){
-  return card('Caravan Warrior','“Thought Grokthar’s goblins had left me for the ravines. They hauled Charli’s timber ledgers straight south through the stone gate into Broken Hills—and buried our coin cache by the split rock down the road.”','The other Human Warrior is freed and joins your roster! The Broken Hills South Gate is now open.',[['Untie the warrior',()=>nextChapter(11)]]),true
+  return card('Caravan Warrior','“Thought Grokthar’s goblins had left me for the ravines. They hauled Charli’s school & valley supply ledgers straight south through the stone gate into Broken Hills—and buried our coin cache by the split rock down the road.”','The other Human Warrior is freed and joins your roster! The Broken Hills South Gate is now open.',[['Untie the warrior',()=>nextChapter(11)]]),true
  }
  if(onRoad&&stage===11){
   if(roadFoes.some(a=>a.id===1&&a.hp>0))return toast('Clear the goblin scout before digging up the cache.'),true
@@ -1535,11 +1578,11 @@ function chapterAction(fromTalk=false){
   return perform('Open',()=>{
    s.cacheCoins=(s.cacheCoins||0)+15
    nextChapter(16)
-   card('Charli’s Stolen Timber Ledgers','Inside the stolen raid chest you find Charli’s bound sawmill ledgers, stamped with the Sawmill Creek seal, plus 15 copper.','Return the ledgers to Charli waiting by the camp road.',[['Continue',closeCard]])
+   card('Charli’s Stolen School Ledgers','Inside the stolen raid chest you find Charli’s bound schoolroom & supply ledgers, plus 15 copper.','Return the ledgers to Charli waiting by the camp road.',[['Continue',closeCard]])
   }),true
  }
  if(inBH&&stage===16){
-  return card('Charli','“You beat Grokthar and got my timber ledgers back? Wait ’til I tell Grams—and if that big turd Travis gave you trouble on Hogback, I’ll pull his arm hair myself! Take my Ring of Keys; Sawmill Creek’s sluice house padlock won’t open without it.”','Charli joins your party! Earned: Charli’s Ring of Keys (opens locked chests, gates & padlocks).',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
+  return card('Charli','“You beat Grokthar and got my school ledgers back? I’ve got a whole schoolhouse of kids waiting on those books—and wait ’til I tell Grams and Grandy down at the Big Sawmill! Grams already has her hands full with the garden, chickens, cooking, and cleaning while Grandy pulls all the heavy timber labor. And if that big turd Travis gave you trouble on Hogback, I’ll pull his arm hair myself! Take my Ring of Keys; it’ll open the old Tollhouse vault here and Sawmill Creek’s sluice house padlock.”','Charli (Schoolteacher) joins your party! Earned: Charli’s Ring of Keys (opens locked vaults, gates & padlocks).',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
  }
  if(inBH&&stage===17){
   return card('Sawmill Creek Gate','Beyond this stone arch lies Sawmill Creek. A troll dam has stopped Grandy’s waterwheel and choked the mill race with rocks—and the spare gears are locked inside the sluice house.','Chapter 1 Part 1 Complete · Charli’s Ring of Keys is ready for Sawmill Creek!',[['Record the crossing',()=>nextChapter(18)]]),true
@@ -1556,8 +1599,8 @@ function chapterUpdate(dt){
  if(inBH)patrol(bhFoes,p,dt,clock)
  else if(onRoad)patrol(roadFoes,p,dt,clock)
  else{wander(dt,p);refresh(s,p);patrol(wild,p,dt,clock)}
- p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron'
- p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)
+ p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
+ p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.secrets?.includes('watchman')?.10:0)
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
  if(!roadOrBH&&pending&&p.hit){const a=smash(s,p);if(a){world.burst(a);save();toast(a.reward)}}
@@ -1582,13 +1625,23 @@ function chapterUpdate(dt){
  }
  if(inBH&&c.stage===14&&!c.groktharDefeated){
   const gr=bhFoes.find(o=>o.isGrokthar)
+  if(gr&&gr.hp>0&&gr.hp<=gr.max*.5&&gr.phase!==2){
+   gr.phase=2
+   const fMax=Math.round(58*[.75,1,1.22,1.5][s.level])
+   bhFoes.push({...state(),x:gr.x-4.2,z:gr.z-2,id:4,wolf:false,isGrokthar:false,brute:false,max:fMax,hp:fMax,wake:true,home:{x:gr.x-4,z:gr.z},side:-1})
+   bhFoes.push({...state(),x:gr.x+4.2,z:gr.z-2,id:5,wolf:false,isGrokthar:false,brute:false,max:fMax,hp:fMax,wake:true,home:{x:gr.x+4,z:gr.z},side:1})
+   particles.push({x:gr.x,z:gr.z,t:1.1,word:"Grokthar's Fury!",col:'#ff6a33'})
+   shake=.35;sound(140,.45,.12,68,'sawtooth')
+   toast("Grokthar's Fury! Raider reinforcements!",4)
+  }
   if(gr&&gr.hp<=0){
    c.groktharDefeated=true
-   for(const rf of bhFoes){if(!c.bhFoes.includes(rf.id))c.bhFoes.push(rf.id);rf.hp=0}
+   for(const rf of bhFoes){if(rf.id!==3){if(!c.bhFoes.includes(rf.id))c.bhFoes.push(rf.id);rf.hp=0}}
    s.cacheCoins=(s.cacheCoins||0)+10
+   s.gear.hand='raiderCleaver'
    advance(s,15);save()
    freeze=.14;shake=.35;sound(220,.4,.1,75,'triangle')
-   card('Grokthar, Goblin Raider','Grokthar drops his jagged cleaver and bolts into the rocks, his raiders scattering behind him. His crimson raid banner bears the hammer-mark of Troll King Thragmar.','Mini-boss defeated · +10 copper · Recover Charli’s stolen ledgers from the raid chest!',[['Continue',closeCard]])
+   card('Grokthar, Goblin Raider','Grokthar drops his heavy notched war-cleaver and bolts into the rocks, his raiders scattering behind him. His crimson raid banner bears the hammer-mark of Troll King Thragmar.','Mini-boss defeated · Earned: Grokthar’s Raider Cleaver (+125% dmg) + 10 copper · Recover Charli’s stolen school ledgers!',[['Continue',closeCard]])
   }
  }
  const foePool=inBH?bhFoes:onRoad?roadFoes:wild
@@ -1605,9 +1658,9 @@ function chapterUpdate(dt){
  const ready=readyToUse(),door=roadOrBH?null:doorway(),optional=roadOrBH?null:side(),enemy=near(p,foes()),combat=danger()
  $('place').textContent=placeLabel()
  $('objective').textContent=combat&&enemy?(enemy.isGrokthar?'Grokthar, Goblin Raider':enemy.isTravis?'Travis the Ogre':enemy.wolf?'Timberfang':'Goblin raider')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
- {const camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
- primary.textContent=camp?'Search camp':wr?verb():door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
- primary.classList.toggle('gold',!!(camp||wr||door||wo))}
+ {const sec=nearbySecret(),camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
+ primary.textContent=sec?'Open secret':camp?'Search camp':wr?verb():door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
+ primary.classList.toggle('gold',!!(sec||camp||wr||door||wo))}
  if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
  else if(dbGuarding)clearDodgeBlock(false)
  strikeButton.textContent=c.active==='mel'?'Bow':'Attack'
@@ -1631,7 +1684,9 @@ function chapterOverlay(dt){
   const bw=o.isGrokthar||o.isTravis?68:46
   ctx.fillStyle='#251718';ctx.fillRect(x-bw/2,y-4,bw,7)
   ctx.fillStyle=o.isGrokthar?'#ff4c38':'#ed6641';ctx.fillRect(x-bw/2+1,y-3,(bw-2)*o.hp/o.max,5)
-  if(o.isGrokthar)label(x,y-10,'Grokthar, Goblin Raider','#ffd39c',13)
+  if(o.isGrokthar)label(x,y-10,o.phase===2?'Grokthar (Enraged!)':'Grokthar, Goblin Raider','#ffd39c',13)
+   else if(o.brute)label(x,y-10,'Goblin Raider Brute','#ffae8a',12)
+   else if(o.alpha)label(x,y-10,'Timberfang Alpha','#c6e2ff',12)
   if(o.wind)label(x,y-(o.isGrokthar?24:12),o.isGrokthar?'Heavy Smash!':o.wolf?'Pounce':'Strike','#ffac76')
  }
  for(const f of particles){f.t-=dt;let[x,y]=world.projection(f,2.4+(.65-f.t));label(x,y,f.word,f.col,18)}
@@ -1640,7 +1695,7 @@ function chapterOverlay(dt){
 function roadMap(){
  const c=s.chapter1,known=c.seen||['gate'],locked=danger()
  ensureExplored(s)
- card('Hogback Road','Hogback Road · '+exploredPercent(s,'hogback')+'% explored · '+known.length+' / '+roadStops.length+' discovered',locked?'Leave combat before traveling.':'Winding mountain pass from Militia Grounds south to Broken Hills.',[])
+ card('Hogback Road','Hogback Road · '+exploredPercent(s,'hogback')+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Leave combat before traveling.':'Winding mountain pass from Militia Grounds south to Broken Hills.',[])
  const box=$('card');box.classList.add('travel')
  const map=document.createElement('canvas');map.width=420;map.height=240;box.insertBefore(map,box.querySelector('p'))
  const g=map.getContext('2d');let zoom=1
@@ -1673,7 +1728,7 @@ function roadMap(){
 function bhMap(){
  const c=s.chapter1,known=c.bhSeen||['bhGate'],locked=danger()
  ensureExplored(s)
- card('Broken Hills','Broken Hills · '+exploredPercent(s,'brokenhills')+'% explored · '+known.length+' / '+bhStops.length+' discovered',locked?'Leave combat before traveling.':'Grokthar’s Goblin Raid Camp and the south road to Sawmill Creek.',[])
+ card('Broken Hills','Broken Hills · '+exploredPercent(s,'brokenhills')+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Leave combat before traveling.':'Grokthar’s Goblin Raid Camp and the south road to Sawmill Creek.',[])
  const box=$('card');box.classList.add('travel')
  const map=document.createElement('canvas');map.width=420;map.height=240;box.insertBefore(map,box.querySelector('p'))
  const g=map.getContext('2d');let zoom=1
@@ -1778,5 +1833,5 @@ function frame(now){
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();window.__showErrorToast?.('Graphics paused. Reload this page to resume from your last objective.')})
 home();requestAnimationFrame(frame)
 // Test/debug access for automated phone-size verification (read-only helpers).
-window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},rig,move,free,zones,exploredPercent,revealAround,perimeterState}
+window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},rig,move,free,zones,exploredPercent,revealAround,perimeterState,SECRETS,openSecret,nearbySecret,openMap,showGear:()=>$('pack').click(),attack,guard,crossing,save}
 if((params.get('region')==='hogback'&&saved?.chapter1?.stage>=6&&!lightMode)||(params.get('region')==='chapter1'&&saved?.chapter1))start(structuredClone(saved))

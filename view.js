@@ -10,6 +10,7 @@ import {homes,obstacle,blocks} from './land.js'
 import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=21'
 import {foxBaitSpot} from './chapter1-progress.js'
 import {buildPerimeter} from './perimeter.js'
+import {createHeroWeapon,createSecretProp} from './weapon3d.js'
 const baseCount=blocks.length
 import * as T from './vendor/three.module.js'
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js'
@@ -89,7 +90,9 @@ export function actor(source,h){
  const from=vector(),to=vector(),wrist=vector()
  const rotation=new T.Quaternion(),inverseParent=new T.Matrix4(),correction=new T.Quaternion()
  let current,relax=0
+ const animState={activeClip:'idle'}
  function play(key,dt,progress){
+  animState.activeClip=key
   for(const arm of arms){
    if(arm.adjusted){arm.joint.quaternion.copy(arm.base);arm.adjusted=false}
   }
@@ -126,7 +129,14 @@ export function actor(source,h){
  }
  play('idle',.12)
  const hand=m.getObjectByName('mixamorigRightHand')||m.getObjectByName('RightHand')
- return {g,m,play,hand}
+ const bones={
+  leftArm:m.getObjectByName('mixamorigLeftArm')||m.getObjectByName('LeftArm'),
+  rightArm:m.getObjectByName('mixamorigRightArm')||m.getObjectByName('RightArm'),
+  leftLeg:m.getObjectByName('mixamorigLeftUpLeg')||m.getObjectByName('LeftUpLeg'),
+  rightLeg:m.getObjectByName('mixamorigRightUpLeg')||m.getObjectByName('RightUpLeg'),
+  spine:m.getObjectByName('mixamorigSpine1')||m.getObjectByName('mixamorigSpine')||m.getObjectByName('Spine')
+ }
+ return {g,m,play,hand,bones,animState}
 }
 
 // Helper: build dynamic distance-culled InstancedMesh groups from a GLB asset
@@ -403,7 +413,9 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   return a
  }
- const lead=addActor(await asset(hero),1.94,true)
+ const lead=addActor(await asset(hero),1.94,false)
+ const heroWeapon=createHeroWeapon(scene)
+ lead.stick=heroWeapon.group
  const gob=await asset('goblin_scavenger')
  const wolfModel=await asset('timberfang_wolf')
  const foes=Array.from({length:3},()=>addActor(gob,1.3,true))
@@ -418,8 +430,9 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.85}))
   m.position.set(x,y,z);parent.add(m);return m
  }
- const knob=new T.Group();lead.stick.add(knob);knob.position.y=.48
- part(knob,new T.CylinderGeometry(.14,.14,.052,10),0x938271,0,0,0)
+ // Secret Area 3D props (NO ground rings on Normal/Hero)
+ if(yard)createSecretProp(scene,34,162,height(34,162),{yaw:-Math.PI*.65})
+ else createSecretProp(scene,-116,-98,height(-116,-98),{yaw:Math.PI*.35})
  const signals=new T.Group()
  if(!yard)doors[1].root.add(signals);signals.position.set(60,.12,-125.7)
  part(signals,new T.BoxGeometry(1.9,.72,.7),0x673716,0,.36,0)
@@ -495,7 +508,12 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   a.g.rotation.set(wind?-.28:o.stagger>0?.32:0,o.dir,0,'YXZ')
   if(o.wolf){
-   a.g.rotation.x=0;a.g.scale.y=1
+   const sc=o.alpha?1.28:1
+   a.g.rotation.x=0;a.g.scale.set(sc,sc,sc)
+   if(o.alpha&&!a.alphaTinted){
+    a.alphaTinted=true
+    a.g.traverse(ch=>{if(ch.isMesh&&ch.material){ch.material=ch.material.clone();ch.material.color.multiplyScalar(.56)}})
+   }
    a.gait({moving:o.moving,wind:wind?ready:0,attack:attack?Math.max(.01,strikeTime):0,dt})
    return
   }
@@ -514,7 +532,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    if(o.wolf)a.g.scale.y=wind?1-.32*ready:1
    else aim(a,o.dir,wind?ready*2.05:2.05-2.55*strikeTime,sweep)
   }else if(o.wolf)a.g.scale.y=1
-  if(a.stick){
+  if(a.stick&&a!==lead){
    if(a.hand)a.hand.getWorldPosition(a.stick.position)
    else a.stick.position.copy(a.g.position).y+=1
    a.stick.rotation.set(wind?-.65:attack?1.56-o.swing*3.6:.88,o.dir,attack?-.35:0,'YXZ')
@@ -547,8 +565,8 @@ export async function create(canvas,hero,progress,key='yard',previous){
    })
   }
   const n=s.step
-  for(const {mesh,center} of terrain)mesh.visible=(center.x-p.x)**2+(center.z-p.z)**2<82*82
-  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<48*48
+  for(const {mesh,center} of terrain)mesh.visible=(center.x-p.x)**2+(center.z-p.z)**2<62*62
+  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<28*28
   if(dt>0){
    frames++;elapsed+=dt
    if(elapsed>=2){
@@ -637,24 +655,15 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const nearSea=p.x<-75;for(let i=0;i<waves.length;i++){waves[i].visible=nearSea;if(nearSea)waves[i].position.x=-143-i*2.3+Math.sin(time+i)*1.25}
   for(let d of dig)d.visible=n>=10&&!s.unearthed&&n<20
   drawActor(lead,p,dt,isSquire)
-  const wielding=Boolean(p.weaponTime>0||p.swing>0)
-  drawAmount=clamp(drawAmount+(wielding?1:-1)*dt/(wielding?.09:.24),0,1)
-  lead.stick.userData.drawn=wielding
-  const yaw=p.dir
-  weaponBackPosition.set(-.10,1.17,-.21).applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).add(lead.g.position)
-  weaponBackRotation.setFromEuler(weaponEuler.set(.1,yaw,-.48))
-  weaponHandPosition.copy(lead.stick.position)
-  lead.stick.position.copy(weaponBackPosition).lerp(weaponHandPosition,drawAmount)
-  lead.stick.quaternion.slerp(weaponBackRotation,1-drawAmount)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
   tools(p,s)
-  knob.visible=s.gear.hand==='cudgel'
   for(const [pool,wolf] of [[foes,false],[wolves,true]]){
    const group=enemies.filter(o=>!!o.wolf===wolf&&o.hp>0&&dist(o,p)<24)
    pool.forEach((a,i)=>drawActor(a,group[i],dt,isSquire))
   }
   locals.forEach((a,i)=>{
    const f=residents[i],bird=f.model==='hawk_meshy',hen=f.model==='chicken'
-   a.g.visible=dist(f,p)<22;a.shade.visible=a.g.visible&&!bird
+   a.g.visible=dist(f,p)<15;a.shade.visible=a.g.visible&&!bird
    if(!a.g.visible)return
    place(a.g,f.x,f.z,bird?5+Math.sin(time):0);place(a.shade,f.x,f.z,.06)
    a.g.rotation.y=f.dir
@@ -665,8 +674,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const heat=(n===13?.4:1)*(p.perform&&[7,13].includes(n)?Math.min(1,(1-p.perform.t)*2):1)
   fire.intensity=burn?heat*(115+Math.sin(time*12)*19):0
   torches.forEach((m,i)=>{m.visible=burn;if(!burn)return;let t=(time*1.22+i*.378)%1;place(m,60+Math.sin(i*14)*2.8,-120+Math.cos(i),.5+3*t);m.scale.set(1-t,3*(1-t),1-t).multiplyScalar(heat)})
-  slash.visible=p.swing>.04&&p.swing<.28
-  if(slash.visible){place(slash,p.x,p.z,1);slash.rotation.y=p.dir-Math.PI/2;slash.material.opacity=p.swing*3}
+  slash.visible=false
   // Mobile 21: ground helper ring ONLY on Squire difficulty!
   guide.material.color.set(s.track?0x299eff:0xffeb87)
   guide.visible=isSquire&&!p.perform&&!!goal&&n!==15
@@ -713,5 +721,5 @@ export async function create(canvas,hero,progress,key='yard',previous){
   for(const name of names)if(!keep.includes(name))loaded.delete(name)
   scene.clear()
  }
- return {key,names,unload,burst,doors,render,projection,renderer}
+ return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon}
 }

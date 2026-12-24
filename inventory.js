@@ -5,12 +5,17 @@ const icons={
  log:'<path fill="#87422b" d="M9 11L44 5l11 45-36 8Z"/><path stroke="#f7d694" stroke-width="5" d="M20 54l32-6"/><path fill="#b5703e" d="M9 11l6-2 10 41-6 3Z"/><path fill="#ffd467" d="M31 18l12 8-7 13-11-8Z"/>',
  coins:[48,38,28].map(y=>'<rect x="9" y="'+(y-8)+'" width="40" height="14" rx="7" fill="#c66d32"/><ellipse cx="29" cy="'+(y-8)+'" rx="20" ry="7" fill="#ffbd68"/>').join('')+'<circle cx="43" cy="39" r="16" fill="#e79749"/><circle cx="43" cy="39" r="12" fill="#b65d30"/><path fill="#ffe395" d="M43 30l6 9-6 9-6-9Z"/>',
  rail:'<path fill="#d49350" d="M6 50L45 7l13-2-4 12-39 42Z"/><path stroke="#88532c" d="M15 49l30-32M19 51l16-18"/>',
- shovel:'<path stroke="#b97e45" stroke-width="6" d="M22 42L48 15"/><path fill="none" stroke="#dfab62" stroke-width="5" d="M46 18Q41-1 58 8Q59 18 46 18Z"/><path fill="#a7bcca" d="M6 57q0-16 12-24l14 14Q22 59 6 57Z"/><path stroke="#617a8b" d="M24 41L11 53"/>',
+ shovel:'<path stroke="#b97e45" stroke-width="6" d="M22 42L48 15"/><path fill="none" stroke="#dfab62" stroke-width="5" d="M46 18Q41-1 58 8Q59 18 46 18Z"/><path fill="#a7bcca" d="M6 57q0-16 12-24l14 14Q22 59 6 57Z"/><path fill="#617a8b" d="M24 41L11 53"/>',
  stick:'<path stroke="#6c4021" stroke-width="9" d="M10 55L53 9"/><path stroke="#d39855" stroke-width="5" d="M10 53L52 8"/>',
  plain:'<path fill="#8db7b7" d="M21 8q11 11 22 0l16 11-8 13-6-4v28H19V28l-6 4-8-13Z"/><path stroke="#ffdf9f" d="M32 16v12m-5-8h10"/>',
  apron:'<path fill="#b06336" d="M19 19h26v14l7 23H12l7-23Z"/><path fill="none" stroke="#e4b467" stroke-width="4" d="M22 18Q32-8 42 18M16 33h32"/><path fill="#74412b" d="M23 38h18v11H23Z"/>',
+ jerkin:'<path fill="#694b35" d="M18 10q14 9 28 0l12 10-7 13-5-3v26H18V30l-5 3-7-13Z"/><path stroke="#d9aa54" stroke-width="3" d="M23 22h18M22 32h20M22 42h20"/><path stroke="#41291b" stroke-width="2" d="M32 16v38"/>',
  boots:'<path fill="#985630" d="M11 10h29l-4 28 19 7 2 10H12L17 22Z"/><path stroke="#f8c166" stroke-width="5" d="M13 14h26m-18 9h12m-12 7h11"/><path stroke="#412920" stroke-width="6" d="M13 54h43"/>',
  watch:'<path fill="#ebad4d" d="M32 4L55 13Q55 46 32 59Q9 46 9 13Z"/><path fill="#28607c" d="M32 11l16 6Q48 40 32 51Q16 40 16 17Z"/><path fill="#ffda78" d="M32 16l4 11 11 3-11 4-4 11-4-11-11-4 11-3Z"/>',
+ longsword:'<path fill="#d6e2ec" d="M23 41L53 7l4 4-30 34Z"/><path stroke="#ffffff" stroke-width="2" d="M28 38L52 11"/><path stroke="#d4a44a" stroke-width="6" d="M16 34l14 14"/><path stroke="#5d331b" stroke-width="6" d="M10 54l12-12"/><circle cx="10" cy="54" r="4" fill="#d4a44a"/>',
+ tideBlade:'<path fill="#5c869c" d="M22 42Q46 28 56 8l3 4Q52 34 26 46Z"/><path stroke="#7ef3e8" stroke-width="2" d="M28 40Q46 28 54 12"/><path stroke="#e6bc55" stroke-width="5" d="M17 35l13 13"/><path stroke="#2a3e4d" stroke-width="5" d="M11 53l10-10"/><circle cx="10" cy="54" r="4.5" fill="#49e2d6"/>',
+ raiderCleaver:'<path fill="#6d747a" d="M22 36L46 6l12 8-22 34-14-12Z"/><path fill="#dce4ec" d="M46 6l12 8-20 30-4-4Z"/><path stroke="#412920" stroke-width="4" d="M18 35l14 14"/><path stroke="#9e2a22" stroke-width="6" d="M9 55l13-13"/>',
+ tollRing:'<circle cx="32" cy="34" r="18" fill="none" stroke="#d9aa4e" stroke-width="7"/><rect x="24" y="10" width="16" height="12" rx="3" fill="#e8c36a"/><path fill="#7c2f24" d="M28 13h8v6h-8Z"/>',
  none:'<circle cx="32" cy="32" r="20" fill="none" stroke="#bdad85" stroke-dasharray="4 5"/>'
 }
 icons.melBow='<path fill="none" stroke="#b98955" stroke-width="6" stroke-linecap="round" d="M18 6Q54 32 18 58"/><path fill="none" stroke="#f9e7c1" stroke-width="2" d="M18 6v52"/><path stroke="#bc824c" stroke-width="3" d="M7 32h48"/><path fill="#bec1c1" d="M55 26l7 6-7 6-5-6Z"/>'
