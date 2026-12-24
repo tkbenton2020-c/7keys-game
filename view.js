@@ -101,16 +101,23 @@ export function actor(source,h){
   const m1=m.getObjectByName('mixamorigRightHandMiddle1')||m.getObjectByName('RightHandMiddle1')
   const wPos=hand.getWorldPosition(new T.Vector3())
   let gripWorld=null, worldQuat=null
-  if(m4 && !i1){
-   // Native Meshy 30-bone rig: RightHand (wrist) -> RightHandMiddle4 (fingertips) in rest A-pose (facing +Z, up +Y)
+  const isMaleFist=Boolean(m.getObjectByName('male_warrior'))
+  const isFemaleFist=Boolean(m.getObjectByName('female_warrior'))
+  if(isMaleFist||isFemaleFist){
+   // Exact sculpted closed-fist grip cavity in RightHand bone-local space (Mobile 32)
+   if(isMaleFist){
+    handSocket.position.set(-0.03152,0.08800,0.03696)
+    handSocket.quaternion.set(0.69099,0.69099,0.15011,0.15011).normalize()
+   }else{
+    handSocket.position.set(-0.00562,0.07234,0.06114)
+    handSocket.quaternion.set(0.70700,0.70700,0.01248,0.01248).normalize()
+   }
+  }else if(m4 && !i1){
    const fPos=m4.getWorldPosition(new T.Vector3())
    const handLen=fPos.distanceTo(wPos)
    const fing=fPos.clone().sub(wPos).normalize()
-   // Thumb/blade direction is character forward (+Z) orthogonalized against finger axis
    const bladeY=new T.Vector3(0,0,1).addScaledVector(fing,-fing.z).normalize()
-   // Palm-inward normal: bladeY x fing points +X (toward body) and -Y (down) = INSIDE the palm!
    const palmIn=new T.Vector3().crossVectors(bladeY,fing).normalize()
-   // Place grip at ~48% from wrist to fingertips, tucked ~2.6 cm INSIDE the palm (never behind knuckles)
    gripWorld=wPos.clone().addScaledVector(fing,handLen*0.52).addScaledVector(palmIn,0.019)
    const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
    const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
