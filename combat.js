@@ -103,9 +103,10 @@ export function battle(dt,p,stick,foes,stats,level,effect){
         shove(e,face(p,e),1.35)
         effect(p,'PARRY!','#7ef6ff')
        }else{
-        const dmg=Math.max(1,Math.round(raw*.25))
+        const blockCut=p.shield>0?p.shield:.50
+        const dmg=Math.max(1,Math.round(raw*(1-blockCut)))
         p.hp-=dmg;p.inv=.42;p.guard=0
-        shove(p,e.dir,.22);effect(p,'Blocked −'+dmg,'#a8e6ff')
+        shove(p,e.dir,p.shield>0?.14:.26);effect(p,(p.shield>0?'Shield Block −':'Blocked −')+dmg,'#a8e6ff')
        }
       }else{
        p.hp-=raw;p.inv=.56;p.stagger=.17

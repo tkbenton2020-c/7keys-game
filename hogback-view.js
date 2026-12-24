@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.js'
+import {mergeGeometries} from './vendor/addons/BufferGeometryUtils.js'
 import {asset,actor,makeInstancedPool} from './view.js'
 import {quadruped} from './wolf.js'
 import {height,dist,obstacle,blocks} from './land.js'
@@ -23,6 +24,92 @@ const pathDistance=(x,z,route)=>{
   best=Math.min(best,Math.hypot(x-a-u*t,z-b-v*t))
  }
  return best
+}
+
+
+// Upgraded Hogback Road instanced tree templates (1 draw call each, natural tapered multi-tier pines & layered canopy oaks)
+function paintTreeGeo(geo, hex, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, jitter = 0, seedInit = 13) {
+ const g = geo.index ? geo.toNonIndexed() : geo.clone()
+ g.deleteAttribute('uv')
+ const pos = g.attributes.position
+ let sd = seedInit
+ const jr = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296 - 0.5)
+ if (jitter > 0) {
+  for (let i = 0; i < pos.count; i++) {
+   const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i)
+   const h = Math.sin(vx * 7.3 + vy * 5.1 + vz * 6.7)
+   const d = 1 + h * jitter + jr() * jitter * 0.35
+   pos.setXYZ(i, vx * d, vy * (1 + h * jitter * 0.4), vz * d)
+  }
+  g.computeVertexNormals()
+ }
+ const m = new T.Matrix4()
+ m.compose(new T.Vector3(tx, ty, tz), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz))
+ g.applyMatrix4(m)
+ const baseCol = new T.Color(hex)
+ const col = new Float32Array(pos.count * 3)
+ for (let i = 0; i < pos.count; i++) {
+  const shade = 0.88 + Math.min(0.24, Math.max(0, (pos.getY(i) / 8.0) * 0.24))
+  col[i * 3] = Math.min(1, baseCol.r * shade)
+  col[i * 3 + 1] = Math.min(1, baseCol.g * shade)
+  col[i * 3 + 2] = Math.min(1, baseCol.b * shade)
+ }
+ g.setAttribute('color', new T.BufferAttribute(col, 3))
+ return g
+}
+
+function buildPineTemplate() {
+ const parts = []
+ // Tapered bark trunk with root flare
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.11, 0.24, 3.2, 7), 0x4d3421, 0, 1.6, 0, 0, 0, 0, 1, 1, 1, 0.04, 17))
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.05, 0.13, 3.6, 6), 0x573b26, 0, 4.4, 0, 0, 0, 0, 1, 1, 1, 0.03, 19))
+ // 5 layered overlapping organically ruffled pine bough tiers (no blocky single cones)
+ const tiers = [
+  [2.35, 1.72, 1.65, 0x1e3c24, 0.0],
+  [3.45, 1.44, 1.55, 0x264a2a, 0.55],
+  [4.48, 1.15, 1.42, 0x2f5930, 1.15],
+  [5.42, 0.84, 1.25, 0x396836, 1.80],
+  [6.28, 0.50, 1.05, 0x47793d, 2.45]
+ ]
+ for (let i = 0; i < tiers.length; i++) {
+  const [y, r, h, hex, rot] = tiers[i]
+  parts.push(paintTreeGeo(new T.ConeGeometry(r, h, 9, 2), hex, 0, y, 0, 0, rot, 0, 1, 1, 1, 0.14, 31 + i * 13))
+ }
+ const geo = mergeGeometries(parts)
+ const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.90, metalness: 0.0, flatShading: true })
+ const mesh = new T.Mesh(geo, mat)
+ const grp = new T.Group(); grp.add(mesh)
+ return grp
+}
+
+function buildOakTemplate() {
+ const parts = []
+ // Gnarled tapering trunk + root flare + 3 forked main branches
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.24, 0.38, 2.6, 7), 0x523723, 0, 1.3, 0, 0, 0, 0.04, 1, 1, 1, 0.06, 41))
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.11, 0.21, 1.7, 6), 0x5a3e28, -0.52, 2.75, 0.22, 0.18, 0, 0.58, 1, 1, 1, 0.04, 43))
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.10, 0.19, 1.6, 6), 0x563a25, 0.54, 2.82, -0.20, -0.16, 0, -0.55, 1, 1, 1, 0.04, 47))
+ parts.push(paintTreeGeo(new T.CylinderGeometry(0.09, 0.17, 1.5, 6), 0x503521, 0.08, 2.95, 0.45, 0.52, 0, -0.12, 1, 1, 1, 0.04, 53))
+ // 9 sculpted layered asymmetric canopy clusters (deep shadow underside -> warm sunlit olive crown)
+ const puffs = [
+  [0.0, 4.35, 0.0, 1.48, 0.78, 0x3b632c],
+  [-1.08, 3.85, 0.45, 1.18, 0.74, 0x335826],
+  [1.12, 3.92, -0.35, 1.22, 0.75, 0x436d30],
+  [0.25, 3.78, 1.08, 1.08, 0.72, 0x3a612b],
+  [-0.35, 3.82, -1.02, 1.10, 0.74, 0x2f5123],
+  [-0.65, 4.85, -0.32, 1.02, 0.76, 0x527d35],
+  [0.68, 4.92, 0.36, 1.05, 0.78, 0x5a8639],
+  [0.05, 5.38, -0.05, 0.92, 0.75, 0x67933e],
+  [-1.35, 3.55, -0.45, 0.85, 0.72, 0x2d4e22]
+ ]
+ for (let i = 0; i < puffs.length; i++) {
+  const [px, py, pz, r, sy, hex] = puffs[i]
+  parts.push(paintTreeGeo(new T.IcosahedronGeometry(r, 1), hex, px, py, pz, 0, i * 0.7, 0, 1.05, sy, 1.0, 0.13, 61 + i * 17))
+ }
+ const geo = mergeGeometries(parts)
+ const mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.0, flatShading: true })
+ const mesh = new T.Mesh(geo, mat)
+ const grp = new T.Group(); grp.add(mesh)
+ return grp
 }
 
 // Skinny white-barked birch tree so giant Travis hilariously bulges out behind it
@@ -55,12 +142,13 @@ export async function createRoad(canvas,hero,progress,key,previous){
 
  const names=[
   hero,other,'mel_villager','goblin_scavenger','timberfang_wolf',
-  'q_pine_1','q_oak_3','fern_02','shrub_02','mossy_boulder',
+  'fern_02','shrub_02','mossy_boulder',
   'supply_cart','prop_crates_stacked','barrel_crate_cluster','storage_chest',
   'wooden_signpost','timber_fence','tree_stump_logs','campfire_stones','hunting_bow','travis_ogre'
  ]
  const sources={};let loaded=0
  await Promise.all(names.map(async n=>{const g=await asset(n);const box=new T.Box3().setFromObject(g.scene);sources[n]={...g,box,size:box.getSize(new T.Vector3())};progress(++loaded,names.length)}))
+ for(const [tn,fn] of [['hogback_pine',buildPineTemplate],['hogback_oak',buildOakTemplate]]){const sc=fn();const box=new T.Box3().setFromObject(sc);sources[tn]={scene:sc,box,size:box.getSize(new T.Vector3())}}
 
  const texLoader=new T.TextureLoader()
  const [grass,dirt]=await Promise.all(['terrain-grass','terrain-dirt'].map(n=>texLoader.loadAsync('art/'+n+'.webp')))
@@ -112,7 +200,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   if(!list){list=[];instBuckets.set(name,list)}
   list.push({x,z,w,yaw})
   if(wall)addWall(x,z,wall)
-  if(name==='q_pine_1'||name==='q_oak_3'||name==='mossy_boulder')staticShadowItems.push({x,z,sx:w*.85,sz:w*1.15})
+  if(name==='hogback_pine'||name==='hogback_oak'||name==='mossy_boulder')staticShadowItems.push({x,z,sx:w*.85,sz:w*1.15})
  }
 
  // 1. North Entrance & Ambush Trail (z: 248..284)
@@ -136,7 +224,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const cart=prop('supply_cart',cartX,cartZ,4.3,.32,2.5,.22)
  cart.rotation.z=-.34
  const oakX=-6.6,oakZ=352.0
- prop('q_oak_3',oakX,oakZ,7.4,.65,1.2)
+ prop('hogback_oak',oakX,oakZ,7.4,.65,1.2)
  prop('prop_crates_stacked',-3.4,358.8,1.8,-.4,1.1)
  prop('barrel_crate_cluster',-1.8,351.8,1.5,.8,.9)
 
@@ -195,9 +283,9 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const x=rnd()*66-33,z=245+rnd()*192
   if(pathDistance(x,z,mainPath)<4.4||pathDistance(x,z,branch)<3.2)continue
   if(Math.hypot(x-birchX,z-birchZ)<4.5||Math.hypot(x-cartX,z-cartZ)<7.5)continue
-  const kind=rnd()<.48?'q_pine_1':rnd()<.72?'q_oak_3':rnd()<.88?'mossy_boulder':rnd()<.94?'shrub_02':'fern_02'
-  const w=kind==='q_pine_1'||kind==='q_oak_3'?5.2+rnd()*4.2:kind==='mossy_boulder'?1.6+rnd()*1.9:.85+rnd()*.95
-  addInst(kind,x,z,w,rnd()*6.28,kind==='mossy_boulder'?w*.48:kind==='q_pine_1'||kind==='q_oak_3'?.7:0)
+  const kind=rnd()<.48?'hogback_pine':rnd()<.72?'hogback_oak':rnd()<.88?'mossy_boulder':rnd()<.94?'shrub_02':'fern_02'
+  const w=kind==='hogback_pine'?4.4+rnd()*3.4:kind==='hogback_oak'?5.4+rnd()*3.8:kind==='mossy_boulder'?1.6+rnd()*1.9:.85+rnd()*.95
+  addInst(kind,x,z,w,rnd()*6.28,kind==='mossy_boulder'?w*.48:kind==='hogback_pine'||kind==='hogback_oak'?.7:0)
  }
  for(let i=0;i<5;i++){
   addInst('timber_fence',-11.2,344+i*3.2,3.0,Math.PI/2,.42)
@@ -291,7 +379,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   // Hero & Mel companion follow / bow aiming
   const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
   placeActor(lead,p,dt,heroWielding)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding,s.gear?.offhand||null)
   heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   if(c.active==='mel'&&c.stage===9){
    // Mel steps up in front of the oak with her Ranger's Bow aimed up at the snag rope

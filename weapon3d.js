@@ -162,6 +162,90 @@ function buildWeaponMeshes() {
  return map
 }
 
+
+function buildOffhandMeshes() {
+ const mat = new T.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.50,
+  metalness: 0.34
+ })
+ const map = {}
+
+ // 1. Grandy's Round Wooden Shield (1 draw call) — banded oak planks, forged iron rim, iron cross straps, raised boss, rear leather strap
+ // Local frame: +Z = outward front face, +Y = along forearm, X/Y = shield disc plane (radius 0.275m)
+ {
+  const parts = []
+  // Oak disc core (CylinderGeometry lies along Y, rotateX(PI/2) puts face along +Z)
+  parts.push(paint(new T.CylinderGeometry(0.262, 0.262, 0.026, 20), 0x87542b, 0, 0, 0, Math.PI / 2, 0, 0))
+  // Slightly darker plank seam strips across front & back
+  for (const px of [-0.13, -0.045, 0.045, 0.13]) {
+   const h = Math.sqrt(Math.max(0.02, 0.255 * 0.255 - px * px)) * 1.92
+   parts.push(paint(new T.BoxGeometry(0.008, h, 0.030), 0x563218, px, 0, 0))
+  }
+  // Forged iron outer rim band (torus in XY plane)
+  parts.push(paint(new T.TorusGeometry(0.266, 0.018, 8, 24), 0x6c7580, 0, 0, 0.002))
+  // Cross iron reinforcement straps across front face
+  parts.push(paint(new T.BoxGeometry(0.51, 0.026, 0.012), 0x5c6570, 0, 0, 0.016))
+  parts.push(paint(new T.BoxGeometry(0.026, 0.51, 0.012), 0x5c6570, 0, 0, 0.016))
+  // Raised forged-iron center dome boss (front face +Z)
+  parts.push(paint(new T.SphereGeometry(0.078, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), 0x9aa4b0, 0, 0, 0.015, Math.PI / 2, 0, 0))
+  parts.push(paint(new T.TorusGeometry(0.080, 0.010, 6, 14), 0xc79c4c, 0, 0, 0.018))
+  // Brass rivets around rim
+  for (let i = 0; i < 8; i++) {
+   const a = (i / 8) * Math.PI * 2 + Math.PI / 8
+   parts.push(paint(new T.OctahedronGeometry(0.011, 0), 0xd4a44a, Math.cos(a) * 0.232, Math.sin(a) * 0.232, 0.017))
+  }
+  // Rear leather forearm strap
+  parts.push(paint(new T.BoxGeometry(0.095, 0.044, 0.024), 0x4b2a14, 0, 0.04, -0.024))
+  parts.push(paint(new T.BoxGeometry(0.095, 0.044, 0.024), 0x4b2a14, 0, -0.06, -0.024))
+  map.grandyShield = new T.Mesh(mergeGeometries(parts), mat)
+ }
+
+ // 2. Militia Buckler (1 draw call) — compact forged steel & bronze boss buckler (radius 0.195m)
+ {
+  const parts = []
+  parts.push(paint(new T.CylinderGeometry(0.186, 0.192, 0.022, 18), 0x67717c, 0, 0, 0, Math.PI / 2, 0, 0))
+  parts.push(paint(new T.TorusGeometry(0.190, 0.015, 8, 20), 0x8a94a0, 0, 0, 0.002))
+  parts.push(paint(new T.SphereGeometry(0.066, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), 0xd4a44a, 0, 0, 0.012, Math.PI / 2, 0, 0))
+  for (let i = 0; i < 6; i++) {
+   const a = (i / 6) * Math.PI * 2
+   parts.push(paint(new T.OctahedronGeometry(0.009, 0), 0xe2b859, Math.cos(a) * 0.155, Math.sin(a) * 0.155, 0.014))
+  }
+  parts.push(paint(new T.BoxGeometry(0.085, 0.036, 0.024), 0x4a2914, 0, 0, -0.022))
+  map.militiaBuckler = new T.Mesh(mergeGeometries(parts), mat)
+ }
+
+ // 3. Ashwood Shortbow (1 draw call) — curved ashwood stave, leather grip, horn tips, taut bowstring
+ // Local frame: +Y = bow vertical axis, +Z = arrow forward direction, origin = leather grip in left palm
+ {
+  const parts = []
+  // Leather wrapped center grip
+  parts.push(paint(new T.CylinderGeometry(0.015, 0.015, 0.16, 8), 0x4f2c14, 0, 0, 0))
+  // Upper & lower curved ashwood limbs (segmented curve curving backward toward -Z)
+  const limbPts = [
+   [0.08, 0.00], [0.22, -0.02], [0.36, -0.07], [0.49, -0.15], [0.58, -0.24]
+  ]
+  for (const sign of [1, -1]) {
+   for (let i = 0; i < limbPts.length - 1; i++) {
+    const [y0, z0] = limbPts[i], [y1, z1] = limbPts[i + 1]
+    const dy = (y1 - y0) * sign, dz = z1 - z0
+    const len = Math.hypot(dy, dz)
+    const midY = ((y0 + y1) * 0.5) * sign, midZ = (z0 + z1) * 0.5
+    const r0 = 0.0145 - i * 0.0018, r1 = 0.0125 - i * 0.0018
+    const angX = Math.atan2(dz, dy)
+    parts.push(paint(new T.CylinderGeometry(sign > 0 ? r1 : r0, sign > 0 ? r0 : r1, len + 0.012, 7), 0x8f5b2d, 0, midY, midZ, angX, 0, 0))
+   }
+   // Horn tip nock
+   parts.push(paint(new T.OctahedronGeometry(0.014, 0), 0xdfd3b8, 0, 0.59 * sign, -0.25))
+  }
+  // Taut bowstring spanning tip-to-tip
+  parts.push(paint(new T.CylinderGeometry(0.003, 0.003, 1.16, 5), 0xefe3c8, 0, 0, -0.245))
+  map.huntersBow = new T.Mesh(mergeGeometries(parts), mat)
+ }
+
+ return map
+}
+
 export function createHeroWeapon(scene) {
  const group = new T.Group()
  const meshes = buildWeaponMeshes()
@@ -170,6 +254,15 @@ export function createHeroWeapon(scene) {
   group.add(m)
  }
  scene.add(group)
+
+ const offhandGroup = new T.Group()
+ const offhandMeshes = buildOffhandMeshes()
+ for (const m of Object.values(offhandMeshes)) {
+  m.visible = false
+  offhandGroup.add(m)
+ }
+ offhandGroup.visible = false
+ scene.add(offhandGroup)
 
  const slashMat = new T.MeshBasicMaterial({
   color: 0xffe6a6,
@@ -184,7 +277,13 @@ export function createHeroWeapon(scene) {
  scene.add(slash)
 
  let currentId = 'stick'
+ let currentOffId = null
  let drawAmount = 0
+ let guardBlend = 0
+ const offPos = new T.Vector3()
+ const offQuat = new T.Quaternion()
+ const guardRot = new T.Quaternion()
+ const guardEuler = new T.Euler()
  const backPos = new T.Vector3()
  const backQuat = new T.Quaternion()
  const handPos = new T.Vector3()
@@ -201,10 +300,20 @@ export function createHeroWeapon(scene) {
   slashMat.color.setHex(st.color)
  }
 
- function update(actor, p, dt, weaponId, groundY, forceWield = false) {
+ function setOffhand(id) {
+  const next = (id && offhandMeshes[id]) ? id : null
+  if (next === currentOffId) return
+  if (currentOffId && offhandMeshes[currentOffId]) offhandMeshes[currentOffId].visible = false
+  if (next) offhandMeshes[next].visible = true
+  currentOffId = next
+ }
+
+ function update(actor, p, dt, weaponId, groundY, forceWield = false, offhandId = null) {
   setWeapon(weaponId)
+  setOffhand(offhandId)
   if (p.perform) {
    group.visible = false
+   offhandGroup.visible = false
    slash.visible = false
    return
   }
@@ -235,6 +344,33 @@ export function createHeroWeapon(scene) {
   group.position.copy(backPos).lerp(handPos, drawAmount)
   group.quaternion.copy(backQuat).slerp(handQuat, drawAmount)
 
+  // Left-hand Off-Hand equipment (Shield on outer LeftForeArm, Bow in LeftHand)
+  if (currentOffId) {
+   offhandGroup.visible = true
+   offhandGroup.userData.offhandId = currentOffId
+   const isBow = currentOffId === 'huntersBow'
+   const targetSocket = isBow ? (actor.leftHandSocket || actor.leftHand) : (actor.leftArmSocket || actor.leftForeArm)
+   if (targetSocket) {
+    targetSocket.getWorldPosition(offPos)
+    targetSocket.getWorldQuaternion(offQuat)
+    if (!isBow) {
+     const guarding = p.guard > 0
+     guardBlend = Math.max(0, Math.min(1, guardBlend + (guarding ? 1 : -1) * step / 0.12))
+     if (guardBlend > 0.001) {
+      guardRot.setFromEuler(guardEuler.set(-0.28 * guardBlend, 0.52 * guardBlend, 0.12 * guardBlend, 'YXZ'))
+      offQuat.multiply(guardRot)
+     }
+    }
+    offhandGroup.position.copy(offPos)
+    offhandGroup.quaternion.copy(offQuat)
+   } else {
+    offhandGroup.position.copy(actor.g.position).add(new T.Vector3(-0.34, 1.05, 0.16))
+    offhandGroup.quaternion.setFromEuler(tmpEuler.set(0, yaw, 0, 'YXZ'))
+   }
+  } else {
+   offhandGroup.visible = false
+  }
+
   slash.visible = p.swing > 0.04 && p.swing < 0.30
   if (slash.visible) {
    const y = groundY != null ? groundY : actor.g.position.y
@@ -246,7 +382,7 @@ export function createHeroWeapon(scene) {
   }
  }
 
- return { group, slash, setWeapon, update }
+ return { group, offhandGroup, slash, setWeapon, setOffhand, update }
 }
 
 // 1-draw-call atmospheric 3D prop for hidden Secret Areas (NO ground rings on Normal/Hero!)

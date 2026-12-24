@@ -539,26 +539,54 @@
  box-shadow:0 0 0 2px #ffe196aa,inset 0 0 12px #e8b85344!important;
 }
 
-/* Right Panel: Anatomical Paper-Doll Cutout */
-.doll-sil{
- position:absolute;inset:6px 14%;width:72%;height:calc(100% - 12px);
- fill:#2c251d;stroke:#80643d;stroke-width:1.8;opacity:.78;pointer-events:none;
+/* Practice Mode HUD pill (top-left) */
+.status-row{display:flex;align-items:center;gap:6px;min-width:0}
+#practiceBadge{
+ display:inline-flex;align-items:center;flex:none;
+ padding:1px 6px;border-radius:99px;
+ background:linear-gradient(180deg,#4a3214,#291b0a);
+ border:1px solid #e6b45c;
+ color:#ffe3a3;font:800 9px/1.35 system-ui,-apple-system,sans-serif;
+ letter-spacing:.08em;text-transform:uppercase;
+ box-shadow:0 1px 6px #0008;
 }
+
+/* Right Panel: Diablo Paper-Doll with Live Rotating 3D Hero Stage */
 .doll-grid{
  position:relative;z-index:1;flex:1 1 auto;min-height:0;
  display:grid;
- grid-template-columns:repeat(5,minmax(0,1fr));
- grid-template-rows:minmax(0,.92fr) minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,.92fr);
+ grid-template-columns:minmax(0,1fr) minmax(0,.96fr) minmax(0,.96fr) minmax(0,.96fr) minmax(0,1fr);
+ grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);
  grid-template-areas:
-  '. neck head pin .'
-  'hand chest chest chest off'
-  'hand chest chest chest off'
+  'head hero hero hero neck'
+  'chest hero hero hero pin'
+  'hand hero hero hero off'
   'hands ring1 legs ring2 feet';
  gap:4px;
 }
 .da-neck{grid-area:neck}.da-head{grid-area:head}.da-pin{grid-area:pin}
-.da-hand{grid-area:hand}.da-chest{grid-area:chest;width:72%!important;justify-self:center}.da-off{grid-area:off}
+.da-hand{grid-area:hand}.da-chest{grid-area:chest}.da-off{grid-area:off}
 .da-hands{grid-area:hands}.da-ring1{grid-area:ring1}.da-legs{grid-area:legs}.da-ring2{grid-area:ring2}.da-feet{grid-area:feet}
+.da-hero{
+ grid-area:hero;position:relative;min-width:0;min-height:0;
+ display:flex;align-items:center;justify-content:center;
+ border-radius:7px;overflow:hidden;cursor:grab;touch-action:none;
+ background:radial-gradient(ellipse at 50% 38%,#2b251e 0%,#161412 65%,#0c0c0e 100%);
+ border:1px solid #59462a;
+ box-shadow:inset 0 0 22px #000c,inset 0 1px 0 #b8915133;
+}
+.da-hero.dragging{cursor:grabbing;border-color:#e5bd6c}
+#card.diablo-bag .doll-3d-canvas{
+ position:static;width:100%;height:100%;max-width:none;max-height:none;
+ display:block;object-fit:contain;pointer-events:none;
+}
+.doll-drag-hint{
+ position:absolute;left:50%;bottom:3px;transform:translateX(-50%);
+ padding:1px 7px;border-radius:99px;
+ background:#0a0b0ed0;border:1px solid #6b543188;
+ color:#d7be92;font:600 8.5px/1.3 system-ui;letter-spacing:.05em;
+ white-space:nowrap;pointer-events:none;
+}
 
 #card.diablo-bag .dslot{
  position:relative;width:100%;height:100%;min-height:0;margin:0;padding:2px 3px;
@@ -663,13 +691,12 @@
  .dbag-deck{
   grid-template-columns:1fr;gap:7px;flex:none;
  }
- .dbag-right-doll{order:1;min-height:246px}
+ .dbag-right-doll{order:1;min-height:256px}
  .dbag-left{order:2}
  .doll-grid{
-  min-height:234px;
-  grid-template-rows:54px 60px 60px 54px;
+  min-height:244px;
+  grid-template-rows:56px 56px 76px 52px;
  }
- .da-chest{width:84%!important}
  .dgrid{
   grid-template-columns:repeat(5,minmax(0,1fr));
   grid-auto-rows:48px;overflow:visible;

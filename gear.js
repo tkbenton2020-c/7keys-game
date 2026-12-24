@@ -9,7 +9,7 @@ export const slots={
  head:['Head',['cap']], shoulders:['Shoulders',[]],
  chest:['Body',['plain','apron','jerkin']],hands:['Hands',['gloves']],
  legs:['Legs',['pants']],feet:['Feet',['shoes','boots']],
- hand:['Melee',['stick','cudgel','longsword','tideBlade','raiderCleaver']],ranged:['Ranged',[]],magic:['Magic',[]],
+ hand:['Melee',['stick','cudgel','longsword','tideBlade','raiderCleaver']],offhand:['Off-Hand',['grandyShield','militiaBuckler','huntersBow']],ranged:['Ranged',[]],magic:['Magic',[]],
  ring1:['Ring 1',['copperRing','band','tollRing']],neck:['Necklace',['locket']],ring2:['Ring 2',['copperRing','band','tollRing']],
  pin:['Badge',['watch']]
 }
@@ -33,7 +33,10 @@ export const equipment={
  shoes:['Worn shoes','Standard speed'],
  boots:['Trail boots','+10% walking speed','Pass Aaron’s trial',s=>s.step>=4],
  none:['No badge','No health bonus'],
- watch:['Watch badge','+12 maximum health','Complete The Last Watch',s=>s.trails?.yard?.done]
+ watch:['Watch badge','+12 maximum health','Complete The Last Watch',s=>s.trails?.yard?.done],
+ grandyShield:['Grandy’s Round Shield','70% block reduction · +6 max HP','Banded oak round shield with forged iron rim & boss'],
+ militiaBuckler:['Militia Buckler','65% block reduction · +4% melee','Earned from Militia yard training',s=>s.step>=4||!!s.trails?.yard?.done],
+ huntersBow:['Ashwood Shortbow','Left-hand bow grip · +10% crit','Available once Mel joins at Pour Farm',s=>!!(s.chapter1?.mel||s.step>=22)]
 }
 export const owned=(s,id)=>!!equipment[id]&&(!equipment[id][3]||equipment[id][3](s))
 export function options(s,slot){

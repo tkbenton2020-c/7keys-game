@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js'
 import {asset,actor,makeInstancedPool} from './view.js'
-import {height,obstacle,blocks} from './land.js'
+import {height,dist,obstacle,blocks} from './land.js'
 import {createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
@@ -257,7 +257,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   // Hero & Mel
   const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
   placeActor(lead,p,dt,heroWielding)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding,s.gear?.offhand||null)
   heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   if(c.active==='mel'&&c.bellAim&&c.stage===13){
    melPos.x=-3.2;melPos.z=508.5

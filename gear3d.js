@@ -129,7 +129,7 @@ export function createHeroGear(actor) {
    const hLen = Math.max(0.16 * S, hVec.length())
    const hUp = hVec.clone().normalize()
    const hQuat = alignY(hUp)
-   const capCenter = hBase.clone().addScaledVector(hUp, hLen * 1.25).add(new T.Vector3(0, 0, -0.014 * S))
+   const capCenter = hBase.clone().addScaledVector(hUp, hLen * 0.74).add(new T.Vector3(0, 0, -0.008 * S))
    const r = (isSlender ? 0.124 : 0.136) * S
 
    // Main forged iron dome sitting cleanly on crown of skull (above eyes & face)

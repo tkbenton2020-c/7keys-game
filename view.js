@@ -142,6 +142,41 @@ export function actor(source,h){
   }
   hand.add(handSocket)
  }
+ // Build anatomical left-arm shield socket & left-hand bow socket in rest pose (Mobile 33)
+ const leftForeArm=m.getObjectByName('mixamorigLeftForeArm')||m.getObjectByName('mixamorig:LeftForeArm')||m.getObjectByName('LeftForeArm')
+ const leftHand=m.getObjectByName('mixamorigLeftHand')||m.getObjectByName('mixamorig:LeftHand')||m.getObjectByName('LeftHand')
+ let leftArmSocket=null,leftHandSocket=null
+ if(leftForeArm&&leftHand){
+  leftArmSocket=new T.Object3D();leftArmSocket.name='LeftShieldSocket'
+  const ePos=leftForeArm.getWorldPosition(new T.Vector3())
+  const wPos=leftHand.getWorldPosition(new T.Vector3())
+  const armDir=wPos.clone().sub(ePos).normalize()
+  // In rest T/A-pose, +Z/-Y faces forward-outward along the back of the forearm when raised in combat_idle/block AND outward when arm hangs at side
+  const rawOut=new T.Vector3(0,0.18,0.98).normalize()
+  const outDir=rawOut.addScaledVector(armDir,-rawOut.dot(armDir)).normalize()
+  const sideX=new T.Vector3().crossVectors(armDir,outDir).normalize()
+  const shieldWorldPos=ePos.clone().lerp(wPos,0.58).addScaledVector(outDir,0.082)
+  const shieldWorldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(sideX,armDir,outDir))
+  const faWorldQuat=leftForeArm.getWorldQuaternion(new T.Quaternion())
+  leftArmSocket.position.copy(leftForeArm.worldToLocal(shieldWorldPos))
+  leftArmSocket.quaternion.copy(faWorldQuat.invert().multiply(shieldWorldQuat))
+  leftForeArm.add(leftArmSocket)
+ }
+ if(leftHand){
+  leftHandSocket=new T.Object3D();leftHandSocket.name='LeftBowSocket'
+  const wPos=leftHand.getWorldPosition(new T.Vector3())
+  const ePos=leftForeArm?leftForeArm.getWorldPosition(new T.Vector3()):wPos.clone().add(new T.Vector3(-0.25,0,0))
+  const armDir=wPos.clone().sub(ePos).normalize()
+  const bowUp=new T.Vector3(0,0,1).addScaledVector(armDir,-armDir.z).normalize()
+  const bowFwd=new T.Vector3().crossVectors(armDir,bowUp).normalize()
+  const bowSide=new T.Vector3().crossVectors(bowUp,bowFwd).normalize()
+  const bowWorldPos=wPos.clone().addScaledVector(armDir,0.055)
+  const bowWorldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(bowSide,bowUp,bowFwd))
+  const lhWorldQuat=leftHand.getWorldQuaternion(new T.Quaternion())
+  leftHandSocket.position.copy(leftHand.worldToLocal(bowWorldPos))
+  leftHandSocket.quaternion.copy(lhWorldQuat.invert().multiply(bowWorldQuat))
+  leftHand.add(leftHandSocket)
+ }
  const from=vector(),to=vector(),wrist=vector()
  const rotation=new T.Quaternion(),inverseParent=new T.Matrix4(),correction=new T.Quaternion()
  const hasNativeMeshy=Boolean(actions.combat_idle)
@@ -197,7 +232,7 @@ export function actor(source,h){
   rightLeg:m.getObjectByName('mixamorigRightUpLeg')||m.getObjectByName('RightUpLeg'),
   spine:m.getObjectByName('mixamorigSpine1')||m.getObjectByName('mixamorigSpine')||m.getObjectByName('Spine')
  }
- return {g,m,play,hand,handSocket,bones,animState}
+ return {g,m,play,hand,handSocket,leftForeArm,leftHand,leftArmSocket,leftHandSocket,bones,animState}
 }
 
 // Helper: build dynamic distance-culled InstancedMesh groups from a GLB asset
@@ -719,7 +754,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const nearThreat=n<4||enemies.some(e=>e.hp>0&&dist(e,p)<12)
   const heroWielding=Boolean(nearThreat||p.weaponTime>0||p.swing>0||p.guard>0)
   drawActor(lead,p,dt,isSquire,heroWielding)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding,s.gear?.offhand||null)
   heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   tools(p,s)
   for(const [pool,wolf] of [[foes,false],[wolves,true]]){

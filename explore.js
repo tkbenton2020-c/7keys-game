@@ -39,7 +39,10 @@ function animateAction(dt){
 }
 import {icon,supplies} from './inventory.js'
 import {options,gearArt,equipment,slots,owned,loadGear,wear,dress} from './gear.js'
-import {WEAPON_STATS} from './weapon3d.js'
+import * as T from './vendor/three.module.js'
+import {actor,asset} from './view.js'
+import {WEAPON_STATS,createHeroWeapon} from './weapon3d.js'
+import {createHeroGear} from './gear3d.js'
 import {caches,restore,refresh,nearby,smash} from './loot.js'
 import {quests,area,titles,encounter,collect,localGoal} from './regions.js'
 import {evidence,chimes,correct} from './mystery.js'
@@ -68,7 +71,11 @@ const $=id=>document.getElementById(id),canvas=$('world'),fx=$('fx'),ctx=fx.getC
 const sources={faceaaron:'art/faceaaron.webp',faceed:'art/faceed.webp',facemel:'art/facemel.webp',facecharli:'art/facecharli.webp',facegrokthar:'art/facegrokthar.webp'}
 const statNames=['Might','Aim','Arcana','Vigor','Guard','Swiftness']
 const effects=['Melee damage','Critical hits and future bow damage','Spell power once you learn magic','Maximum health','Damage resistance','Movement speed']
-let stats=[4,2,1,4,2,3],saveKey=farmVisit?'leach.farm-visit.1':'leach.explore.1',saved,saveOK=true
+let stats=[4,2,1,4,2,3],saveKey=farmVisit?'leach.farm-visit.1':'leach.explore.1',saved,saveOK=true,practiceMode=false,prePracticeSave=null
+function setPracticeMode(on){
+ practiceMode=!!on
+ const badge=$('practiceBadge');if(badge)badge.hidden=!practiceMode
+}
 const goals=[
  'Step up to the red target and strike','Brace against the dummy','Evade sideways with the stick','Land three blows on the dummy',
  'Follow the road north to the fork','Find Mel on the farmhouse porch','Find water west of the farmhouse','Carry water to the east barn','Pull hay clear on the barn’s east side','Salvage tools from the cart south of the hay',
@@ -94,7 +101,7 @@ function goal(){
  return s.step===16?s.drop:spots[s.step]
 }
 const hasRing=id=>s.gear.ring1===id||s.gear.ring2===id
-const maxHP=()=>100+(s.gear.head==='cap'?5:0)+(s.gear.legs==='pants'?4:0)+(s.gear.neck==='locket'?8:0)+(hasRing('copperRing')?4:0)+(hasRing('tollRing')?8:0)+(s.gear.chest==='jerkin'?10:0)+(s.gear.pin==='watch'?12:0)+12*(s.stats[3]-1)
+const maxHP=()=>100+(s.gear.head==='cap'?5:0)+(s.gear.legs==='pants'?4:0)+(s.gear.neck==='locket'?8:0)+(hasRing('copperRing')?4:0)+(hasRing('tollRing')?8:0)+(s.gear.chest==='jerkin'?10:0)+(s.gear.pin==='watch'?12:0)+(s.gear.offhand==='grandyShield'?6:0)+12*(s.stats[3]-1)
 const foeHP=()=>Math.round(72*[.7,1,1.4,1.8][s.level])
 const foeDamage=()=>Math.round(18*[.7,1,1.3,1.6][s.level]*(1-.008*s.stats[4]))
 const difficulty=()=>['Squire','Knight','Warrior','Hero'][s.level]
@@ -114,6 +121,7 @@ function snapshotState(){
  return JSON.parse(JSON.stringify(s))
 }
 function save(){
+ if(practiceMode)return
  saved=snapshotState()
  try{localStorage.setItem(saveKey,JSON.stringify(saved))}catch{saveOK=false}
 }
@@ -130,9 +138,19 @@ function describeSave(data){
  const stage=inChapter(data)?'Ch.1 · Stage '+(data.chapter1?.stage??0)+' / 18':'Prologue · Step '+(data.step??0)+' / 22'
  return {zone,diff,stage,time:formatSavedAt(data.savedAt)}
 }
-async function loadState(data){
+async function returnToMainSave(){
+ if(loading)return
+ const main=readSlot(saveKey)||prePracticeSave
+ setPracticeMode(false)
+ prePracticeSave=null
+ if(!main){closeCard();toast('No main save found yet.',2.5);return}
+ await loadState(main,{practice:false})
+ toast('Returned to Main Save',2.5)
+}
+async function loadState(data,opts={}){
  if(!data||loading)return
  closeCard()
+ if(!opts.practice)setPracticeMode(false)
  const nextData=JSON.parse(JSON.stringify(data))
  nextData.trails??={yard:{ids:[]},farm:{ids:[]}}
  loadGear(nextData)
@@ -143,7 +161,7 @@ async function loadState(data){
  const pos=safePosition(s.pos)||{x:0,z:160}
  p={...state(),...pos,hp:inChapter(s)&&Number.isFinite(s.chapter1HP)?clamp(s.chapter1HP,1,maxHP()):maxHP()}
  const targetKey=area(p)
- save()
+ if(!opts.practice&&!practiceMode)save()
  if(!world||world.key!==targetKey){
   await crossing(targetKey)
  }else{
@@ -178,12 +196,12 @@ function buildJumpPreset(id){
   chapter1:{stage:6,zone:'hogback',mel:true,foxDone:true,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate'],bhSeen:['bhGate'],roadEntered:true,bhEntered:false,travisFight1:false,travisBrawl:false,active:null,m25:true}
  }
  if(id==='explore-brokenhills')return {
-  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'cudgel',feet:'boots',chest:'apron'},owned:['stick','cudgel','boots','apron'],
+  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'apron'},owned:['stick','cudgel','longsword','grandyShield','boots','apron'],
   pos:{x:0,z:477.5},visited:['yard','farm','hogback','brokenhills'],
   chapter1:{stage:13,zone:'brokenhills',mel:true,foxDone:true,rescued:true,loot:true,secret:false,scouts:[0,1],bhFoes:[],seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate'],roadEntered:true,bhEntered:true,travisFight1:true,wagonBraced:true,active:null,m25:true}
  }
  if(id==='brokenhills-camp')return {
-  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'cudgel',feet:'boots',chest:'apron'},owned:['stick','cudgel','boots','apron'],
+  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'apron'},owned:['stick','cudgel','longsword','grandyShield','boots','apron'],
   pos:{x:-2,z:506},visited:['yard','farm','hogback','brokenhills'],
   chapter1:{stage:13,zone:'brokenhills',mel:true,foxDone:true,rescued:true,loot:true,secret:false,scouts:[0,1],bhFoes:[],seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate','overlook'],roadEntered:true,bhEntered:true,travisFight1:true,wagonBraced:true,active:null,m25:true}
  }
@@ -206,9 +224,13 @@ function buildJumpPreset(id){
 }
 async function jumpToScene(id,label){
  if(loading)return
+ if(!practiceMode){
+  prePracticeSave=readSlot(saveKey)||(s?snapshotState():null)
+ }
+ setPracticeMode(true)
  const preset=buildJumpPreset(id)
  trialHits=0;spar=wave(60)
- await loadState(preset)
+ await loadState(preset,{practice:true})
  if(id==='birch'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
  else if(id==='wagon'){rig.yaw=Math.PI*.82;rig.zoom=.9;p.dir=-.6}
  else if(id==='scouts'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=.3}
@@ -219,7 +241,7 @@ async function jumpToScene(id,label){
  else if(id==='explore-brokenhills'||id==='brokenhills-camp'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
  else{rig.yaw=0;rig.zoom=.76;p.dir=Math.PI}
  world?.render(p,s,s.step<4?[]:foes(),0,0,bearing())
- toast('Jumped · '+label,2.5)
+ toast('Practice Mode · '+label+' (Main save protected)',2.8)
 }
 function sceneJumpMenu(){
  if(p?.perform)return
@@ -400,6 +422,7 @@ async function crossing(forcedKey){
 }
 async function start(data){
  if(loading)return
+ setPracticeMode(false)
  try{audio??=new AudioContext();audio.resume()}catch{}
  loading=true
  let button=$(data===saved?'resume':$('setup').hidden?'resume':'begin')
@@ -457,7 +480,7 @@ $('veil').onclick=e=>{
  downOutside=false
  if(tap)outside?.()
 }
-function closeCard(){outside=null;$('card').classList.remove('travel');$('veil').hidden=true;release()}
+function closeCard(){stopDollPreview();outside=null;$('card').classList.remove('travel');$('veil').hidden=true;release()}
 function toast(msg,time=2){$('feedback').textContent=msg;toastTime=time}
 function card(title,body,note,buttons=[['Continue',closeCard]]){
  outside=null;downOutside=false
@@ -471,8 +494,12 @@ function card(title,body,note,buttons=[['Continue',closeCard]]){
 }
 function pause(){
  if(p?.perform)return
- if(!danger())save()
- card('At rest',task(),saveOK?'Autosave runs at each objective, or use Save & Load for manual slots.':'Storage unavailable. Progress lasts until this tab closes.',[['Resume',closeCard],['Save & Load',saveLoadMenu],['Scene Jump',sceneJumpMenu],['Face north',()=>{rig.yaw=0;rig.zoom=.76;closeCard()}],[s.raised?'Lower controls':'Raise controls',()=>{s.raised=!s.raised;$('hud').classList.toggle('raised',s.raised);save();closeCard()}],['Task book',tasks],[muted?'Sound on':'Mute',()=>{muted=!muted;pause()}],['Title',home]])
+ if(!danger()&&!practiceMode)save()
+ const note=practiceMode?'Practice Mode · Main autosave is protected and will not be overwritten.':(saveOK?'Autosave runs at each objective, or use Save & Load for manual slots.':'Storage unavailable. Progress lasts until this tab closes.')
+ const btns=[['Resume',closeCard]]
+ if(practiceMode)btns.push(['Return to Main Save',returnToMainSave])
+ btns.push(['Save & Load',saveLoadMenu],['Scene Jump',sceneJumpMenu],['Face north',()=>{rig.yaw=0;rig.zoom=.76;closeCard()}],[s.raised?'Lower controls':'Raise controls',()=>{s.raised=!s.raised;$('hud').classList.toggle('raised',s.raised);save();closeCard()}],['Task book',tasks],[muted?'Sound on':'Mute',()=>{muted=!muted;pause()}],['Title',home])
+ card(practiceMode?'At rest · Practice Mode':'At rest',task(),note,btns)
 }
 $('compass').onclick=()=>{rig.yaw=0;toast('Facing north',1)}
 $('pause').onclick=pause
@@ -598,12 +625,13 @@ function healing(key,used=false){
 const gearFx={
  cap:{hp:5},pants:{hp:4},locket:{hp:8},copperRing:{hp:4},tollRing:{melee:12,hp:8},watch:{hp:12},
  gloves:{melee:5},band:{melee:6},cudgel:{weapon:45},longsword:{weapon:85},tideBlade:{weapon:105},raiderCleaver:{weapon:125},
- apron:{resist:15},jerkin:{resist:25,hp:10},boots:{speed:10}
+ apron:{resist:15},jerkin:{resist:25,hp:10},boots:{speed:10},
+ grandyShield:{block:70,hp:6},militiaBuckler:{block:65,melee:4},huntersBow:{crit:10}
 }
 const itemRarities={
  tideBlade:'epic',raiderCleaver:'epic',tollRing:'epic',
- longsword:'rare',jerkin:'rare',locket:'rare',watch:'rare',melBow:'rare',
- cudgel:'uncommon',apron:'uncommon',boots:'uncommon',cap:'uncommon',band:'uncommon',pie:'uncommon'
+ longsword:'rare',jerkin:'rare',locket:'rare',watch:'rare',melBow:'rare',grandyShield:'rare',huntersBow:'rare',
+ cudgel:'uncommon',apron:'uncommon',boots:'uncommon',cap:'uncommon',band:'uncommon',pie:'uncommon',militiaBuckler:'uncommon'
 }
 const rarityLabel={common:'Common',uncommon:'Uncommon',rare:'Rare',epic:'Epic'}
 const itemRarity=id=>itemRarities[id]||'common'
@@ -639,6 +667,8 @@ function statProfile(id){
  }
  if(fx.weapon)out.push({k:'weapon',label:'Weapon',v:fx.weapon,txt:'+'+fx.weapon+'%',better:1,suffix:'%'})
  if(fx.melee)out.push({k:'melee',label:'Melee',v:fx.melee,txt:'+'+fx.melee+'%',better:1,suffix:'%'})
+ if(fx.block)out.push({k:'block',label:'Block',v:fx.block,txt:'−'+fx.block+'% dmg',better:1,suffix:'%'})
+ if(fx.crit)out.push({k:'crit',label:'Crit',v:fx.crit,txt:'+'+fx.crit+'%',better:1,suffix:'%'})
  if(fx.resist)out.push({k:'resist',label:'Armor',v:fx.resist,txt:'−'+fx.resist+'% dmg',better:1,suffix:'%'})
  if(fx.hp)out.push({k:'hp',label:'Max HP',v:fx.hp,txt:'+'+fx.hp,better:1,suffix:''})
  if(fx.speed)out.push({k:'walk',label:'Speed',v:fx.speed,txt:'+'+fx.speed+'%',better:1,suffix:'%'})
@@ -649,6 +679,7 @@ function shortStat(id){
  if(!pr.length)return ''
  const a=pr[0]
  if(a.k==='dmg')return a.txt
+ if(a.k==='block')return '−'+a.v+'%'
  if(a.k==='resist')return '−'+a.v+'%'
  if(a.k==='hp')return '+'+a.v+' HP'
  return a.txt
@@ -765,6 +796,158 @@ function compareStripHTML(sel,spare,itemMap){
  const vsNote=curReal===id?'Currently worn':'VS WORN: '+curName
  return '<div class="dcmp-head"><div class="dcmp-ico rar-'+rar+'">'+gearArt(id)+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-'+rar+'">'+equipment[id][0]+'</b><span class="dcmp-tag">'+slots[slot][0]+'</span><span class="dcmp-vs">'+vsNote+'</span></div><div class="dcmp-chips">'+statChipsHTML(id,curReal)+'</div></div></div>'
 }
+
+// ---- Mobile 33: Live Rotating 3D Hero Preview inside Diablo Paper-Doll (0 extra WebGL contexts!) ----
+let dollPreviewActive = false, dollRaf = 0, dollYaw = 0.28, dollDragging = false, dollDragX = 0
+let dollCache = null // { heroKey, scene, camera, rt, pixels, hero, gear3d, weapon3d, plinth, w, h }
+
+function stopDollPreview() {
+ dollPreviewActive = false
+ if (dollRaf) { cancelAnimationFrame(dollRaf); dollRaf = 0 }
+}
+
+async function ensureDollCache(heroKey) {
+ if (dollCache && dollCache.heroKey === heroKey) return dollCache
+ if (dollCache) {
+  dollCache.rt?.dispose()
+  dollCache.scene?.clear()
+  dollCache = null
+ }
+ const w = 256, h = 300
+ const src = await asset(heroKey)
+ const sc = new T.Scene()
+ sc.add(new T.HemisphereLight(0xfff4e0, 0x56483b, 1.85))
+ const keyLight = new T.DirectionalLight(0xfff0d4, 3.4)
+ keyLight.position.set(2.0, 3.0, 3.6)
+ sc.add(keyLight)
+ const rimLight = new T.DirectionalLight(0x9ac8f4, 1.9)
+ rimLight.position.set(-2.6, 2.6, -2.2)
+ sc.add(rimLight)
+ const fillLight = new T.DirectionalLight(0xffe0b8, 1.65)
+ fillLight.position.set(-1.8, 1.6, 3.2)
+ sc.add(fillLight)
+
+ // Forged stone & bronze turntable plinth under hero's boots
+ const plinth = new T.Group()
+ const baseDisk = new T.Mesh(
+  new T.CylinderGeometry(0.64, 0.72, 0.08, 24),
+  new T.MeshStandardMaterial({ color: 0x26221e, roughness: 0.78, metalness: 0.25 })
+ )
+ baseDisk.position.y = -0.04
+ const trimRing = new T.Mesh(
+  new T.TorusGeometry(0.66, 0.018, 8, 28),
+  new T.MeshStandardMaterial({ color: 0xc99c4a, roughness: 0.38, metalness: 0.65 })
+ )
+ trimRing.rotation.x = Math.PI / 2
+ trimRing.position.y = -0.004
+ plinth.add(baseDisk, trimRing)
+ sc.add(plinth)
+
+ const hero = actor(src, 1.76)
+ sc.add(hero.g)
+ const gear3d = createHeroGear(hero)
+ const weapon3d = createHeroWeapon(sc)
+
+ const cam = new T.PerspectiveCamera(35, w / h, 0.1, 20)
+ cam.position.set(0, 0.98, 2.95)
+ cam.lookAt(0, 0.88, 0)
+
+ const rt = new T.WebGLRenderTarget(w, h, {
+  minFilter: T.LinearFilter,
+  magFilter: T.LinearFilter,
+  format: T.RGBAFormat,
+  type: T.UnsignedByteType,
+  depthBuffer: true
+ })
+ const pixels = new Uint8Array(w * h * 4)
+ dollCache = { heroKey, scene: sc, camera: cam, rt, pixels, hero, gear3d, weapon3d, plinth, w, h }
+ return dollCache
+}
+
+function startDollPreview(stageEl, canvasEl) {
+ stopDollPreview()
+ if (!canvasEl || !world?.renderer?.isWebGLRenderer) return
+ dollPreviewActive = true
+ const ctx2d = canvasEl.getContext('2d')
+ if (!ctx2d) return
+
+ // Touch/mouse horizontal 360° drag rotation
+ stageEl.onpointerdown = e => {
+  if (e.button !== undefined && e.button > 0) return
+  dollDragging = true
+  dollDragX = e.clientX
+  stageEl.classList.add('dragging')
+  try { stageEl.setPointerCapture(e.pointerId) } catch {}
+ }
+ stageEl.onpointermove = e => {
+  if (!dollDragging) return
+  const dx = e.clientX - dollDragX
+  dollDragX = e.clientX
+  dollYaw += dx * 0.014
+ }
+ const endDrag = () => { dollDragging = false; stageEl.classList.remove('dragging') }
+ stageEl.onpointerup = endDrag
+ stageEl.onpointercancel = endDrag
+
+ const heroKey = s.hero || 'male'
+ let lastT = performance.now()
+ let imgData = null
+ const savedClearCol = new T.Color()
+
+ ensureDollCache(heroKey).then(cache => {
+  if (!dollPreviewActive || !canvasEl.isConnected) return
+  if (canvasEl.width !== cache.w || canvasEl.height !== cache.h) {
+   canvasEl.width = cache.w; canvasEl.height = cache.h
+  }
+  imgData = ctx2d.createImageData(cache.w, cache.h)
+  const fakeP = { x: 0, z: 0, dir: dollYaw, weaponTime: 1, swing: 0, guard: 0, perform: null }
+
+  function tick(now) {
+   if (!dollPreviewActive || !canvasEl.isConnected || !world?.renderer?.isWebGLRenderer) {
+    dollRaf = 0
+    return
+   }
+   const dt = Math.min(0.05, Math.max(0.001, (now - lastT) * 0.001))
+   lastT = now
+   if (!dollDragging) dollYaw += dt * 0.36
+
+   cache.hero.g.rotation.y = dollYaw
+   cache.plinth.rotation.y = dollYaw
+   fakeP.dir = dollYaw
+   cache.hero.play('idle', dt, null, true)
+   cache.gear3d.update(s.gear, { hasBow: Boolean(s.chapter1?.mel) })
+   cache.weapon3d.update(cache.hero, fakeP, dt, s.gear?.hand || 'stick', 0, true, s.gear?.offhand || null)
+
+   const r = world.renderer
+   const prevTarget = r.getRenderTarget()
+   r.getClearColor(savedClearCol)
+   const prevAlpha = r.getClearAlpha()
+   const prevAutoClear = r.autoClear
+   r.autoClear = true
+   r.setRenderTarget(cache.rt)
+   r.setClearColor(0x000000, 0)
+   r.clear(true, true, false)
+   r.render(cache.scene, cache.camera)
+   r.readRenderTargetPixels(cache.rt, 0, 0, cache.w, cache.h, cache.pixels)
+   r.setRenderTarget(prevTarget)
+   r.setClearColor(savedClearCol, prevAlpha)
+   r.autoClear = prevAutoClear
+
+   // Flip WebGL bottom-up rows into 2D canvas top-down ImageData
+   const rowBytes = cache.w * 4
+   const src = cache.pixels, dst = imgData.data
+   for (let y = 0; y < cache.h; y++) {
+    const srcOff = (cache.h - 1 - y) * rowBytes
+    const dstOff = y * rowBytes
+    dst.set(src.subarray(srcOff, srcOff + rowBytes), dstOff)
+   }
+   ctx2d.putImageData(imgData, 0, 0)
+   dollRaf = requestAnimationFrame(tick)
+  }
+  dollRaf = requestAnimationFrame(tick)
+ }).catch(err => console.warn('[dollPreview]', err))
+}
+
 function silhouetteSVG(hero){
  const female=hero==='female'
  return female
@@ -889,9 +1072,8 @@ function journal(showGear=false){
  }
  bag.append(grid)
 
- // ---- RIGHT PANEL: DIABLO PAPER-DOLL CUTOUT ----
+ // ---- RIGHT PANEL: DIABLO PAPER-DOLL WITH LIVE 3D HERO ----
  const eq=document.createElement('section');eq.className='eqpanel dbag-right-doll';eq.dataset.panel='equipped'
- eq.innerHTML=silhouetteSVG(s.hero)
  const doll=document.createElement('div');doll.className='doll-grid'
 
  function makeSlotBtn(slot,areaClass,tall=false){
@@ -908,12 +1090,21 @@ function journal(showGear=false){
   return b
  }
 
- // Top row: Neck, Head, Pin/Badge
- doll.append(makeSlotBtn('neck','da-neck'))
+ // Left & Right side columns + Center Live 3D Hero Turntable Stage
  doll.append(makeSlotBtn('head','da-head'))
+ doll.append(makeSlotBtn('chest','da-chest'))
+ doll.append(makeSlotBtn('neck','da-neck'))
  doll.append(makeSlotBtn('pin','da-pin'))
 
- // Left tall weapon box with I | II swap toggle
+ // Center 3x3 Live Rotating 3D Hero Stage (updates live on equip/unequip/swap, drag 360°)
+ const stageEl=document.createElement('div');stageEl.className='doll-stage da-hero'
+ stageEl.setAttribute('aria-label','Live 3D Hero Preview — drag horizontally to rotate')
+ const heroCanvas=document.createElement('canvas');heroCanvas.className='doll-3d-canvas';heroCanvas.width=256;heroCanvas.height=300
+ const dragHint=document.createElement('span');dragHint.className='doll-drag-hint';dragHint.textContent='↻ Drag 360°'
+ stageEl.append(heroCanvas,dragHint)
+ doll.append(stageEl)
+
+ // Left weapon box with I | II swap toggle
  const wepWrap=document.createElement('div');wepWrap.className='dwep-wrap da-hand'
  const wepBar=document.createElement('div');wepBar.className='dwep-swap'
  for(const [num,rom] of [[1,'I'],[2,'II']]){
@@ -925,28 +1116,28 @@ function journal(showGear=false){
  wepWrap.append(wepBar,makeSlotBtn('hand','dwep-slot',true))
  doll.append(wepWrap)
 
- // Center tall torso box: Body / Armor
- doll.append(makeSlotBtn('chest','da-chest',true))
-
- // Right tall offhand box with I | II swap toggle (Ranged / Magic)
+ // Right Off-Hand box with I | II toggle (I = Equippable Shield / Bow, II = Companion / Relic)
  const offWrap=document.createElement('div');offWrap.className='dwep-wrap da-off'
  const offBar=document.createElement('div');offBar.className='dwep-swap'
  for(const [num,rom] of [[1,'I'],[2,'II']]){
   const sw=document.createElement('button');sw.type='button';sw.className='dswap'+(offhandTab===num?' active':'')
   sw.textContent=rom;sw.dataset.oset=String(num)
-  sw.onclick=e=>{e.stopPropagation();offhandTab=num;bagSel={kind:'offhand',tab:num};journal(showGear)}
+  sw.onclick=e=>{e.stopPropagation();offhandTab=num;bagSel=num===1?{kind:'worn',slot:'offhand'}:{kind:'offhand',tab:2};journal(showGear)}
   offBar.append(sw)
  }
- const offBtn=document.createElement('button');offBtn.type='button'
- const hasMel=Boolean(s.chapter1?.mel),hasKeys=Boolean(s.chapter1?.ringOfKeys)
- const offActive=(offhandTab===1&&hasMel)||(offhandTab===2&&hasKeys)
- const offRar=offhandTab===1?(hasMel?'rare':'empty'):(hasKeys?'epic':'empty')
- offBtn.className='dslot dwep-slot tall rar-'+offRar+(bagSel?.kind==='offhand'?' sel':'')
- offBtn.innerHTML=offhandTab===1
-  ?'<small>Ranged</small>'+(hasMel?icon('melBow')+'<span class="dslot-name">Mel’s Bow</span>':'<span class="eqempty">—</span><span class="dslot-name">Call-in</span>')
-  :'<small>Magic</small>'+(hasKeys?icon('watch')+'<span class="dslot-name">Key Ring</span>':'<span class="eqempty">—</span><span class="dslot-name">Focus</span>')
- offBtn.onclick=()=>{bagSel={kind:'offhand',tab:offhandTab};journal(showGear)}
- offWrap.append(offBar,offBtn)
+ if(offhandTab===1){
+  offWrap.append(offBar,makeSlotBtn('offhand','dwep-slot',true))
+ }else{
+  const offBtn=document.createElement('button');offBtn.type='button'
+  const hasMel=Boolean(s.chapter1?.mel),hasKeys=Boolean(s.chapter1?.ringOfKeys)
+  const offRar=hasKeys?'epic':(hasMel?'rare':'empty')
+  offBtn.className='dslot dwep-slot tall rar-'+offRar+(bagSel?.kind==='offhand'?' sel':'')
+  offBtn.innerHTML=hasKeys
+   ?'<small>Relic</small>'+icon('watch')+'<span class="dslot-name">Key Ring</span>'
+   :'<small>Ally</small>'+(hasMel?icon('melBow')+'<span class="dslot-name">Mel’s Bow</span>':'<span class="eqempty">—</span><span class="dslot-name">Focus</span>')
+  offBtn.onclick=()=>{bagSel={kind:'offhand',tab:hasKeys?2:1};journal(showGear)}
+  offWrap.append(offBar,offBtn)
+ }
  doll.append(offWrap)
 
  // Lower row: Hands, Ring 1, Legs, Ring 2, Feet
@@ -976,7 +1167,7 @@ function journal(showGear=false){
   if(bagSel?.kind==='bag')grid.querySelector('.baggear[data-gear="'+first+'"]')?.classList.add('sel')
  }
 
- renderCompare();renderActs()
+ renderCompare();renderActs();startDollPreview(stageEl,heroCanvas)
  function showCompare(sel){const c=$('cmppanel');if(!c)return;(c.querySelector('.cmpbody')||c).innerHTML=compareStripHTML(sel,spare,itemMap)}
  function renderCompare(){showCompare(bagSel)}
  function renderActs(){
@@ -1492,7 +1683,8 @@ function update(dt){
   for(const a of [...wild,...enemies])if(a.wake){Object.assign(a,state(),a.home||{x:-109,z:-165},{wake:false})}
   p.swing=0
  }
- p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.secrets?.includes('watchman')?.10:0)
+ p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.gear.offhand==='militiaBuckler'?.04:0)+(s.secrets?.includes('watchman')?.10:0)
+ p.shield=s.gear.offhand==='grandyShield'?.70:s.gear.offhand==='militiaBuckler'?.65:0
  p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
@@ -1838,7 +2030,8 @@ function chapterUpdate(dt){
  else if(onRoad)patrol(roadFoes,p,dt,clock)
  else{wander(dt,p);refresh(s,p);patrol(wild,p,dt,clock)}
  p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
- p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.secrets?.includes('watchman')?.10:0)
+ p.shield=s.gear.offhand==='grandyShield'?.70:s.gear.offhand==='militiaBuckler'?.65:0
+ p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.gear.offhand==='militiaBuckler'?.04:0)+(s.secrets?.includes('watchman')?.10:0)
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
  if(!roadOrBH&&pending&&p.hit){const a=smash(s,p);if(a){world.burst(a);save();toast(a.reward)}}
@@ -2093,5 +2286,5 @@ function frame(now){
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();window.__showErrorToast?.('Graphics paused. Reload this page to resume from your last objective.')})
 home();requestAnimationFrame(frame)
 // Test/debug access for automated phone-size verification (read-only helpers).
-window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},rig,move,free,zones,exploredPercent,revealAround,perimeterState,SECRETS,openSecret,nearbySecret,openMap,showGear:()=>$('pack').click(),attack,guard,crossing,save}
+window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},get practiceMode(){return practiceMode},get dollPreviewActive(){return dollPreviewActive},get dollYaw(){return dollYaw},setDollYaw:(y)=>{dollYaw=y},jumpToScene,returnToMainSave,equipFromBag,unequipSlot,rig,move,free,zones,exploredPercent,revealAround,perimeterState,SECRETS,openSecret,nearbySecret,openMap,showGear:()=>$('pack').click(),attack,guard,crossing,save}
 if((params.get('region')==='hogback'&&saved?.chapter1?.stage>=6&&!lightMode)||(params.get('region')==='chapter1'&&saved?.chapter1))start(structuredClone(saved))
