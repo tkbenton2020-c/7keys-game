@@ -344,10 +344,11 @@ export async function create(canvas,hero,progress,key='yard',previous){
  }
 
  // Chapter 1 coop + bait bundle + fox
- let coop,coopGate,coopBoard,fox,baitBundle
+ let coop,coopGate,coopBoard,fox,baitBundle,coopWall
  if(!yard){
   const M=getDetailMaterials(),B=makeTexBuilder();coop=new T.Group();scene.add(coop);place(coop,-25.2,-43.9)
-  obstacle(-25.2,-43.9,3.1,2.4)
+  // Mobile 24: the coop is only drawn during Chapter 1 (coop.visible=!!s.chapter1); keep its collider in sync so the prologue never hits an invisible coop.
+  coopWall=obstacle(-25.2,-43.9,3.1,2.4)
   B.box(M.barn,1.2,2.6,1.55,1.75,0,.95,0)
   B.box(M.shingle,1.2,1.8,.17,2.2,-.68,1.99,0,0,0,.43);B.box(M.shingle,1.2,1.8,.17,2.2,.68,1.99,0,0,0,-.43)
   for(const x of [-1.3,1.3])B.box(M.timber,.7,.17,1.85,.18,x,.9,.9)
@@ -564,6 +565,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   if(coop){
    const c=s.chapter1;coop.visible=!!c
+   if(coopWall)coopWall.enabled=!!c
    coopGate.rotation.y=c&&c.stage>=4?0:Math.PI/2
    coopBoard.position.set(c&&c.stage>=1?0:-1.9,c&&c.stage>=1?.62:.15,c&&c.stage>=1?1.02:1.35);coopBoard.rotation.z=c&&c.stage>=1?0:.32
    baitBundle.visible=!!c&&c.stage===3

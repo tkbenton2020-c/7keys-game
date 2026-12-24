@@ -433,3 +433,102 @@
  #card.jumps .jump-btn strong{font-size:13.5px}
  #card.jumps .jump-btn small{font-size:11px}
 }
+
+/* ---- Mobile 24: Bag + Equipment side by side ---- */
+#card.bag.gearpack{width:min(830px,98vw);max-width:98vw;max-height:96dvh;padding:8px 10px;overflow:auto}
+#card.bag.gearpack h2{font-size:19px;margin:0 0 4px}
+#card.bag.gearpack>p{display:none}
+.gearlayout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.95fr) minmax(0,1fr);gap:7px;align-items:stretch;text-align:left}
+.eqpanel,.cmppanel,.bagpanel{border:1px solid #cfab6455;border-radius:9px;padding:5px;background:#07181dcc;min-width:0}
+.eqpanel h3,.bagpanel h3{margin:0 0 4px;font:bold 14px Georgia;color:#f3d391;text-align:center}
+.eqgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#card .eqslot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;margin:0;padding:2px;min-height:52px;width:100%;font:600 10.5px/1.05 system-ui;color:#f4e6c8;background:#0a1d24;border:1px solid #6d5a36;border-radius:7px;overflow:hidden}
+#card .eqslot small{font:600 9.5px system-ui;color:#e7c486}
+#card .eqslot .relic,#card .eqslot .itemart{width:30px;height:26px;object-fit:contain;border:0;border-radius:3px;margin:0}
+#card .eqslot span{max-width:100%;overflow-wrap:anywhere;text-align:center}
+.eqempty{color:#7f9490;font-size:14px;line-height:26px;height:26px}
+#card .eqslot.sel,#card .baggear.sel{border-color:#ffe19c;box-shadow:0 0 0 2px #ffe19c88}
+#card .eqslot.droptarget{border:2px dashed #8cf0a8;background:#10331f;box-shadow:0 0 10px #7cf29a88}
+#card .eqslot.dropover{background:#1d5a33;border-color:#ffe19c}
+.droptag{position:absolute;left:0;right:0;bottom:0;font:700 8.5px system-ui;font-style:normal;background:#2f9d55;color:#fff;padding:1px 0;text-align:center}
+#card .eqslot.dragging,#card .baggear.dragging{opacity:.45}
+.baggrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-content:start;max-height:52dvh;overflow:auto}
+.baggrid h4{grid-column:1/-1;margin:4px 0 0;font:600 11px system-ui;color:#cdbb95}
+#card .baggear,#card .bagitem{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;margin:0;padding:3px 2px;min-height:62px;width:100%;font:600 11px/1.05 system-ui;color:#f4e6c8;background:radial-gradient(ellipse at top,#355448,#0a1d24 85%);border:1px solid #6d5a36;border-radius:8px}
+#card .baggear .relic,#card .baggear .itemart,#card .bagitem .itemart,#card .bagitem img{width:38px;height:32px;object-fit:contain;border:0;border-radius:3px;margin:0}
+#card .baggear b,#card .bagitem b{font:600 9.5px system-ui;color:#e7c486}
+#card .baggear span,#card .bagitem span{overflow-wrap:anywhere;text-align:center}
+.bagnone{grid-column:1/-1;font:12px system-ui;color:#b9c7c3;text-align:center;padding:8px 2px}
+.cmppanel{display:flex;flex-direction:column;justify-content:center;background:#0b1f1bcc}
+.cmphd{font:bold 13px Georgia;color:#f3d391;text-align:center;margin-bottom:4px}
+.cmprow{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.cmpside{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;padding:3px;border-radius:6px;background:#061519;min-width:0}
+.cmpside small{font:600 9.5px system-ui;color:#cdbb95;text-transform:uppercase;letter-spacing:.04em}
+.cmpside b{font:bold 11.5px/1.1 Georgia;color:#fff1cf;overflow-wrap:anywhere}
+.cmpside i{font:600 10px/1.15 system-ui;color:#d9c9a4;font-style:normal}
+.cmpart .relic,.cmpart .itemart,.cmpart img{width:44px;height:38px;object-fit:contain;border:0;border-radius:3px;margin:0}
+.cmpempty{color:#7f9490;font-size:20px}
+.cmpdelta{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;margin-top:2px}
+.cmp{font:700 12px/1.2 system-ui;text-align:center;padding:3px 4px;border-radius:5px}
+.cmp.up{color:#9dffb8;background:#0f3a22}
+.cmp.down{color:#ff9d92;background:#431613}
+.cmp.same{color:#e8dcc0;background:#1a2628}
+.cmp small{font-weight:600;opacity:.85}
+.gearacts{display:flex;gap:6px;justify-content:center;margin:5px 0 0;min-height:0}
+#card.gearpack .gearacts button{margin:0;min-height:38px;padding:4px 14px;font:bold 14px Georgia;width:auto}
+#card.gearpack>button{margin:5px 0 0;min-height:38px;padding:4px 14px}
+#card.gearpack .companion-strip{margin:5px 0 0;padding:4px 8px}
+#card.gearpack .companion-strip img{width:30px!important;height:30px!important}
+.gearghost{position:fixed;left:0;top:0;z-index:99;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;background:#0d2a2ef2;border:2px solid #ffe19c;border-radius:8px;color:#fff1cf;font:bold 11px Georgia;box-shadow:0 6px 18px #000a;opacity:.95}
+.gearghost .relic,.gearghost .itemart,.gearghost img{width:44px;height:38px;object-fit:contain;border:0;margin:0}
+.baggear,.eqslot{touch-action:none}
+@media (orientation:portrait){
+ #card.bag.gearpack{width:98vw;padding:8px 6px}
+ .gearlayout{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:'eq bag' 'cmp cmp';gap:5px}
+ .eqpanel{grid-area:eq}.bagpanel{grid-area:bag}.cmppanel{grid-area:cmp}
+ .eqgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+ #card .eqslot{min-height:46px;font-size:10px}
+ #card .eqslot .relic,#card .eqslot .itemart{width:26px;height:22px}
+ .baggrid{grid-template-columns:1fr;max-height:44dvh}
+ .cmprow{grid-template-columns:1fr 1.2fr 1fr;align-items:center}
+ .cmpdelta{grid-column:auto;grid-row:1;order:2;margin:0}
+ .cmpside:first-child{order:1}.cmpside:last-child{order:3}
+}
+@media (orientation:landscape) and (max-height:430px){
+ .baggrid{max-height:calc(100dvh - 120px)}
+ .eqgrid{gap:3px}
+}
+
+/* Mobile 24: keep Equip / Close bag on screen in landscape phones */
+@media (orientation:landscape) and (max-height:430px){
+ #card.bag.gearpack{padding:5px 8px}
+ #card.bag.gearpack h2{font-size:16px;margin:0 0 3px}
+ #card .eqslot{min-height:44px}
+ #card .eqslot .relic,#card .eqslot .itemart{width:26px;height:21px}
+ #card.gearpack .gearacts button,#card.gearpack>button{min-height:32px;margin-top:3px}
+ .gearacts{margin-top:3px}
+ .cmpart .relic,.cmpart .itemart,.cmpart img{width:38px;height:32px}
+}
+@media (orientation:landscape) and (max-height:430px){
+ #card.bag.gearpack{padding:3px 8px}
+ #card.bag.gearpack h2{font-size:15px;line-height:1.1;margin:0 0 2px}
+ .eqgrid{gap:3px}
+ #card .eqslot{min-height:40px}
+ #card.gearpack .gearacts button,#card.gearpack>button{min-height:30px;padding:2px 14px;margin-top:2px}
+ .gearacts{margin-top:2px}
+ .eqpanel,.cmppanel,.bagpanel{padding:4px}
+}
+/* Mobile 24: keep the compare strip a fixed height so hovering/selecting never shifts the slots under the finger */
+.cmppanel{min-height:150px}
+@media (orientation:portrait){.cmppanel{min-height:112px}}
+.gearacts{min-height:32px}
+/* Mobile 24: landscape — Close bag sits in the title row; Equip/Unequip sit under the Compare card, so nothing hides below the fold */
+.cmppanel .gearacts{margin-top:6px}
+@media (orientation:landscape) and (max-height:430px){
+ #card.bag.gearpack{position:relative}
+ #card.bag.gearpack>button:last-of-type{position:absolute;top:4px;right:8px;width:auto;min-height:26px;margin:0;padding:2px 12px;font-size:13px}
+ #card .eqslot{min-height:38px}
+ .cmppanel{min-height:0}
+}
+.cmpbody{display:contents}
+.gearacts{height:40px;min-height:40px;align-items:center}

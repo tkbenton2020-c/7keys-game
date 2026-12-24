@@ -1,5 +1,5 @@
 import {inChapter,hogback,chapterGoal,advance,migrate,roadSpawn,roadStops,discoverRoad,foxBaitSpot,foxCoverSpot} from './chapter1-progress.js'
-import { farmArrival } from './farm/approach.js?v=23'
+import { farmArrival } from './farm/approach.js?v=24'
 import {sequence,particles as drawMotion} from './motion.js'
 function expression(name,line){
  const index={
@@ -276,11 +276,11 @@ function saveLoadMenu(){
 }
 function home(){
  complete=null;if(p)p.perform=null;$('hud').classList.remove('acting')
- $('edition').textContent=lightMode?'Mobile 23 · Light':'Mobile 23 · 3D'
+ $('edition').textContent=lightMode?'Mobile 24 · Light':'Mobile 24 · 3D'
  $('offline').textContent=lightMode?'Switch to 3D':'Use lighter graphics'
- $('offline').href=(lightMode?'./?v=23':'./?v=23&mode=light')+(farmVisit?'&visit=farm':'')
+ $('offline').href=(lightMode?'./?v=24':'./?v=24&mode=light')+(farmVisit?'&visit=farm':'')
  $('farmwalk').textContent=farmVisit?'Back to main game':'Walk Pour Farm'
- $('farmwalk').href=farmVisit?'./?v=23':'./?v=23&visit=farm'
+ $('farmwalk').href=farmVisit?'./?v=24':'./?v=24&visit=farm'
  if(farmVisit)$('intro').textContent='Follow the cart tracks to the farmhouse. The front door opens when you get close and tap Open.'
  release();
  playing=false;$('cover').hidden=false;$('hud').hidden=$('veil').hidden=$('setup').hidden=true;$('title').hidden=false
@@ -577,6 +577,76 @@ function healing(key,used=false){
  healthBar(box)
  outside=closeCard
 }
+// ---- Mobile 24: Bag + Equipment side by side, drag-to-equip, live comparison ----
+const gearFx={
+ cap:{hp:5},pants:{hp:4},locket:{hp:8},copperRing:{hp:4},watch:{hp:12},
+ gloves:{melee:5},band:{melee:6},cudgel:{weapon:45},apron:{resist:15},boots:{speed:10}
+}
+const fxNames={hp:'max HP',melee:'melee damage',weapon:'weapon damage',resist:'damage taken',speed:'walk speed'}
+const starters={chest:'plain',feet:'shoes',hand:'stick',pin:'none'}
+let bagSel=null // {kind:'bag',id} | {kind:'worn',slot}
+const slotsForItem=id=>Object.keys(slots).filter(k=>slots[k][1].includes(id))
+const isRing=id=>id==='band'||id==='copperRing'
+function bestSlot(id){
+ const c=slotsForItem(id)
+ if(!c.length)return null
+ if(isRing(id))return c.find(k=>!s.gear[k])||c[0]
+ return c[0]
+}
+function spareGear(){
+ const out=new Map()
+ for(const slot of Object.keys(slots))for(const id of options(s,slot))if(s.gear[slot]!==id&&!out.has(id))out.set(id,slot)
+ // a ring worn in one ring slot is still spare for the other ring slot only if a copy exists; single items are unique
+ return out
+}
+function fmtDelta(key,d){
+ const pct=key!=='hp'
+ const good=key==='resist'?d>0:d>0
+ const v=(d>0?'+':'−')+Math.abs(d)+(pct?'%':'')
+ return {text:v+' '+(key==='resist'?'less damage taken':fxNames[key]),cls:good?'up':'down'}
+}
+function compareHTML(id,slot){
+ const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
+ const curName=curReal?equipment[curReal][0]:(starters[slot]&&slot!=='pin'?equipment[starters[slot]][0]:'Empty')
+ const a=gearFx[id]||{},b=gearFx[curReal]||{}
+ const keys=[...new Set([...Object.keys(a),...Object.keys(b)])]
+ let lines=''
+ if(curReal===id)lines='<div class="cmp same">Currently worn</div>'
+ else if(!keys.length)lines='<div class="cmp same">Same · no stat change</div>'
+ else for(const k of keys){
+  let d=(a[k]||0)-(b[k]||0)
+  if(k==='resist'){ /* higher resist = less damage taken = better */ }
+  if(!d){lines+='<div class="cmp same">Same '+fxNames[k]+'</div>';continue}
+  const f=fmtDelta(k,d)
+  lines+='<div class="cmp '+f.cls+'">'+f.text+(!curReal?' <small>(empty slot)</small>':'')+'</div>'
+ }
+ return '<div class="cmphd">Compare · '+slots[slot][0]+'</div>'+
+  '<div class="cmprow"><div class="cmpside"><small>Bag</small><div class="cmpart">'+gearArt(id)+'</div><b>'+equipment[id][0]+'</b><i>'+equipment[id][1]+'</i></div>'+
+  '<div class="cmpdelta">'+lines+'</div>'+
+  '<div class="cmpside"><small>Equipped</small><div class="cmpart">'+(curReal?gearArt(curReal):'<span class="cmpempty">—</span>')+'</div><b>'+curName+'</b><i>'+(curReal?equipment[curReal][1]:'Nothing in this slot')+'</i></div></div>'
+}
+function wornCompareHTML(slot){
+ const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
+ if(!curReal)return '<div class="cmphd">Compare · '+slots[slot][0]+'</div><div class="cmp same">This slot is empty. Drag a '+slots[slot][0]+' item here from the bag.</div>'
+ return '<div class="cmphd">Worn · '+slots[slot][0]+'</div><div class="cmprow"><div class="cmpside"><div class="cmpart">'+gearArt(curReal)+'</div><b>'+equipment[curReal][0]+'</b><i>'+equipment[curReal][1]+'</i></div></div>'
+}
+function equipFromBag(id,slot){
+ slot=slot||bestSlot(id)
+ if(!slot||!slotsForItem(id).includes(slot)){toast('That doesn’t fit there.');return false}
+ if(!wear(s,slot,id))return false
+ p.hp=Math.min(p.hp,maxHP());save();sound(520,.2,.04,760)
+ bagSel={kind:'worn',slot}
+ toast(equipment[id][0]+' equipped · '+slots[slot][0],2)
+ return true
+}
+function unequipSlot(slot){
+ const cur=s.gear[slot]
+ if(!cur||cur==='none'||['plain','shoes','stick'].includes(cur))return false
+ wear(s,slot,null);p.hp=Math.min(p.hp,maxHP());save();sound(380,.18,.04,260)
+ bagSel={kind:'bag',id:cur}
+ toast(equipment[cur][0]+' returned to bag',2)
+ return true
+}
 function journal(showGear=false){
  showGear=showGear===true
  const n=s.step,items=[]
@@ -592,49 +662,151 @@ function journal(showGear=false){
  if(inChapter(s)&&s.chapter1.mel)items.push(['melBow','Mel’s Ranger’s Bow','Call-in · ranged'])
  if(inChapter(s)&&s.chapter1.rescued)items.push(['log','Caravan guard','Recruited',tasks])
  if(n===20||inChapter(s))items.push(['storage_chest','Leach box','Map & letter'])
- const spare=new Map()
- for(const slot of Object.keys(slots)){
-  for(const id of options(s,slot))if(s.gear[slot]!==id&&!spare.has(id))spare.set(id,slot)
- }
- card('Backpack',showGear?'Tap a slot to change gear.':'','',[['Close bag',closeCard]])
+ const spare=spareGear()
+ card('Backpack · Gear','','',[['Close bag',closeCard]])
  outside=closeCard
  const box=$('card')
- box.classList.add('bag')
- healthBar(box)
- const tabs=document.createElement('div');tabs.className='packtabs'
- for(const [isGear,label] of [[false,'Items'],[true,'Equipment']]){
-  const tab=document.createElement('button')
-  tab.textContent=label;tab.setAttribute('aria-pressed',String(isGear===showGear))
-  tab.onclick=()=>journal(isGear);tabs.append(tab)
- }
- box.insertBefore(tabs,box.querySelector('p'))
- if(showGear){
-  dress(box,s,pickGear)
-  return
- }
- const grid=document.createElement('div');grid.className='itemgrid'
- for(const [key,name,desc,action] of items){
+ box.classList.add('bag','gearpack')
+ const deck=document.createElement('div');deck.className='gearlayout'
+ const eq=document.createElement('section');eq.className='eqpanel';eq.dataset.panel='equipped'
+ eq.innerHTML='<h3>Equipped</h3>'
+ const eqGrid=document.createElement('div');eqGrid.className='eqgrid'
+ for(const slot of Object.keys(slots)){
+  const id=s.gear[slot],real=id&&id!=='none'?id:null
   const b=document.createElement('button')
-  b.className='itemtile';b.innerHTML=icon(key)+'<span>'+name+'</span><b>'+desc+'</b>'
-  b.setAttribute('aria-label',name+' · '+desc)
-  b.onclick=action||(()=>{
-   const detail={coins:'Copper from caches and defeated enemies.',well_water_bucket:'Carry this to the barn to put out the fire.',tree_stump_logs:'Use these to mend the pasture fence.',rail:'Use this to pry open the tool shed.',shovel:'Dig in the ash grove beyond the well.',storage_chest:'The keepers’ letter points to Mel at Pour Farm.'}
-   card(name,detail[key],desc,[['Back to bag',journal],['Done',closeCard]])
-   outside=closeCard
-  })
+  b.className='eqslot '+slot;b.dataset.slot=slot
+  b.innerHTML='<small>'+slots[slot][0]+'</small>'+(real?gearArt(real):'<span class="eqempty">—</span>')+'<span>'+(real?equipment[real][0]:'Empty')+'</span>'
+  if(bagSel?.kind==='worn'&&bagSel.slot===slot)b.classList.add('sel')
+  b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'worn',slot};journal(showGear)}
+  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag){showCompare({kind:'worn',slot})}}
+  if(real&&!['plain','shoes','stick'].includes(real))enableDrag(b,{kind:'worn',slot,id:real})
+  eqGrid.append(b)
+ }
+ eq.append(eqGrid)
+ const cmp=document.createElement('section');cmp.className='cmppanel';cmp.id='cmppanel'
+ const cmpBody=document.createElement('div');cmpBody.className='cmpbody';cmp.append(cmpBody)
+ const bag=document.createElement('section');bag.className='bagpanel';bag.dataset.panel='bag'
+ bag.innerHTML='<h3>Bag</h3>'
+ const grid=document.createElement('div');grid.className='baggrid'
+ for(const [id,slot] of spare){
+  const b=document.createElement('button')
+  b.className='baggear';b.dataset.gear=id
+  b.innerHTML=gearArt(id)+'<span>'+equipment[id][0]+'</span><b>'+slotsForItem(id).map(k=>slots[k][0]).join(' / ')+'</b>'
+  if(bagSel?.kind==='bag'&&bagSel.id===id)b.classList.add('sel')
+  b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'bag',id};journal(showGear)}
+  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'bag',id})}
+  enableDrag(b,{kind:'bag',id})
   grid.append(b)
  }
- if(spare.size){
-  const h=document.createElement('h3');h.textContent='Spare gear';grid.append(h)
-  for(const [id,slot] of spare){
+ if(!spare.size){const e=document.createElement('div');e.className='bagnone';e.textContent='No spare gear yet.';grid.append(e)}
+ if(items.length){
+  const h=document.createElement('h4');h.textContent='Supplies & items';grid.append(h)
+  for(const [key,name,desc,act] of items){
    const b=document.createElement('button')
-   b.className='itemtile';b.innerHTML=gearArt(id)+'<span>'+equipment[id][0]+'</span><b>'+slots[slot][0]+'</b>'
-   b.onclick=()=>pickGear(id==='band'||id==='copperRing'?(!s.gear.ring1?'ring1':'ring2'):slot)
+   b.className='bagitem';b.innerHTML=icon(key)+'<span>'+name+'</span><b>'+desc+'</b>'
+   b.setAttribute('aria-label',name+' · '+desc)
+   b.onclick=act||(()=>{
+    const detail={coins:'Copper from caches and defeated enemies.',well_water_bucket:'Carry this to the barn to put out the fire.',tree_stump_logs:'Use these to mend the pasture fence.',rail:'Use this to pry open the tool shed.',shovel:'Dig in the ash grove beyond the well.',storage_chest:'The keepers’ letter points to Mel at Pour Farm.',melBow:'Mel carries her own bow. Call on her when a high shot or snag needs a steady hand.'}
+    card(name,detail[key]||'',desc,[['Back to bag',()=>journal(showGear)],['Done',closeCard]])
+    outside=closeCard
+   })
    grid.append(b)
   }
  }
- if(!items.length&&!spare.size)box.querySelector('p').textContent='Your bag is empty.'
- box.insertBefore(grid,box.lastElementChild||box.querySelector('button'))
+ bag.append(grid)
+ const acts=document.createElement('div');acts.className='gearacts'
+ deck.append(eq,cmp,bag)
+ box.insertBefore(deck,box.querySelector(':scope > button:last-of-type'))
+ cmp.append(acts)
+ if(s.chapter1?.mel){
+  const strip=document.createElement('div')
+  strip.className='companion-strip'
+  strip.innerHTML='<img src="art/facemel.webp" alt="Mel"><div><strong>Companion Call-In · Mel’s Ranger’s Bow</strong>Mel carries her own bow. It is not hero gear.</div>'
+  box.insertBefore(strip,box.querySelector(':scope > button:last-of-type'))
+ }
+ renderCompare();renderActs()
+ function showCompare(sel){const c=$('cmppanel');if(!c)return;(c.querySelector('.cmpbody')||c).innerHTML=compareFor(sel)}
+ function compareFor(sel){
+  if(!sel)return '<div class="cmphd">Compare</div><div class="cmp same">Tap or drag a gear item in the bag to compare it with what you have on.</div>'
+  if(sel.kind==='worn')return wornCompareHTML(sel.slot)
+  if(!spare.has(sel.id)&&!Object.values(s.gear).includes(sel.id))return compareFor(null)
+  return compareHTML(sel.id,bestSlot(sel.id))
+ }
+ function renderCompare(){showCompare(bagSel)}
+ function renderActs(){
+  acts.replaceChildren()
+  const mk=(label,fn,gold)=>{const b=document.createElement('button');b.textContent=label;if(gold)b.className='gold';b.onclick=()=>{fn()};acts.append(b)}
+  if(bagSel?.kind==='bag'&&spare.has(bagSel.id)){
+   const id=bagSel.id
+   if(isRing(id)){for(const k of slotsForItem(id))mk('Equip · '+slots[k][0]+(s.gear[k]?' (swap)':''),()=>{equipFromBag(id,k);journal(showGear)},true)}
+   else mk('Equip',()=>{equipFromBag(id);journal(showGear)},true)
+  }else if(bagSel?.kind==='worn'){
+   const cur=s.gear[bagSel.slot]
+   if(cur&&cur!=='none'&&!['plain','shoes','stick'].includes(cur))mk('Unequip '+equipment[cur][0],()=>{unequipSlot(bagSel.slot);journal(showGear)})
+  }
+ }
+}
+let gearDrag=null,gearGhost=null
+function enableDrag(el,info){
+ el.style.touchAction='none'
+ el.draggable=false;el.querySelectorAll('img').forEach(i=>{i.draggable=false})
+ el.addEventListener('dragstart',e=>e.preventDefault())
+ el.addEventListener('pointerdown',e=>{
+  if(e.button!==undefined&&e.button>0)return
+  gearDrag={info,el,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}
+  try{el.setPointerCapture(e.pointerId)}catch{}
+ })
+ el.addEventListener('pointermove',e=>{
+  const d=gearDrag;if(!d||d.id!==e.pointerId)return
+  if(!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return
+  if(!d.moved){
+   d.moved=true
+   gearGhost=document.createElement('div');gearGhost.className='gearghost'
+   gearGhost.innerHTML=gearArt(info.id)+'<span>'+equipment[info.id][0]+'</span>'
+   document.body.append(gearGhost)
+   el.classList.add('dragging')
+   highlightTargets(info)
+   const c=$('cmppanel')
+   if(c)(c.querySelector('.cmpbody')||c).innerHTML=info.kind==='bag'?compareHTML(info.id,bestSlot(info.id)):wornCompareHTML(info.slot)
+  }
+  gearGhost.style.transform='translate('+(e.clientX+14)+'px,'+(e.clientY-50)+'px)'
+  document.querySelectorAll('.dropover').forEach(x=>x.classList.remove('dropover'))
+  const under=document.elementFromPoint(e.clientX,e.clientY)
+  const tgt=under&&under.closest(info.kind==='bag'?'.eqslot.droptarget,.eqpanel':'.bagpanel')
+  if(tgt)tgt.classList.add('dropover')
+ })
+ const finish=(e,cancel)=>{
+  const d=gearDrag;if(!d||d.id!==e.pointerId)return
+  gearDrag=null
+  if(!d.moved)return
+  el.dataset.dragged='1';setTimeout(()=>delete el.dataset.dragged,50)
+  gearGhost?.remove();gearGhost=null;el.classList.remove('dragging')
+  const under=cancel?null:document.elementFromPoint(e.clientX,e.clientY)
+  document.querySelectorAll('.droptarget,.dropover').forEach(x=>{x.classList.remove('droptarget');x.classList.remove('dropover');const tag=x.querySelector('.droptag');if(tag)tag.remove()})
+  if(!under){journal();return}
+  if(info.kind==='bag'){
+   const slotEl=under.closest('.eqslot')
+   const panel=under.closest('.eqpanel')
+   if(slotEl&&slotsForItem(info.id).includes(slotEl.dataset.slot))equipFromBag(info.id,slotEl.dataset.slot)
+   else if(panel)equipFromBag(info.id)
+   else toast('Drop it on the '+slotsForItem(info.id).map(k=>slots[k][0]).join(' / ')+' slot to equip.',2)
+  }else{
+   if(under.closest('.bagpanel'))unequipSlot(info.slot)
+  }
+  journal()
+ }
+ el.addEventListener('pointerup',e=>finish(e,false))
+ el.addEventListener('pointercancel',e=>finish(e,true))
+}
+function highlightTargets(info){
+ if(info.kind==='bag'){
+  for(const k of slotsForItem(info.id)){
+   const el=document.querySelector('.eqslot[data-slot="'+k+'"]')
+   if(!el)continue
+   el.classList.add('droptarget')
+   const t=document.createElement('em');t.className='droptag';t.textContent='Drop to equip';el.append(t)
+  }
+ }else document.querySelector('.bagpanel')?.classList.add('droptarget')
 }
 function enter(n,loading=false){
  if(!loading&&n===17)s.gear.hand='cudgel'
@@ -788,9 +960,31 @@ function readyToUse(){
  if(n===18&&s.pried)return inside()?.i===2&&dist(p,goal())<2.6
  return n!==0&&n!==3&&n!==15&&n<22&&goal()&&dist(p,goal())<=2.75
 }
-function action(){
+// Mobile 24: a ready story beat whose verb is talking (labels 'Talk', chapter 'Talk to Mel').
+const isTalkVerb=v=>/^Talk\b/.test(v||'')
+function storyTalkReady(){return readyToUse()&&isTalkVerb(verb())}
+function chapterTalkBeat(){return inChapter(s)&&s.chapter1.stage===4&&!hogback(s)&&dist(p,chapterGoal(s))<2.95}
+function action(fromTalk=false){
  if(paused()||p.perform)return
  const n=s.step,person=speaker()
+ if(!fromTalk&&(storyTalkReady()||chapterTalkBeat())){
+  const rd=hogback(s),door=rd?null:doorway(),o=rd?null:side(),room=rd?null:inside()
+  if(rd&&dist(p,sideCache)<2.7&&!s.chapter1.secret)return chapterAction()
+  if(door){
+   if(door.i===2&&n<18)return toast('Nailed shut · Ask Ed after the night watch')
+   if(door.isOpen&&Math.abs(p.z-door.doorWorld.z)<.85)return toast('Step clear of the threshold')
+   toast(door.toggle()?'Walk through the doorway':'Door closed');sound(120,.22,.05,55);return
+  }
+  if(o&&!o.turnIn)return investigate(o)
+  if(!rd&&evidenceNear())return inspect(evidenceNear())
+  if(room?.i===1&&n>=4)return bells()
+  if(room){
+   if(!room.i)p.hp=maxHP()
+   return card(['Pour Farm','East barn','Tool shed'][room.i],['Warm soup by the hearth restores your health. A place has been laid for one more.','The stall gate is chewed through. Beneath it, three sets of claw marks lead west.','Ed’s father scratched a map into the bench. The well lines up with the roots in the ash grove.'][room.i],task())
+  }
+  const tt=talkTarget()
+  return toast('Use Talk to speak'+(tt&&tt.name&&tt.name!=='Story'?' with '+tt.name:'')+'.')
+ }
  if(inChapter(s)&&chapterAction())return
  if(!readyToUse()){
   const door=doorway(),room=inside()
@@ -799,14 +993,15 @@ function action(){
    if(door.isOpen&&Math.abs(p.z-door.doorWorld.z)<.85)return toast('Step clear of the threshold')
    toast(door.toggle()?'Walk through the doorway':'Door closed');sound(120,.22,.05,55);return
   }
-  if(side())return investigate(side())
+  {const o=side();if(o&&!o.turnIn)return investigate(o)}
   if(evidenceNear())return inspect(evidenceNear())
   if(room?.i===1&&n>=4)return bells()
   if(room){
    if(!room.i)p.hp=maxHP()
    return card(['Pour Farm','East barn','Tool shed'][room.i],['Warm soup by the hearth restores your health. A place has been laid for one more.','The stall gate is chewed through. Beneath it, three sets of claw marks lead west.','Ed’s father scratched a map into the bench. The well lines up with the roots in the ash grove.'][room.i],task())
   }
-  if(person){
+  // Mobile 24: Use is only for world actions. Talking to people is the Talk button's job.
+  if(false&&person){
    if(person.name==='Leslie')p.hp=maxHP()
    const clue=evidence.find((q,i)=>q.who===person.name&&s.clues.includes(i))
    if(clue&&!s.solved)return card(person.name,clue.line,person.name==='Leslie'?'Health restored · The silent bells':'The silent bells')
@@ -815,7 +1010,7 @@ function action(){
    if(person.name==='Ed'&&n>=15)return card('Ed',n>=18?'My father marked the ground past the well. Look for the ash.':'Watch their shovels. Give yourself room to move.',task())
    const words={Aaron:'The target’s the one with the red paint. Get close before you swing.',Mel:'The stone well is west of the house. Look for the road bending toward the shore.',Ed:'See the path by the fence? It runs east to the woodlot and north to the barn.'}
    card(person.name,person.name==='Aaron'&&n>=4?'The farm’s up the north road. Open Tasks for my notes on the three bells.':words[person.name],goals[n])
-  }else toast(n===0||n===3?'Move near the dummy and tap Attack.':'Move closer to someone or something to use it.')
+  }else toast(n===0||n===3?'Move near the dummy and tap Attack.':speaker()?'Nothing to use here · Use Talk to speak.':'Move closer to something to use it.')
   return
  }
  if(n===1){p.guard=.65;sound(570);enter(2);return}
@@ -851,7 +1046,7 @@ function talkTarget(){
   if((c.stage===7||c.stage===8||c.stage===9)&&dist(p,{x:-8,z:294})<5.8)return {name:'Caravan guard',roadBeat:true}
   return {name:'Mel',companion:true}
  }
- if(readyToUse()&&verb()==='Talk')return {name:'Story',story:true}
+ if(storyTalkReady()||chapterTalkBeat())return {name:'Story',story:true}
  const sp=speaker()
  if(sp)return {name:sp.name,person:sp}
  const opt=side()
@@ -868,7 +1063,7 @@ function talkAction(){
   const line=c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Hold the wheel steady first, then call me in for that high rope.”':'“Stay sharp on the road ahead. The Broken Hills aren’t far.”'
   return card('Mel',line,task())
  }
- if(t.story){action();return}
+ if(t.story){action(true);return}
  if(t.opt){investigate(t.opt);return}
  const person=t.person,n=s.step
  if(person.name==='Leslie')p.hp=maxHP()
@@ -880,7 +1075,7 @@ function talkAction(){
  const words={Aaron:'The target’s the one with the red paint. Get close before you swing.',Mel:'The stone well is west of the house. Look for the road bending toward the shore.',Ed:'See the path by the fence? It runs east to the woodlot and north to the barn.'}
  card(person.name,person.name==='Aaron'&&n>=4?'The farm’s up the north road. Open Tasks for my notes on the three bells.':words[person.name],goals[n])
 }
-primary.onclick=action
+primary.onclick=()=>action()
 talkButton.onclick=talkAction
 strikeButton.onpointerdown=e=>{
  if(paused()||p.perform||attackId!==null)return
@@ -1045,9 +1240,12 @@ function update(dt){
  if(s.track&&!danger()&&trailTarget())$('objective').textContent=clue(s.track)+' · '+Math.round(dist(p,trailTarget()))+' m'
  const door=doorway()
  const optional=side()
- const label=ready?verb():door?door.isOpen?'Close':'Open':optional?optional.turnIn?'Talk':optional.i===0?'Inspect':quests[optional.key].verb:evidenceNear()?'Inspect':inside()?.i===1&&s.step>=4?'Bells':inside()?'Search':person?'Talk':'Use'
+ const storyTalk=ready&&isTalkVerb(verb())
+ const worldReady=ready&&!storyTalk
+ const worldOpt=optional&&!optional.turnIn?optional:null
+ const label=worldReady?verb():door?door.isOpen?'Close':'Open':worldOpt?worldOpt.i===0?'Inspect':quests[worldOpt.key].verb:evidenceNear()?'Inspect':inside()?.i===1&&s.step>=4?'Bells':inside()?'Search':'Use'
  if(primary.textContent!==label)primary.textContent=label
- primary.classList.toggle('gold',!!(ready||person||door||optional||inside()||evidenceNear()))
+ primary.classList.toggle('gold',!!(worldReady||door||worldOpt||inside()||evidenceNear()))
  if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
  else if(dbGuarding)clearDodgeBlock(false)
  $('actions').classList.toggle('duel',combat)
@@ -1283,8 +1481,9 @@ function chapterUpdate(dt){
  const ready=readyToUse(),door=road?null:doorway(),person=road?null:speaker(),optional=road?null:side(),enemy=near(p,foes()),combat=danger()
  $('place').textContent=placeLabel()
  $('objective').textContent=combat&&enemy?(enemy.wolf?'Timberfang':'Goblin scout')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
- primary.textContent=road&&dist(p,sideCache)<2.7&&!c.secret?'Search camp':ready?verb():door?door.isOpen?'Close':'Open':optional?optional.turnIn?'Talk':'Inspect':person?'Talk':'Use'
- primary.classList.toggle('gold',ready||!!door||!!person||!!optional||road&&dist(p,sideCache)<2.7)
+ {const camp=road&&dist(p,sideCache)<2.7&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
+ primary.textContent=camp?'Search camp':wr?verb():door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
+ primary.classList.toggle('gold',!!(camp||wr||door||wo))}
  if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
  else if(dbGuarding)clearDodgeBlock(false)
  strikeButton.textContent=c.active==='mel'?'Bow':'Attack'
