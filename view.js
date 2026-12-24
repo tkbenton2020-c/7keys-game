@@ -216,7 +216,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    const center=vector(col*2-240+cSpan,0,start+row*2+rSpan)
    patch.boundingSphere=new T.Sphere(center,68)
    const mesh=new T.Mesh(patch,surface)
-   terrain.push({mesh,center});scene.add(mesh)
+   terrain.push({mesh,center,x0:col*2-240,x1:col*2-240+cSpan*2,z0:start+row*2,z1:start+(row+rSpan)*2});scene.add(mesh)
   }
  }
  const detail=new Image()
@@ -227,9 +227,9 @@ export async function create(canvas,hero,progress,key='yard',previous){
   surface.normalMap=tex;surface.normalScale.set(1.18,1.18);surface.needsUpdate=true
  }
  detail.src='art/grass_path_2_nor.webp'
- const sea=new T.Mesh(new T.PlaneGeometry(99,490),new T.MeshPhongMaterial({color:0x228697,shininess:55}))
+ const sea=new T.Mesh(new T.PlaneGeometry(99,490),new T.MeshPhongMaterial({color:0x0c4459,shininess:80,specular:0x4f9fb4,fog:false}))
  sea.rotation.x=-Math.PI/2;sea.position.set(-182,-1.62,0);scene.add(sea)
- const waveMat=new T.MeshBasicMaterial({color:0xafe9db,transparent:true,opacity:.53})
+ const waveMat=new T.MeshBasicMaterial({color:0xbfe6df,transparent:true,opacity:.42})
  let waves=[]
  for(let i=0;i<3;i++){
   let strip=new T.Mesh(new T.PlaneGeometry(.22,480),waveMat);strip.rotation.x=-Math.PI/2;strip.position.y=-1.55;scene.add(strip);waves.push(strip)
@@ -565,7 +565,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    })
   }
   const n=s.step
-  for(const {mesh,center} of terrain)mesh.visible=(center.x-p.x)**2+(center.z-p.z)**2<62*62
+  for(const t of terrain){const dx=Math.max(t.x0-p.x,0,p.x-t.x1),dz=Math.max(t.z0-p.z,0,p.z-t.z1);t.mesh.visible=dx*dx+dz*dz<56*56}
   for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<28*28
   if(dt>0){
    frames++;elapsed+=dt

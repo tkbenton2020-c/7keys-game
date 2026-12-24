@@ -18,21 +18,27 @@ export function buildApproach(scene) {
   root.name = 'Pour Farm road and porch'
   scene.add(root)
 
+  // Mobile 28: bake the road stones, stems & flowers into ONE vertex-coloured mesh (was 3 instanced draw calls).
+  const baked = []
   const marker = new T.Object3D()
   function placeInstances(name, geometry, instances, roughness = .88) {
-    const material = new T.MeshStandardMaterial({ roughness })
-    const mesh = new T.InstancedMesh(geometry, material, instances.length)
-    mesh.name = name
-    instances.forEach(({ x, y, z, sx, sy, sz, angle, tint }, i) => {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+    const pos = g.attributes.position, nor = g.attributes.normal
+    const v = new T.Vector3(), n = new T.Vector3(), nm = new T.Matrix3()
+    instances.forEach(({ x, y, z, sx, sy, sz, angle, tint }) => {
       marker.position.set(x, y, z)
       marker.rotation.set(0, angle, 0)
       marker.scale.set(sx, sy, sz)
       marker.updateMatrix()
-      mesh.setMatrixAt(i, marker.matrix)
-      mesh.setColorAt(i, new T.Color(tint))
+      nm.getNormalMatrix(marker.matrix)
+      const c = new T.Color(tint)
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(marker.matrix)
+        n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize()
+        baked.push([v.x, v.y, v.z, n.x, n.y, n.z, c.r, c.g, c.b])
+      }
     })
-    mesh.computeBoundingSphere()
-    root.add(mesh)
+    g.dispose()
   }
 
   const stones = [], stems = [], flowers = []
@@ -67,6 +73,16 @@ export function buildApproach(scene) {
   placeInstances('Embedded road stones', new T.IcosahedronGeometry(1, 0), stones)
   placeInstances('Wayside stems', new T.CylinderGeometry(.38, .7, 1, 4), stems)
   placeInstances('Wayside flowers', new T.IcosahedronGeometry(1, 0), flowers)
+  const P = [], N = [], C = []
+  for (const b of baked) { P.push(b[0], b[1], b[2]); N.push(b[3], b[4], b[5]); C.push(b[6], b[7], b[8]) }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(P, 3))
+  geo.setAttribute('normal', new T.Float32BufferAttribute(N, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(C, 3))
+  geo.computeBoundingSphere()
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: .88, flatShading: true }))
+  mesh.name = 'Pour Farm road stones, stems & flowers'
+  root.add(mesh)
   return root
 }
 

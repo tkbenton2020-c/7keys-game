@@ -1,3 +1,4 @@
+import {paintTerrainBase,mapLabel,playerArrow,objectiveRing,isRevealed} from './fog.js'
 import {dist,free,routes,modelList} from './land.js'
 export const stops=[
  ['yard','Militia Yard',0,43],['fork','Road Fork',5,18],['shore','Tide Pools',-29,1],
@@ -42,6 +43,7 @@ export function atlas(map,s,p,goal,yaw,onPick,fogPainter){
  const c=map.getContext('2d'),fingers=new Map()
  let zoom=1,x=0,z=5,scale,w,h,chosen='',tap
  const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+ const dot=(u,v,r,col)=>{c.beginPath();c.arc(u,v,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
  const X=u=>w/2+(u-x)*scale,Y=v=>h/2+(v-z)*scale
  function draw(){
   const rect=map.getBoundingClientRect()
@@ -52,41 +54,33 @@ export function atlas(map,s,p,goal,yaw,onPick,fogPainter){
   scale=Math.min(w/340,h/450)*zoom
   const rx=Math.max(0,180-w/2/scale),rz=Math.max(0,225-h/2/scale)
   x=clamp(x,-rx,rx);z=clamp(z,5-rz,5+rz)
-  c.fillStyle='#162d2a';c.fillRect(0,0,w,h)
-  if(painting.naturalWidth)c.drawImage(painting,X(-180),Y(-220),360*scale,450*scale)
-  c.drawImage(paper,X(-180),Y(-220),360*scale,450*scale)
-  function dot(u,v,r,color){c.fillStyle=color;c.beginPath();c.arc(u,v,r,0,7);c.fill()}
-  function label(t,u,v,color='#fff2ce',size=13){
-   c.font='bold '+size+'px Georgia';c.textAlign='center';c.lineWidth=4;c.lineJoin='round';c.strokeStyle='#233229';c.strokeText(t,u,v);c.fillStyle=color;c.fillText(t,u,v)
-  }
+  paintTerrainBase(c,w,h,['farm','yard'],X,Y,scale,s)
+  if(fogPainter)fogPainter(c,X,Y,scale)
+  if(goal)objectiveRing(c,X(goal.x),Y(goal.z),performance.now())
+  playerArrow(c,X(p.x),Y(p.z),yaw,10)
+  // Mobile 28: labels only for revealed places, cream-on-dark pills (never black text on grey)
+  const zoneAt=v=>v>=96?'yard':'farm'
   if(zoom<1.55){
-   label('MILITIA GROUNDS',X(0),Y(119),'#ffdda0',12)
-   label('POUR FARM',X(15),Y(30),'#ffdda0',12)
+   if(isRevealed(s,'yard',0,119))mapLabel(c,'MILITIA GROUNDS',X(0),Y(119),12,'#ffdda0')
+   if(isRevealed(s,'farm',15,30))mapLabel(c,'POUR FARM',X(15),Y(30),12,'#ffdda0')
   }
   if(zoom>=1.55){
    for(const [name,u,v] of [['Watchtower',-33,140],['East camp',23,171],['Mill',-21,-52],['Region crossing',-10,96]]){
-    if(zoom>2.8||name==='Region crossing')label(name,X(u),Y(v)+12,'#ffdda0',12)
+    if((zoom>2.8||name==='Region crossing')&&isRevealed(s,zoneAt(v),u,v))mapLabel(c,name,X(u),Y(v)+12,12,'#ffdda0')
    }
-   for(let [name,u,v] of [['Ashen Pines',-46,-183],['Hogback Road',-37,73],['Harvest fields',0,-34],['West bluffs',-85,68]])label(name,X(u),Y(v),'#fce09c',15)
+   for(let [name,u,v] of [['Ashen Pines',-46,-183],['Hogback Road',-37,73],['Harvest fields',0,-34],['West bluffs',-85,68]])if(isRevealed(s,zoneAt(v),u,v))mapLabel(c,name,X(u),Y(v),13,'#fce09c')
   }
   for(let t of stops){
+   if(!isRevealed(s,zoneAt(t.z),t.x,t.z))continue
    let u=X(t.x),v=Y(t.z),known=destination(s,t.id)
-   dot(u,v,10,chosen===t.id?'#ffc649':'#fff1c5')
-   dot(u,v,8,known?'#11605a':'#544633')
-   label(known?'✓':'?',u,v+4)
+   dot(u,v,7,chosen===t.id?'#ffc649':'#3a2412')
+   dot(u,v,5,known?'#2fe0c0':'#d9b77a')
    let below=['south','well','fence','track','wood'].includes(t.id)
-   if(u>-10&&u<w+10)label(t.name,clamp(u,39,w-39),v+(below?23:-15),'#fff6d5',zoom<1.25?11:14)
+   if(u>-10&&u<w+10&&v>-10&&v<h+10)mapLabel(c,t.name,clamp(u,44,w-44),v+(below?20:-16),zoom<1.25?11:13,'#fff6df')
   }
-  if(goal){
-   for(const [color,l] of (s.track?[['#082954',8],['#48baff',5]]:[['#692f12',6],['#ffcb39',3]])){
-    c.strokeStyle=color;c.lineWidth=l;c.beginPath();c.arc(X(goal.x),Y(goal.z),14,0,7);c.stroke()
-   }
-  }
-  c.save();c.translate(X(p.x),Y(p.z));c.rotate(-yaw)
-  c.beginPath();c.moveTo(0,-14);c.lineTo(8,8);c.lineTo(0,5);c.lineTo(-8,8);c.closePath()
-  c.fillStyle='#145fde';c.fill();c.strokeStyle='white';c.lineWidth=2;c.stroke();c.restore()
-  if(fogPainter)fogPainter(c,X,Y,scale)
-  label('↑ N',w-23,22);label(zoom.toFixed(1)+'×',24,22)
+  mapLabel(c,'↑ N',w-24,22,12)
+  mapLabel(c,zoom.toFixed(1)+'×',26,22,12)
+
  }
  function magnify(f,u=w/2,v=h/2){
   let next=clamp(zoom*f,1,5),k=(1-zoom/next)/scale

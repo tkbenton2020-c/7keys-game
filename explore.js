@@ -39,6 +39,7 @@ function animateAction(dt){
 }
 import {icon,supplies} from './inventory.js'
 import {options,gearArt,equipment,slots,owned,loadGear,wear,dress} from './gear.js'
+import {WEAPON_STATS} from './weapon3d.js'
 import {caches,restore,refresh,nearby,smash} from './loot.js'
 import {quests,area,titles,encounter,collect,localGoal} from './regions.js'
 import {evidence,chimes,correct} from './mystery.js'
@@ -61,7 +62,7 @@ function task(){
 const verb=()=>inChapter(s)?chapterGoal(s).label:s.step===19&&s.unearthed?'Open':s.step===5&&s.day?work[s.day-1][3]:s.step===18&&s.pried?'Take':labels[s.step]
 import {stops,discover,destination,atlas} from './travel.js'
 import {safePosition,spots,region,free,move,routes,dist,clamp,height,zones,zoneOf,perimeterState} from './land.js'
-import {ensureExplored,revealAround,exploredPercent,paintFog,SECRETS,secretCount} from './fog.js'
+import {ensureExplored,revealAround,exploredPercent,paintFog,SECRETS,secretCount,isRevealed,paintTerrainBase,mapLabel,playerArrow,objectiveRing,gateDot,mapCompass} from './fog.js'
 import {wave,state,battle,roll,strike,guard,near} from './combat.js'
 const $=id=>document.getElementById(id),canvas=$('world'),fx=$('fx'),ctx=fx.getContext('2d')
 const sources={faceaaron:'art/faceaaron.webp',faceed:'art/faceed.webp',facemel:'art/facemel.webp',facecharli:'art/facecharli.webp',facegrokthar:'art/facegrokthar.webp'}
@@ -616,36 +617,85 @@ function spareGear(){
  // a ring worn in one ring slot is still spare for the other ring slot only if a copy exists; single items are unique
  return out
 }
-function fmtDelta(key,d){
- const pct=key!=='hp'
- const good=key==='resist'?d>0:d>0
- const v=(d>0?'+':'−')+Math.abs(d)+(pct?'%':'')
- return {text:v+' '+(key==='resist'?'less damage taken':fxNames[key]),cls:good?'up':'down'}
+const pct=v=>Math.round(v*100)+'%'
+const signed=(d,suffix='')=>(d>0?'+':d<0?'−':'±')+(Math.abs(d)%1?Math.abs(d).toFixed(1):Math.abs(d))+suffix
+// Mobile 28: full stat profile per item (weapons use the real combat WEAPON_STATS table)
+function statProfile(id){
+ const fx=gearFx[id]||{},out=[]
+ const ws=WEAPON_STATS[id]
+ if(ws){
+  out.push({k:'dmg',label:'Damage',v:Math.round(ws.dmg*100),txt:Math.round(ws.dmg*100)+'%',better:1,suffix:'%'})
+  out.push({k:'reach',label:'Reach',v:ws.reach,txt:ws.reach.toFixed(2)+' m',better:1,suffix:' m',dec:true})
+  const spd=Math.round(100/ws.speed)
+  out.push({k:'speed',label:'Swing speed',v:spd,txt:spd+'%',better:1,suffix:'%'})
+  out.push({k:'crit',label:'Crit chance',v:Math.round(ws.crit*100),txt:Math.round(ws.crit*100)+'%',better:1,suffix:'%'})
+  out.push({k:'stagger',label:'Stagger',v:Math.round(ws.stagger*100),txt:Math.round(ws.stagger*100)+'%',better:1,suffix:'%'})
+  return out
+ }
+ if(fx.weapon)out.push({k:'weapon',label:'Weapon damage',v:fx.weapon,txt:'+'+fx.weapon+'%',better:1,suffix:'%'})
+ if(fx.melee)out.push({k:'melee',label:'Melee damage',v:fx.melee,txt:'+'+fx.melee+'%',better:1,suffix:'%'})
+ if(fx.resist)out.push({k:'resist',label:'Damage taken',v:fx.resist,txt:'−'+fx.resist+'%',better:1,suffix:'%'})
+ if(fx.hp)out.push({k:'hp',label:'Max HP',v:fx.hp,txt:'+'+fx.hp,better:1,suffix:''})
+ if(fx.speed)out.push({k:'walk',label:'Walk speed',v:fx.speed,txt:'+'+fx.speed+'%',better:1,suffix:'%'})
+ return out
+}
+function shortStat(id){
+ const pr=statProfile(id)
+ if(!pr.length)return ''
+ const a=pr[0]
+ return a.label==='Damage'?'DMG '+a.txt:a.txt+' '+a.label.toLowerCase()
+}
+function primaryScore(id){
+ const pr=statProfile(id)
+ if(!pr.length)return 0
+ if(WEAPON_STATS[id])return pr[0].v
+ return pr.reduce((t,r)=>t+r.v,0)
+}
+function upgradeMark(id){
+ const slot=bestSlot(id);if(!slot)return ''
+ const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
+ if(isRing(id)){
+  const others=slotsForItem(id).map(k=>s.gear[k]).filter(x=>x&&x!=='none')
+  if(slotsForItem(id).some(k=>!s.gear[k]||s.gear[k]==='none'))return '<em class="up">▲</em>'
+  return primaryScore(id)>Math.min(...others.map(primaryScore))?'<em class="up">▲</em>':''
+ }
+ if(!curReal||['plain','shoes','stick'].includes(curReal))return primaryScore(id)>primaryScore(curReal)?'<em class="up">▲</em>':''
+ return primaryScore(id)>primaryScore(curReal)?'<em class="up">▲</em>':''
+}
+function statRowsHTML(id,curReal){
+ const a=statProfile(id),b=curReal&&curReal!==id?statProfile(curReal):[]
+ const keys=[...a.map(r=>r.k),...b.map(r=>r.k).filter(k=>!a.some(r=>r.k===k))]
+ if(!keys.length)return '<div class="statrow same"><span>Bonus</span><b>No combat stats</b><i>Cosmetic</i></div>'
+ let html='<div class="stathead"><span>Stat</span><b>'+(curReal===id?'Worn':'This item')+'</b><i>'+(curReal&&curReal!==id?'vs worn':'')+'</i></div>'
+ for(const k of keys){
+  const ra=a.find(r=>r.k===k),rb=b.find(r=>r.k===k)
+  const ref=ra||rb
+  const va=ra?ra.v:0, vb=rb?rb.v:0
+  const shown=ra?ra.txt:(ref.dec?'0.00 m':'0'+(ref.suffix||''))
+  let delta='',cls='same'
+  if(curReal&&curReal!==id){
+   const d=Math.round((va-vb)*100)/100
+   if(d>0){cls='up';delta='▲ '+signed(d,ref.dec?' m':ref.suffix)}
+   else if(d<0){cls='down';delta='▼ '+signed(d,ref.dec?' m':ref.suffix)}
+   else delta='='
+  }else if(!curReal){cls='up';delta='new'}
+  html+='<div class="statrow '+cls+'"><span>'+ref.label+'</span><b>'+shown+'</b><i>'+delta+'</i></div>'
+ }
+ return html
+}
+function itemHeadHTML(id,slot,tag){
+ return '<div class="cmpitem">'+gearArt(id)+'<div><small>'+tag+' · '+slots[slot][0]+'</small><b>'+equipment[id][0]+'</b><i>'+(equipment[id][1]||'')+'</i></div></div>'
 }
 function compareHTML(id,slot){
  const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
  const curName=curReal?equipment[curReal][0]:(starters[slot]&&slot!=='pin'?equipment[starters[slot]][0]:'Empty')
- const a=gearFx[id]||{},b=gearFx[curReal]||{}
- const keys=[...new Set([...Object.keys(a),...Object.keys(b)])]
- let lines=''
- if(curReal===id)lines='<div class="cmp same">Currently worn</div>'
- else if(!keys.length)lines='<div class="cmp same">Same · no stat change</div>'
- else for(const k of keys){
-  let d=(a[k]||0)-(b[k]||0)
-  if(k==='resist'){ /* higher resist = less damage taken = better */ }
-  if(!d){lines+='<div class="cmp same">Same '+fxNames[k]+'</div>';continue}
-  const f=fmtDelta(k,d)
-  lines+='<div class="cmp '+f.cls+'">'+f.text+(!curReal?' <small>(empty slot)</small>':'')+'</div>'
- }
- return '<div class="cmphd">Compare · '+slots[slot][0]+'</div>'+
-  '<div class="cmprow"><div class="cmpside"><small>Bag</small><div class="cmpart">'+gearArt(id)+'</div><b>'+equipment[id][0]+'</b><i>'+equipment[id][1]+'</i></div>'+
-  '<div class="cmpdelta">'+lines+'</div>'+
-  '<div class="cmpside"><small>Equipped</small><div class="cmpart">'+(curReal?gearArt(curReal):'<span class="cmpempty">—</span>')+'</div><b>'+curName+'</b><i>'+(curReal?equipment[curReal][1]:'Nothing in this slot')+'</i></div></div>'
+ const wornLine=curReal===id?'<div class="cmpworn">Currently equipped</div>':'<div class="cmpworn">Equipped now: <b>'+curName+'</b>'+(curReal&&equipment[curReal][1]?' · '+equipment[curReal][1]:'')+'</div>'
+ return '<div class="cmphd">Compare · '+slots[slot][0]+'</div>'+itemHeadHTML(id,slot,'Selected')+wornLine+'<div class="stattable">'+statRowsHTML(id,curReal)+'</div>'
 }
 function wornCompareHTML(slot){
  const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
- if(!curReal)return '<div class="cmphd">Compare · '+slots[slot][0]+'</div><div class="cmp same">This slot is empty. Drag a '+slots[slot][0]+' item here from the bag.</div>'
- return '<div class="cmphd">Worn · '+slots[slot][0]+'</div><div class="cmprow"><div class="cmpside"><div class="cmpart">'+gearArt(curReal)+'</div><b>'+equipment[curReal][0]+'</b><i>'+equipment[curReal][1]+'</i></div></div>'
+ if(!curReal)return '<div class="cmphd">Equipped · '+slots[slot][0]+'</div><div class="cmpemptybox"><span class="cmpempty">—</span><b>Empty '+slots[slot][0]+' slot</b><i>Tap a '+slots[slot][0]+' item in the bag, then press Equip.</i></div>'
+ return '<div class="cmphd">Equipped · '+slots[slot][0]+'</div>'+itemHeadHTML(curReal,slot,'Worn')+'<div class="stattable">'+statRowsHTML(curReal,curReal)+'</div>'
 }
 function equipFromBag(id,slot){
  slot=slot||bestSlot(id)
@@ -692,7 +742,7 @@ function journal(showGear=false){
   const id=s.gear[slot],real=id&&id!=='none'?id:null
   const b=document.createElement('button')
   b.className='eqslot '+slot;b.dataset.slot=slot
-  b.innerHTML='<small>'+slots[slot][0]+'</small>'+(real?gearArt(real):'<span class="eqempty">—</span>')+'<span>'+(real?equipment[real][0]:'Empty')+'</span>'
+  b.innerHTML='<small>'+slots[slot][0]+'</small>'+(real?gearArt(real):'<span class="eqempty">—</span>')+'<span>'+(real?equipment[real][0]:'Empty')+'</span>'+(real&&shortStat(real)?'<i class="eqstat">'+shortStat(real)+'</i>':'')
   if(bagSel?.kind==='worn'&&bagSel.slot===slot)b.classList.add('sel')
   b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'worn',slot};journal(showGear)}
   b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag){showCompare({kind:'worn',slot})}}
@@ -703,12 +753,12 @@ function journal(showGear=false){
  const cmp=document.createElement('section');cmp.className='cmppanel';cmp.id='cmppanel'
  const cmpBody=document.createElement('div');cmpBody.className='cmpbody';cmp.append(cmpBody)
  const bag=document.createElement('section');bag.className='bagpanel';bag.dataset.panel='bag'
- bag.innerHTML='<h3>Bag</h3>'
+ bag.innerHTML='<h3>Bag <small>Tap or drag to a slot</small></h3>'
  const grid=document.createElement('div');grid.className='baggrid'
  for(const [id,slot] of spare){
   const b=document.createElement('button')
   b.className='baggear';b.dataset.gear=id
-  b.innerHTML=gearArt(id)+'<span>'+equipment[id][0]+'</span><b>'+slotsForItem(id).map(k=>slots[k][0]).join(' / ')+'</b>'
+  b.innerHTML=upgradeMark(id)+gearArt(id)+'<span>'+equipment[id][0]+'</span><b>'+slotsForItem(id).map(k=>slots[k][0]).join(' / ')+(shortStat(id)?' · '+shortStat(id):'')+'</b>'
   if(bagSel?.kind==='bag'&&bagSel.id===id)b.classList.add('sel')
   b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'bag',id};journal(showGear)}
   b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'bag',id})}
@@ -732,14 +782,31 @@ function journal(showGear=false){
  }
  bag.append(grid)
  const acts=document.createElement('div');acts.className='gearacts'
- deck.append(eq,cmp,bag)
+ deck.append(eq,bag,cmp)
+  // Mobile 28: mouse hover previews an item; leaving restores the selected item's compare (no stale preview)
+  for(const panel of [eq,bag])panel.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!gearDrag)renderCompare()})
+ // Mobile 28: never leave the Compare column empty — start on the first bag item
+ const wornEmpty=bagSel?.kind==='worn'&&(!s.gear[bagSel.slot]||s.gear[bagSel.slot]==='none')
+ if(!bagSel||wornEmpty||(bagSel.kind==='bag'&&!spare.has(bagSel.id))){
+  const first=[...spare.keys()][0]
+  bagSel=first?{kind:'bag',id:first}:(s.gear.hand&&s.gear.hand!=='none'?{kind:'worn',slot:'hand'}:null)
+  if(bagSel?.kind==='bag')grid.querySelector('.baggear[data-gear="'+first+'"]')?.classList.add('sel')
+ }
  box.insertBefore(deck,box.querySelector(':scope > button:last-of-type'))
  cmp.append(acts)
- if(s.chapter1?.mel){
+ {
   const strip=document.createElement('div')
-  strip.className='companion-strip'
-  strip.innerHTML='<img src="art/facemel.webp" alt="Mel"><div><strong>Companion Call-In · Mel’s Ranger’s Bow</strong>Mel carries her own bow. It is not hero gear.</div>'
-  box.insertBefore(strip,box.querySelector(':scope > button:last-of-type'))
+  strip.className='hero-strip'
+  const hand=s.gear.hand&&WEAPON_STATS[s.gear.hand]?s.gear.hand:'stick'
+  const atk=Math.round(WEAPON_STATS[hand].dmg*100*(1+(p.meleeBonus||0)))
+  const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
+  const coins=s.cacheCoins+s.cleared.length*2+(s.step>=17?4:0)
+  const badges=[]
+  if(s.chapter1?.mel)badges.push('<span class="hsbadge"><img src="art/facemel.webp" alt="">Mel · Ranger’s Bow</span>')
+  if(s.chapter1?.ringOfKeys)badges.push('<span class="hsbadge">🗝 Charli’s Ring of Keys</span>')
+  if(s.chapter1?.charliJoined)badges.push('<span class="hsbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
+  strip.innerHTML='<span class="hsname">'+(s.name||'Ash')+'</span><span><small>Attack</small><b>'+atk+'%</b></span><span><small>Armor</small><b>'+dr+'% less dmg</b></span><span><small>Max HP</small><b>'+maxHP()+'</b></span><span><small>Copper</small><b>'+coins+'</b></span>'+badges.join('')
+  box.insertBefore(strip,deck)
  }
  renderCompare();renderActs()
  function showCompare(sel){const c=$('cmppanel');if(!c)return;(c.querySelector('.cmpbody')||c).innerHTML=compareFor(sel)}
@@ -1692,30 +1759,64 @@ function chapterOverlay(dt){
  for(const f of particles){f.t-=dt;let[x,y]=world.projection(f,2.4+(.65-f.t));label(x,y,f.word,f.col,18)}
  particles=particles.filter(f=>f.t>0)
 }
+// Mobile 28: parchment adventure map for Hogback Road & Broken Hills (uniform scale, never stretched)
+function paintZoneMap(map,key,stopsList,known,zoom,goal){
+ const rect=map.getBoundingClientRect()
+ const w=Math.max(40,rect.width||map.clientWidth||320),h=Math.max(40,rect.height||map.clientHeight||320)
+ const ratio=Math.min(3,Math.max(2,devicePixelRatio||1))
+ map.width=Math.round(w*ratio);map.height=Math.round(h*ratio)
+ const g=map.getContext('2d')
+ g.setTransform(ratio,0,0,ratio,0,0)
+ const zn=zones[key]
+ const pad=14
+ const zw=zn.x1-zn.x0+28,zh=zn.z1-zn.z0+16
+ const scale=Math.min((w-pad*2)/zw,(h-pad*2)/zh)*zoom
+ const cx=(zn.x0+zn.x1)/2,cz=(zn.z0+zn.z1)/2
+ const X=x=>w/2+(x-cx)*scale, Y=z=>h/2+(z-cz)*scale
+ paintTerrainBase(g,w,h,[key],X,Y,scale,s)
+ // gates (emerald dots) once the gate area is explored
+ for(const gt of zn.gates){
+  const gz=gt.edge==='z0'?zn.z0:zn.z1
+  if(isRevealed(s,key,gt.x,gz+(gt.edge==='z0'?4:-4)))gateDot(g,X(gt.x),Y(gz))
+ }
+ if(goal&&isRevealed(s,key,goal.x,goal.z))objectiveRing(g,X(goal.x),Y(goal.z),performance.now())
+ paintFog(g,s,[key],(x,z)=>[X(x),Y(z)],scale)
+ // labels only for discovered landmarks, always on top & legible
+ const placed=[]
+ for(const t of stopsList){
+  if(!isRevealed(s,key,t.x,t.z))continue // Mobile 28: labels only once the landmark is revealed
+  const [u,v]=[X(t.x),Y(t.z)]
+  g.fillStyle='#f4c553';g.strokeStyle='#3a2412';g.lineWidth=1.4
+  g.beginPath();g.arc(u,v,4.5,0,7);g.fill();g.stroke()
+  let ly=v-13
+  const px=X(p.x),py=Y(p.z)
+  const hitsPlayer=yy=>Math.abs(px-u)<60&&Math.abs(py-yy)<15
+  if(placed.some(q=>Math.abs(q[0]-u)<70&&Math.abs(q[1]-ly)<16)||hitsPlayer(ly))ly=v+15
+  for(let k=0;k<4&&(placed.some(q=>Math.abs(q[0]-u)<70&&Math.abs(q[1]-ly)<16)||hitsPlayer(ly));k++)ly+=16
+  placed.push([u,ly])
+  mapLabel(g,t.name,Math.max(50,Math.min(w-50,u)),ly,Math.max(10,Math.min(13,11*Math.max(.8,scale/3))))
+ }
+ for(const sec of SECRETS){
+  if(sec.zone!==key||!(s.secrets||[]).includes(sec.id))continue
+  mapLabel(g,sec.name.replace('’s','’s'),Math.max(60,Math.min(w-60,X(sec.x))),Y(sec.z)+18,10,'#ffe08a')
+ }
+ playerArrow(g,X(p.x),Y(p.z),rig.yaw,10)
+ mapCompass(g,w-22,22)
+ // parchment border vignette
+ g.save();g.strokeStyle='rgba(90,58,26,.55)';g.lineWidth=6;g.strokeRect(3,3,w-6,h-6);g.restore()
+}
 function roadMap(){
  const c=s.chapter1,known=c.seen||['gate'],locked=danger()
  ensureExplored(s)
  card('Hogback Road','Hogback Road · '+exploredPercent(s,'hogback')+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Leave combat before traveling.':'Winding mountain pass from Militia Grounds south to Broken Hills.',[])
  const box=$('card');box.classList.add('travel')
- const map=document.createElement('canvas');map.width=420;map.height=240;box.insertBefore(map,box.querySelector('p'))
- const g=map.getContext('2d');let zoom=1
- const draw=()=>{
-  g.fillStyle='#d4e1b8';g.fillRect(0,0,420,240)
-  const xy=(x,z)=>[210+x*4.4*zoom,22+(z-242)*0.98*zoom]
-  g.strokeStyle='#b49363';g.lineWidth=8;g.lineCap='round';g.beginPath()
-  for(const [i,[x,z]] of [[0,242],[0,260],[-2,274],[2,294],[2.4,309.2],[-5,344],[-6.5,356],[9,400],[12,440]].entries()){
-   const [u,v]=xy(x,z);i?g.lineTo(u,v):g.moveTo(u,v)
-  }
-  g.stroke()
-  for(const t of roadStops){
-   const [u,v]=xy(t.x,t.z),seen=known.includes(t.id)
-   g.fillStyle=seen?'#f4c553':'#736c62';g.beginPath();g.arc(u,v,5.5,0,7);g.fill()
-   g.fillStyle='#1f1b16';g.font='bold 10px Georgia';g.fillText(t.name,u+9,v+4)
-  }
-  const [px,py]=xy(p.x,p.z);g.fillStyle='#1d6ae5';g.beginPath();g.arc(px,py,6,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke()
-  paintFog(g,s,['hogback'],(x,z)=>xy(x,z),4.4*zoom)
- }
- draw()
+ const map=document.createElement('canvas');map.className='zonemap';box.insertBefore(map,box.querySelector('p'))
+ let zoom=1
+ const draw=()=>paintZoneMap(map,'hogback',roadStops,known,zoom,goal())
+ draw();requestAnimationFrame(draw)
+ const legend=document.createElement('div');legend.className='maplegend'
+ legend.innerHTML='<span><i class="lg you"></i>You</span><span><i class="lg obj"></i>Objective</span><span><i class="lg sec">★</i>Secret</span><span><i class="lg gate"></i>Gate</span>'
+ box.insertBefore(legend,box.querySelector('p'))
  const row=document.createElement('div');row.className='row'
  const zi=document.createElement('button');zi.textContent='Zoom +';zi.onclick=()=>{zoom=Math.min(2,zoom+.25);draw()}
  const zo=document.createElement('button');zo.textContent='Zoom -';zo.onclick=()=>{zoom=Math.max(1,zoom-.25);draw()}
@@ -1730,25 +1831,13 @@ function bhMap(){
  ensureExplored(s)
  card('Broken Hills','Broken Hills · '+exploredPercent(s,'brokenhills')+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Leave combat before traveling.':'Grokthar’s Goblin Raid Camp and the south road to Sawmill Creek.',[])
  const box=$('card');box.classList.add('travel')
- const map=document.createElement('canvas');map.width=420;map.height=240;box.insertBefore(map,box.querySelector('p'))
- const g=map.getContext('2d');let zoom=1
- const draw=()=>{
-  g.fillStyle='#cfa681';g.fillRect(0,0,420,240)
-  const xy=(x,z)=>[210+x*4.4*zoom,22+(z-472)*1.32*zoom]
-  g.strokeStyle='#9b704d';g.lineWidth=8;g.lineCap='round';g.beginPath()
-  for(const [i,[x,z]] of [[0,472],[0,490],[-2,506],[0,544],[2,566],[4,592],[4,620]].entries()){
-   const [u,v]=xy(x,z);i?g.lineTo(u,v):g.moveTo(u,v)
-  }
-  g.stroke()
-  for(const t of bhStops){
-   const [u,v]=xy(t.x,t.z),seen=known.includes(t.id)
-   g.fillStyle=seen?'#f4c553':'#695a4e';g.beginPath();g.arc(u,v,5.5,0,7);g.fill()
-   g.fillStyle='#1f1b16';g.font='bold 10px Georgia';g.fillText(t.name,u+9,v+4)
-  }
-  const [px,py]=xy(p.x,p.z);g.fillStyle='#1d6ae5';g.beginPath();g.arc(px,py,6,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke()
-  paintFog(g,s,['brokenhills'],(x,z)=>xy(x,z),4.4*zoom)
- }
- draw()
+ const map=document.createElement('canvas');map.className='zonemap';box.insertBefore(map,box.querySelector('p'))
+ let zoom=1
+ const draw=()=>paintZoneMap(map,'brokenhills',bhStops,known,zoom,goal())
+ draw();requestAnimationFrame(draw)
+ const legend=document.createElement('div');legend.className='maplegend'
+ legend.innerHTML='<span><i class="lg you"></i>You</span><span><i class="lg obj"></i>Objective</span><span><i class="lg sec">★</i>Secret</span><span><i class="lg gate"></i>Gate</span>'
+ box.insertBefore(legend,box.querySelector('p'))
  const row=document.createElement('div');row.className='row'
  const zi=document.createElement('button');zi.textContent='Zoom +';zi.onclick=()=>{zoom=Math.min(2,zoom+.25);draw()}
  const zo=document.createElement('button');zo.textContent='Zoom -';zo.onclick=()=>{zoom=Math.max(1,zoom-.25);draw()}
