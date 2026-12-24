@@ -16,7 +16,7 @@ export function destination(s,id){
  return t&&s.visited?.includes(t.id)&&free(t.x,t.z)?t:null
 }
 // North-up atlas. Terrain is painted once per opening, labels stay readable at every scale.
-export function atlas(map,s,p,goal,yaw,onPick){
+export function atlas(map,s,p,goal,yaw,onPick,fogPainter){
  const paper=document.createElement('canvas')
  paper.width=1440;paper.height=1800
  const g=paper.getContext('2d')
@@ -85,6 +85,7 @@ export function atlas(map,s,p,goal,yaw,onPick){
   c.save();c.translate(X(p.x),Y(p.z));c.rotate(-yaw)
   c.beginPath();c.moveTo(0,-14);c.lineTo(8,8);c.lineTo(0,5);c.lineTo(-8,8);c.closePath()
   c.fillStyle='#145fde';c.fill();c.strokeStyle='white';c.lineWidth=2;c.stroke();c.restore()
+  if(fogPainter)fogPainter(c,X,Y,scale)
   label('↑ N',w-23,22);label(zoom.toFixed(1)+'×',24,22)
  }
  function magnify(f,u=w/2,v=h/2){

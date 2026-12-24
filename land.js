@@ -24,13 +24,57 @@ export function height(x,z){
 export const spots=sites.map(([x,z])=>({x,z}))
 export const blocks=[]
 export function obstacle(x,z,w,d=w){const b={x,z,w:w/2,d:d/2,enabled:true};blocks.push(b);return b}
-export function free(x,z,r=.46){
- if(z>=240){
-  if(x< -30+r||x>30-r||z<242+r||z>333-r)return false
-  for(const b of blocks)if(b.enabled&&Math.abs(x-b.x)<r+b.w&&Math.abs(z-b.z)<r+b.d)return false
-  return true
+// Mobile 23: enclosed zone perimeters with single marked road gates.
+// Each zone is a rectangle; every edge is solid EXCEPT inside its gate opening(s).
+export const zones={
+ farm:{key:'farm',name:'Pour Farm',x0:-138,x1:154,z0:-198,z1:96,gates:[
+  {id:'farmSouth',edge:'z1',x:-10,half:4.4,to:'yard',label:'Militia Grounds',style:'fence'}]},
+ yard:{key:'yard',name:'Militia Grounds',x0:-138,x1:154,z0:96,z1:215,gates:[
+  {id:'yardNorth',edge:'z0',x:-10,half:4.4,to:'farm',label:'Pour Farm',style:'fence'},
+  {id:'yardSouth',edge:'z1',x:21,half:4.2,to:'hogback',label:'Hogback Road',style:'stone'}]},
+ hogback:{key:'hogback',name:'Hogback Road',x0:-29,x1:29,z0:242.5,z1:332,gates:[
+  {id:'roadNorth',edge:'z0',x:0,half:4.4,to:'yard',label:'Militia Grounds',style:'stone'},
+  {id:'roadSouth',edge:'z1',x:14,half:4.2,to:null,label:'Broken Hills',style:'stone'}]}
+}
+export const zoneOf=z=>z>=240?'hogback':z>=96?'yard':'farm'
+// The Hogback gates only open once Chapter 1 has sent the hero down the road.
+export const perimeterState={hogbackOpen:false}
+const GATE_DEPTH=1.7
+function inGateSpan(g,x,r){return Math.abs(x-g.x)<g.half-r*.35}
+export function gateAt(zoneKey,x,z){
+ const zn=zones[zoneKey]
+ for(const g of zn.gates){
+  if(!inGateSpan(g,x,.46))continue
+  if(Math.abs(z-zn[g.edge])<GATE_DEPTH+1.2)return g
  }
- if(x< -140+r||x>156-r||z< -200+r||z>216-r)return false
+ return null
+}
+function gateOpen(zn,g,x,r){
+ if(!g.to||!inGateSpan(g,x,r))return false
+ if(zn.key==='hogback'||g.to==='hogback')return perimeterState.hogbackOpen
+ return true
+}
+function insideZone(zn,x,z,r){
+ if(x<zn.x0+r||x>zn.x1-r)return false
+ if(z<zn.z0+r){
+  const g=zn.gates.find(g=>g.edge==='z0')
+  if(!(g&&gateOpen(zn,g,x,r)&&z>=zn.z0-GATE_DEPTH))return false
+ }
+ if(z>zn.z1-r){
+  const g=zn.gates.find(g=>g.edge==='z1')
+  if(!(g&&gateOpen(zn,g,x,r)&&z<=zn.z1+GATE_DEPTH))return false
+ }
+ return true
+}
+export function free(x,z,r=.46){
+ const zn=zones[zoneOf(z)]
+ let ok=insideZone(zn,x,z,r)
+ // Shared farm/yard line at z=96: a point just past the line is inside the gate corridor of the zone being left.
+ if(!ok&&zn.key!=='hogback'&&Math.abs(z-96)<GATE_DEPTH){
+  const other=zones[zn.key==='farm'?'yard':'farm']
+  ok=insideZone(other,x,z,r)&&Math.abs(x-(-10))<4.4-r*.35
+ }
+ if(!ok)return false
  for(const b of blocks)if(b.enabled&&Math.abs(x-b.x)<r+b.w&&Math.abs(z-b.z)<r+b.d)return false
  return true
 }
@@ -118,7 +162,8 @@ for(const o of modelList){
 }
 export function safePosition(pos){
  if(!pos||!Number.isFinite(pos.x)||!Number.isFinite(pos.z))return
- const x=pos.z>=240?clamp(pos.x,-29,29):clamp(pos.x,-139,155),z=pos.z>=240?clamp(pos.z,243,332):clamp(pos.z,-199,215)
+ const zn=zones[zoneOf(pos.z)]
+ const x=clamp(pos.x,zn.x0+1,zn.x1-1),z=clamp(pos.z,zn.z0+.8,zn.z1-.8)
  if(free(x,z))return {x,z}
  for(let r=.25;r<=10;r+=.25)for(let j=0;j<32;j++){
   const u=x+r*Math.sin(j*Math.PI/16),v=z+r*Math.cos(j*Math.PI/16)

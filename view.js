@@ -9,6 +9,7 @@ import {rig,folk} from './life.js'
 import {homes,obstacle,blocks} from './land.js'
 import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=21'
 import {foxBaitSpot} from './chapter1-progress.js'
+import {buildPerimeter} from './perimeter.js'
 const baseCount=blocks.length
 import * as T from './vendor/three.module.js'
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js'
@@ -178,6 +179,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
  const uv=ground.attributes.uv
  for(let i=0;i<uv.count;i++)uv.setY(i,(240-ground.attributes.position.getZ(i))/480)
  const animate=landmarks(scene,yard)
+ const perimeter=await buildPerimeter(scene,key)
  const approach=yard?null:buildApproach(scene)
  const ridges=yard?null:buildFarmRidges(scene)
  const pos=ground.attributes.position
@@ -532,6 +534,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   time+=dt;animate(time,p)
   if(Math.hypot(p.x-lastPackX,p.z-lastPackZ)>3.5||Math.abs(rig.yaw-lastPackYaw)>.35){
    packInstances(p.x,p.z,rig.yaw)
+   perimeter.update(p.x,p.z)
   }
   if(age<1){
    age+=dt

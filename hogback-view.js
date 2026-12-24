@@ -4,6 +4,7 @@ import {quadruped} from './wolf.js'
 import {height,dist,obstacle,blocks} from './land.js'
 import {hogbackTerrainDetail,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
+import {buildPerimeter} from './perimeter.js'
 export const mainPath=[[0,242],[0,262],[-5,280],[-5,293],[2,303],[8,311],[14,326],[14,334]]
 const branch=[[0,262],[11,268],[20,279],[19,288]]
 const V=(...a)=>new T.Vector3(...a)
@@ -73,6 +74,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const mesh=new T.Mesh(g,mat);mesh.renderOrder=1;scene.add(mesh)
  }
  roadmesh(mainPath,3.8);roadmesh(branch,2.2)
+ const perimeter=await buildPerimeter(scene,'hogback')
  for(const sign of [-1,1])roadmesh(mainPath.slice(0,3).map(([x,z])=>[x+sign*.82,z]),.23)
 
  const roadWalls=[], staticBuckets=new Map()
@@ -323,6 +325,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const isSquire=s.level===0
   t+=dt;const c=s.chapter1
   if(Math.hypot(p.x-lastPackX,p.z-lastPackZ)>4){packInstances(p.x,p.z)}
+  perimeter.update(p.x,p.z)
   if(lastW!==innerWidth||lastH!==innerHeight){lastW=innerWidth;lastH=innerHeight;renderer.setPixelRatio(Math.min(1.2,devicePixelRatio));renderer.setSize(lastW,lastH,false);camera.aspect=lastW/lastH;camera.updateProjectionMatrix()}
   const sn=Math.sin(rig.yaw),cs=Math.cos(rig.yaw),zoom=rig.zoom*(camera.aspect<1?1.15:1)
   camera.position.set(p.x+sn*8.6*zoom+(shake?Math.sin(t*50)*shake:0),height(p.x,p.z)+5.8*zoom,p.z+cs*8.6*zoom)

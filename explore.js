@@ -1,5 +1,5 @@
 import {inChapter,hogback,chapterGoal,advance,migrate,roadSpawn,roadStops,discoverRoad,foxBaitSpot,foxCoverSpot} from './chapter1-progress.js'
-import { farmArrival } from './farm/approach.js?v=22'
+import { farmArrival } from './farm/approach.js?v=23'
 import {sequence,particles as drawMotion} from './motion.js'
 function expression(name,line){
  const index={
@@ -58,7 +58,8 @@ function task(){
 }
 const verb=()=>inChapter(s)?chapterGoal(s).label:s.step===19&&s.unearthed?'Open':s.step===5&&s.day?work[s.day-1][3]:s.step===18&&s.pried?'Take':labels[s.step]
 import {stops,discover,destination,atlas} from './travel.js'
-import {safePosition,spots,region,free,move,routes,dist,clamp,height} from './land.js'
+import {safePosition,spots,region,free,move,routes,dist,clamp,height,zones,zoneOf,perimeterState} from './land.js'
+import {ensureExplored,revealAround,exploredPercent,paintFog} from './fog.js'
 import {wave,state,battle,roll,strike,guard,near} from './combat.js'
 const $=id=>document.getElementById(id),canvas=$('world'),fx=$('fx'),ctx=fx.getContext('2d')
 const sources={faceaaron:'art/faceaaron.webp',faceed:'art/faceed.webp',facemel:'art/facemel.webp'}
@@ -133,6 +134,7 @@ async function loadState(data){
  nextData.trails??={yard:{ids:[]},farm:{ids:[]}}
  loadGear(nextData)
  migrate(nextData)
+ ensureExplored(nextData)
  s=nextData
  restore(s);s.clues??=[];s.cleared??=[];wild=packs(s);roadFoes=makeRoadFoes(s)
  const pos=safePosition(s.pos)||{x:0,z:160}
@@ -163,6 +165,15 @@ function buildJumpPreset(id){
   trails:{yard:{ids:[]},farm:{ids:[]}},clues:[],cleared:[]
  }
  if(id==='yard')return {...base,step:0,day:0,pos:{x:0,z:160},visited:['yard']}
+ if(id==='explore-yard')return {...base,step:4,day:0,pos:{x:-10,z:106},visited:['yard']}
+ if(id==='explore-farm')return {
+  ...base,step:22,day:3,pried:true,pos:{x:-10,z:86},visited:['yard','farm'],
+  chapter1:{stage:0,mel:false,rescued:false,loot:false,secret:false,scouts:[],seen:['gate'],roadEntered:false,foxCreeping:false,foxAtBait:false}
+ }
+ if(id==='explore-hogback')return {
+  ...base,step:22,day:3,pried:true,pie:true,pos:{x:0,z:247.5},visited:['yard','farm','hogback'],
+  chapter1:{stage:6,mel:true,rescued:false,loot:false,secret:false,scouts:[],seen:['gate'],roadEntered:true,travisFight1:false,travisBrawl:false,active:null}
+ }
  if(id==='coop')return {
   ...base,step:22,day:3,pried:true,pos:{x:-29.5,z:-40.5},visited:['yard','farm'],
   chapter1:{stage:0,mel:false,rescued:false,loot:false,secret:false,scouts:[],seen:['gate'],roadEntered:false,foxCreeping:false,foxAtBait:false}
@@ -189,16 +200,22 @@ async function jumpToScene(id,label){
  else if(id==='wagon'){rig.yaw=Math.PI*.82;rig.zoom=.9;p.dir=-.6}
  else if(id==='scouts'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=.3}
  else if(id==='coop'){rig.yaw=-Math.PI/2;rig.zoom=.76;p.dir=Math.PI/2}
+ else if(id==='explore-yard'){rig.yaw=0;rig.zoom=.62;p.dir=Math.PI}
+ else if(id==='explore-farm'){rig.yaw=Math.PI;rig.zoom=.62;p.dir=0}
+ else if(id==='explore-hogback'){rig.yaw=0;rig.zoom=.8;p.dir=Math.PI}
  else{rig.yaw=0;rig.zoom=.76;p.dir=Math.PI}
  world?.render(p,s,s.step<4?[]:foes(),0,0,bearing())
  toast('Jumped · '+label,2.5)
 }
 function sceneJumpMenu(){
  if(p?.perform)return
- card('Scene Jump','Pick any scene to test or replay immediately.','Jump straight to any scene to test or replay. Manual save slots stay untouched.',[['Back to pause',pause],['Resume',closeCard]])
+ card('Scene Jump · Test only','Testing shortcut: pick any scene or free-roam area to try it right away.','Test only · Jump straight to any scene or free-roam area. Manual save slots stay untouched.',[['Back to pause',pause],['Resume',closeCard]])
  const box=$('card');box.classList.add('jumps')
  const list=document.createElement('div');list.className='jump-list'
  const presets=[
+  ['explore-yard','Explore · Militia Grounds (Yard Gate)','Free-roam the fenced Militia Grounds from the north gate to Pour Farm'],
+  ['explore-farm','Explore · Pour Farm (Farm Gate)','Free-roam Pour Farm inside its fences, hedges & cliffs from the south gate'],
+  ['explore-hogback','Explore · Hogback Road (Road Gate)','Free-roam Hogback Road between its cliff walls from the north road gate'],
   ['yard','Militia Grounds · Dummy Trial','Yard opening trial with Aaron & combat target'],
   ['coop','Pour Farm · Fox & Coop Beat','3-beat coop repair, feather tracks & fox bait scene'],
   ['birch','Hogback Road · Travis behind the Skinny Birch','Replay the birch hiding gag, brawl & wooden stool payoff'],
@@ -259,11 +276,11 @@ function saveLoadMenu(){
 }
 function home(){
  complete=null;if(p)p.perform=null;$('hud').classList.remove('acting')
- $('edition').textContent=lightMode?'Mobile 22 · Light':'Mobile 22 · 3D'
+ $('edition').textContent=lightMode?'Mobile 23 · Light':'Mobile 23 · 3D'
  $('offline').textContent=lightMode?'Switch to 3D':'Use lighter graphics'
- $('offline').href=(lightMode?'./?v=22':'./?v=22&mode=light')+(farmVisit?'&visit=farm':'')
+ $('offline').href=(lightMode?'./?v=23':'./?v=23&mode=light')+(farmVisit?'&visit=farm':'')
  $('farmwalk').textContent=farmVisit?'Back to main game':'Walk Pour Farm'
- $('farmwalk').href=farmVisit?'./?v=22':'./?v=22&visit=farm'
+ $('farmwalk').href=farmVisit?'./?v=23':'./?v=23&visit=farm'
  if(farmVisit)$('intro').textContent='Follow the cart tracks to the farmhouse. The front door opens when you get close and tap Open.'
  release();
  playing=false;$('cover').hidden=false;$('hud').hidden=$('veil').hidden=$('setup').hidden=true;$('title').hidden=false
@@ -380,6 +397,7 @@ async function start(data){
    s.valley=2
   }
   migrate(s)
+  ensureExplored(s)
   const key=area(s.pos||{z:160})
   const loadingScreen=$('passage')
   if(params.get('region')&&inChapter(s)){
@@ -922,9 +940,11 @@ function travel(id){
  return true
 }
 function openMap(){
- if(hogback(s))return roadMap()
+ if((world?.key||area(p))==='hogback')return roadMap()
  const locked=danger()
- card('Home Hollows',s.visited.length+' / '+stops.length+' visited · '+(s.track?'Blue ring · Side task':'Gold ring · Main story'),locked?'Move clear of the fight before traveling.':'Pinch to zoom · Drag to explore · Tap a stop',[])
+ ensureExplored(s)
+ const here=area(p)==='yard'?'yard':'farm',there=here==='yard'?'farm':'yard'
+ card('Home Hollows',titles[here]+' · '+exploredPercent(s,here)+'% explored · '+titles[there]+' · '+exploredPercent(s,there)+'% explored',locked?'Move clear of the fight before traveling.':'Pinch to zoom · Drag to explore · Tap a stop',[])
  const box=$('card');box.classList.add('travel')
  const map=document.createElement('canvas'),select=document.createElement('select'),row=document.createElement('div')
  select.setAttribute('aria-label','Travel destination')
@@ -945,7 +965,7 @@ function openMap(){
   box.querySelector('p').textContent=t.name+' · '+Math.round(dist(t,p))+' m · '+(unlocked?'Visited':'Walk here first')
   go.disabled=locked||!unlocked
  }
- const nav=atlas(map,s,p,bearing(),rig.yaw,pick)
+ const nav=atlas(map,s,p,bearing(),rig.yaw,pick,(c,X,Y,scale)=>paintFog(c,s,['farm','yard'],(x,z)=>[X(x),Y(z)],scale))
  for(const [name,fn] of [['−',()=>nav.magnify(.67)],['+',()=>nav.magnify(1.5)],['Me',()=>nav.focus(p)],['Task',()=>nav.focus(bearing())],['All',()=>nav.focus()]]){
   let b=document.createElement('button');b.textContent=name;b.onclick=fn;bar.append(b)
  }
@@ -1019,7 +1039,7 @@ function update(dt){
  let combat=s.step===15||danger()
  let ready=readyToUse(),person=speaker()
  const nearest=combat?near(p,foes()):null
- let zone=area(p)==='yard'?'Militia Grounds':region(p.x,p.z)
+ let zone=placeLabel()
  if($('place').textContent!==zone)$('place').textContent=zone
  $('objective').textContent=combat&&s.step!==15?(nearest.wolf?'Timberfang':'Goblin scout')+(s.level===0?' · Evade the red arc':' · Watch the windup & evade'):combat?enemies.length+' left · '+(dist(p,nearest)<9?'Hold Attack · Evade a raised shovel':'Search the grove north of the well'):s.step===3?'Hit the dummy three times · '+trialHits+'/3':task()+(goal()?' · '+Math.round(dist(p,goal()))+' m':'')
  if(s.track&&!danger()&&trailTarget())$('objective').textContent=clue(s.track)+' · '+Math.round(dist(p,trailTarget()))+' m'
@@ -1261,7 +1281,7 @@ function chapterUpdate(dt){
  const newStop=road?discoverRoad(s,p):discover(s,p)
  if(newStop){save();toast('Travel unlocked · '+newStop.name,3)}
  const ready=readyToUse(),door=road?null:doorway(),person=road?null:speaker(),optional=road?null:side(),enemy=near(p,foes()),combat=danger()
- $('place').textContent=road?'Hogback Road':area(p)==='yard'?'Militia Grounds':region(p.x,p.z)
+ $('place').textContent=placeLabel()
  $('objective').textContent=combat&&enemy?(enemy.wolf?'Timberfang':'Goblin scout')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
  primary.textContent=road&&dist(p,sideCache)<2.7&&!c.secret?'Search camp':ready?verb():door?door.isOpen?'Close':'Open':optional?optional.turnIn?'Talk':'Inspect':person?'Talk':'Use'
  primary.classList.toggle('gold',ready||!!door||!!person||!!optional||road&&dist(p,sideCache)<2.7)
@@ -1287,7 +1307,8 @@ function chapterOverlay(dt){
 }
 function roadMap(){
  const c=s.chapter1,known=c.seen,locked=danger()
- card('Hogback Road',known.length+' / '+roadStops.length+' discovered',locked?'Leave combat before traveling.':'The main road and the eastern fork are distinct routes.',[])
+ ensureExplored(s)
+ card('Hogback Road','Hogback Road · '+exploredPercent(s,'hogback')+'% explored · '+known.length+' / '+roadStops.length+' discovered',locked?'Leave combat before traveling.':'The main road and the eastern fork are distinct routes.',[])
  const box=$('card');box.classList.add('travel')
  const map=document.createElement('canvas');map.width=620;map.height=820;map.style.width='min(100%, 470px)';map.style.maxHeight='56dvh';map.style.touchAction='none';box.insertBefore(map,box.querySelector('p'))
  const g=map.getContext('2d');let zoom=1,panX=0,panY=0,drag=null
@@ -1297,7 +1318,8 @@ function roadMap(){
   const paths=[[[0,242],[0,262],[-5,280],[-5,293],[2,303],[8,311],[14,326],[14,333]],[[0,262],[11,268],[20,279],[19,288]]]
   for(const path of paths){g.strokeStyle='#c0a37b';g.lineWidth=19*zoom;g.beginPath();path.forEach(([x,z],i)=>{let[a,b]=xy(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()}
   for(const t of roadStops){let[x,y]=xy(t.x,t.z);g.fillStyle=known.includes(t.id)?'#e6d49e':'#52694e';g.beginPath();g.arc(x,y,12,0,7);g.fill();g.font='bold 18px Georgia';g.fillStyle='#fff1ca';g.fillText(t.name,x+17,y+5)}
-  const [x,y]=xy(p.x,p.z);g.fillStyle='#3a9afa';g.beginPath();g.arc(x,y,9,0,7);g.fill()
+  paintFog(g,s,['hogback'],(x,z)=>xy(x,z),8*zoom)
+  const [x,y]=xy(p.x,p.z);g.fillStyle='#3a9afa';g.beginPath();g.arc(x,y,9,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2;g.stroke()
   const q=goal(),[a,b]=xy(q.x,q.z);g.strokeStyle='#ffe366';g.lineWidth=4;g.beginPath();g.arc(a,b,17,0,7);g.stroke()
  }
  render()
@@ -1312,6 +1334,40 @@ function roadMap(){
  };box.append(back)
  const close=document.createElement('button');close.textContent='Close map';close.onclick=closeCard;box.append(close)
 }
+// Mobile 23: zone swaps happen ONLY by walking out through a marked road gate.
+let gateArm=null,gateCooldown=0,fogSaveTimer=0,fogDirty=false
+function placeLabel(){
+ const key=world?.key||area(p)
+ if(key==='hogback')return 'Hogback Road'
+ if(key==='yard')return 'Militia Grounds'
+ const r=region(p.x,p.z)
+ // The old region table calls the farm's south road "Hogback Road"; inside Pour Farm's fences show the farm name instead.
+ return r==='Hogback Road'?'Pour Farm':r
+}
+function roadUnlocked(){return inChapter(s)&&!!s.chapter1&&(s.chapter1.stage>=6||!!s.chapter1.roadEntered)}
+function checkGates(dt){
+ gateCooldown=Math.max(0,gateCooldown-dt)
+ const key=world.key
+ perimeterState.hogbackOpen=roadUnlocked()||key==='hogback'
+ if(gateCooldown>0||p.perform)return
+ if(key==='yard'&&perimeterState.hogbackOpen&&Math.abs(p.x-21)<4.0&&p.z>215.15){
+  Object.assign(p,state(),{x:0,z:247.5});s.pos={x:p.x,z:p.z}
+  if(inChapter(s))s.chapter1.atFarm=false
+  gateCooldown=1.6;save();crossing('hogback');return
+ }
+ if(key==='hogback'&&Math.abs(p.x)<4.2&&p.z<242.15){
+  Object.assign(p,state(),{x:21,z:209.5});s.pos={x:p.x,z:p.z}
+  // Back in the valley: clear the road flag so the HUD, map and reload all treat this as Militia Grounds.
+  if(inChapter(s))s.chapter1.atFarm=true
+  gateCooldown=1.6;save();crossing('yard');return
+ }
+}
+function trackFog(dt){
+ const key=world.key
+ if(revealAround(s,key,p.x,p.z))fogDirty=true
+ fogSaveTimer+=dt
+ if(fogDirty&&fogSaveTimer>2.5){fogDirty=false;fogSaveTimer=0;save()}
+}
 let still=null,stillW,stillH,prev=performance.now()
 function frame(now){
  const dt=clamp((now-prev)*.001,0,.05);prev=now
@@ -1323,7 +1379,7 @@ function frame(now){
   still=paused()?p:null;stillW=innerWidth;stillH=innerHeight
   let delta=paused()?0:dt
   if(freeze>0){freeze-=dt;delta=0}
-  if(delta)update(delta)
+  if(delta){update(delta);if(playing&&world&&!loading){checkGates(delta);trackFog(delta)}}
   shake=Math.max(0,shake-dt*3)
   try{world.render(p,s,s.step<4?[]:foes(),delta,shake,bearing())}catch(err){
    console.error(err);home();window.__showErrorToast?.('Rendering stopped. Retry or switch graphics modes below.')
@@ -1334,4 +1390,6 @@ function frame(now){
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();window.__showErrorToast?.('Graphics paused. Reload this page to resume from your last objective.')})
 home();requestAnimationFrame(frame)
+// Test/debug access for automated phone-size verification (read-only helpers).
+window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},rig,move,free,zones,exploredPercent,revealAround,perimeterState}
 if((params.get('region')==='hogback'&&saved?.chapter1?.stage>=6&&!lightMode)||(params.get('region')==='chapter1'&&saved?.chapter1))start(structuredClone(saved))
