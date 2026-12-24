@@ -17,7 +17,7 @@ export function guard(p,hold=false){
  if(fresh)p.parryWin=.34
  if(!hold)p.guardCool=.85
  p.swing=0
- p.weaponTime=Math.max(p.weaponTime||0,3.5)
+ p.weaponTime=Math.max(p.weaponTime||0,7.0)
  return true
 }
 export function roll(p,stick){
@@ -33,7 +33,7 @@ export function strike(p,targets){
  if(foe&&dist(p,foe)<ws.reach+1.25)p.dir=face(p,foe)
  p.combo=p.chain&&p.combo<3?p.combo+1:1;p.chain=1.26
  p.duration=(p.combo===3?.56:.40)*ws.speed;p.swing=p.duration;p.hit=false
- p.weaponTime=3.5
+ p.weaponTime=7.0
  return true
 }
 function shove(o,a,d){move(o,Math.sin(a)*d,Math.cos(a)*d)}

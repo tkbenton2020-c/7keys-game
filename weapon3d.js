@@ -119,7 +119,7 @@ export function createHeroWeapon(scene) {
   slashMat.color.setHex(st.color)
  }
 
- function update(actor, p, dt, weaponId, groundY) {
+ function update(actor, p, dt, weaponId, groundY, forceWield = false) {
   setWeapon(weaponId)
   if (p.perform) {
    group.visible = false
@@ -127,9 +127,9 @@ export function createHeroWeapon(scene) {
    return
   }
   group.visible = true
-  const wielding = Boolean(p.weaponTime > 0 || p.swing > 0 || p.guard > 0)
+  const wielding = Boolean(forceWield || p.weaponTime > 0 || p.swing > 0 || p.guard > 0)
   const step = dt > 0 ? dt : 0.016
-  drawAmount = Math.max(0, Math.min(1, drawAmount + (wielding ? 1 : -1) * step / (wielding ? 0.10 : 0.26)))
+  drawAmount = Math.max(0, Math.min(1, drawAmount + (wielding ? 1 : -1) * step / (wielding ? 0.09 : 0.28)))
   group.userData.drawn = wielding
   group.userData.drawAmount = drawAmount
   group.userData.weaponId = currentId
@@ -138,14 +138,18 @@ export function createHeroWeapon(scene) {
   backPos.set(-0.10, 1.15, -0.22).applyAxisAngle(T.Object3D.DEFAULT_UP, yaw).add(actor.g.position)
   backQuat.setFromEuler(tmpEuler.set(0.12, yaw, -0.52, 'YXZ'))
 
-  if (actor.hand) actor.hand.getWorldPosition(handPos)
-  else handPos.copy(actor.g.position).add(new T.Vector3(0.3, 1.0, 0.2))
-
-  const attack = p.swing > 0
-  const guarding = p.guard > 0 && !attack
-  const pitch = attack ? (1.58 - p.swing * 3.7) : guarding ? 0.35 : 0.88
-  const roll = attack ? -0.35 : guarding ? 0.65 : 0
-  handQuat.setFromEuler(tmpEuler.set(pitch, yaw, roll, 'YXZ'))
+  // Update skeleton world matrices so palm socket reflects this frame's exact animation pose
+  actor.g.updateMatrixWorld(true)
+  if (actor.handSocket) {
+   actor.handSocket.getWorldPosition(handPos)
+   actor.handSocket.getWorldQuaternion(handQuat)
+  } else if (actor.hand) {
+   actor.hand.getWorldPosition(handPos)
+   actor.hand.getWorldQuaternion(handQuat)
+  } else {
+   handPos.copy(actor.g.position).add(new T.Vector3(0.3, 1.0, 0.2))
+   handQuat.setFromEuler(tmpEuler.set(0.88, yaw, 0, 'YXZ'))
+  }
 
   group.position.copy(backPos).lerp(handPos, drawAmount)
   group.quaternion.copy(backQuat).slerp(handQuat, drawAmount)

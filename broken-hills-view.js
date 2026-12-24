@@ -228,13 +228,13 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   }
  }
  let time=0,look=V(0,1.5,478),melPos={x:-1.5,z:475}
- function placeActor(a,o,dt){
+ function placeActor(a,o,dt,wielding=false){
   at(a.g,o.x,o.z,o.dash>0?.12:0)
   if(o.dir!==undefined)a.g.rotation.y=o.dir
   const moving=!!o.moving
   if(a.play){
    const clip=o.swing>0?(o.combo===3?'heavy':o.combo===2?'attack_high':'slash'):o.guard>0?'block':moving?'run':'idle'
-   a.play(clip,dt)
+   a.play(clip,dt,null,wielding)
   }else{
    a.g.position.y+=moving?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
   }
@@ -253,8 +253,9 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   fireFlame.scale.set(1+.12*Math.sin(time*11),1+.18*Math.cos(time*14),1+.12*Math.sin(time*9))
 
   // Hero & Mel
-  placeActor(lead,p,dt)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
+  const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
+  placeActor(lead,p,dt,heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
   if(c.active==='mel'&&c.bellAim&&c.stage===13){
    melPos.x=-3.2;melPos.z=508.5
    mel.g.rotation.y=Math.atan2(bellAnchor.x-melPos.x,bellAnchor.z-melPos.z)

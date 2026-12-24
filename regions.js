@@ -33,7 +33,7 @@ export function encounter(s,p,folk){
  const near=q.nodes.find(n=>!a.ids.includes(n.i)&&dist(n,p)<2.75)
  if(near)return near
  const next=localGoal(s,key,folk)
- if(next?.name&&dist(next,p)<3.5)return {key,turnIn:true}
+ if(next?.name&&dist(next,p)<4.2)return {key,turnIn:true}
 }
 export function collect(s,node){
  const q=quests[node.key],a=s.trails[node.key]

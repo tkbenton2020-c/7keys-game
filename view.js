@@ -87,20 +87,50 @@ export function actor(source,h){
   const wrist=m.getObjectByName('mixamorig'+side+'Hand')||m.getObjectByName(side+'Hand')
   return joint&&wrist?[{joint,wrist,outward:index===0?1:-1,base:new T.Quaternion(),adjusted:false}]:[]
  })
+ // Build anatomical palm-grip socket in rest pose BEFORE first animation update
+ g.updateMatrixWorld(true)
+ const hand=m.getObjectByName('mixamorigRightHand')||m.getObjectByName('RightHand')
+ let handSocket=null
+ if(hand){
+  handSocket=new T.Object3D()
+  handSocket.name='WeaponHandSocket'
+  const i1=m.getObjectByName('mixamorigRightHandIndex1')||m.getObjectByName('RightHandIndex1')
+  const p1=m.getObjectByName('mixamorigRightHandPinky1')||m.getObjectByName('RightHandPinky1')
+  const m1=m.getObjectByName('mixamorigRightHandMiddle1')||m.getObjectByName('RightHandMiddle1')
+  if(i1&&p1&&m1){
+   const wPos=hand.getWorldPosition(new T.Vector3())
+   const iPos=i1.getWorldPosition(new T.Vector3())
+   const pPos=p1.getWorldPosition(new T.Vector3())
+   const mPos=m1.getWorldPosition(new T.Vector3())
+   const fing=mPos.clone().sub(wPos).normalize()
+   const bladeY=iPos.clone().sub(pPos).normalize()
+   const palm=new T.Vector3().crossVectors(fing,bladeY).normalize()
+   const gripWorld=iPos.clone().add(pPos).multiplyScalar(.5).addScaledVector(palm,.034).addScaledVector(fing,.012)
+   const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
+   const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
+   const worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+   const handWorldQuat=hand.getWorldQuaternion(new T.Quaternion())
+   handSocket.position.copy(hand.worldToLocal(gripWorld))
+   handSocket.quaternion.copy(handWorldQuat.invert().multiply(worldQuat))
+  }
+  hand.add(handSocket)
+ }
  const from=vector(),to=vector(),wrist=vector()
  const rotation=new T.Quaternion(),inverseParent=new T.Matrix4(),correction=new T.Quaternion()
  let current,relax=0
  const animState={activeClip:'idle'}
- function play(key,dt,progress){
+ function play(key,dt,progress,combat=false){
   animState.activeClip=key
   for(const arm of arms){
    if(arm.adjusted){arm.joint.quaternion.copy(arm.base);arm.adjusted=false}
   }
   let a=actions[key]||actions.idle||actions.walk||Object.values(actions)[0]
-  if(a&&current!==a){
-   current?.fadeOut(.09);a.reset().fadeIn(.09).play()
-   if(['slash','attack_high','heavy','block','dig'].includes(key)){
-    a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.setDuration(key==='heavy'?.59:.43)
+  const isOneShot=['slash','attack_high','heavy','block','dig'].includes(key)
+  if(a&&(current!==a||(isOneShot&&key!=='block'&&a.time>=a.getClip().duration*.95))){
+   if(current&&current!==a)current.fadeOut(.08)
+   a.reset().fadeIn(.08).play()
+   if(isOneShot){
+    a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.setDuration(key==='heavy'?.62:key==='block'?.32:.46)
    }
    current=a
   }
@@ -109,13 +139,13 @@ export function actor(source,h){
    current.time=current.getClip().duration*progress
    mixer.update(0)
   }else mixer.update(dt)
-  relax=key==='idle'?(dt>0?Math.min(1,relax+dt*7):relax):0
+  relax=(key==='idle'&&!combat)?(dt>0?Math.min(1,relax+dt*7):relax):0
   if(!relax)return
   g.getWorldQuaternion(rotation)
   for(const arm of arms){
-   const {joint,wrist:hand,outward,base}=arm
+   const {joint,wrist:handBone,outward,base}=arm
    joint.getWorldPosition(from)
-   hand.getWorldPosition(wrist)
+   handBone.getWorldPosition(wrist)
    from.negate().add(wrist).normalize()
    to.set(outward*.23,-.96,.15).normalize().applyQuaternion(rotation)
    inverseParent.copy(joint.parent.matrixWorld).invert()
@@ -128,7 +158,6 @@ export function actor(source,h){
   }
  }
  play('idle',.12)
- const hand=m.getObjectByName('mixamorigRightHand')||m.getObjectByName('RightHand')
  const bones={
   leftArm:m.getObjectByName('mixamorigLeftArm')||m.getObjectByName('LeftArm'),
   rightArm:m.getObjectByName('mixamorigRightArm')||m.getObjectByName('RightArm'),
@@ -136,7 +165,7 @@ export function actor(source,h){
   rightLeg:m.getObjectByName('mixamorigRightUpLeg')||m.getObjectByName('RightUpLeg'),
   spine:m.getObjectByName('mixamorigSpine1')||m.getObjectByName('mixamorigSpine')||m.getObjectByName('Spine')
  }
- return {g,m,play,hand,bones,animState}
+ return {g,m,play,hand,handSocket,bones,animState}
 }
 
 // Helper: build dynamic distance-culled InstancedMesh groups from a GLB asset
@@ -483,7 +512,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const turn=new T.Quaternion().setFromUnitVectors(from,to)
   a.arm.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent))
  }
- function drawActor(a,o,dt,isSquire=false){
+ function drawActor(a,o,dt,isSquire=false,wielding=false){
   a.g.visible=a.shade.visible=!!o;if(a.stick)a.stick.visible=!!o
   if(a.warning)a.warning.visible=false
   if(!o)return
@@ -525,7 +554,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    a.stick.visible=false
    return
   }
-  a.play(o.wolf?(attack?'run':'walk'):o.dig>0?'dig':attack?o.combo===3?'heavy':o.combo===2?'attack_high':'slash':o.guard>0?'block':o.moving?'run':'idle',a.warning&&!o.moving&&!attack?0:dt)
+  a.play(o.wolf?(attack?'run':'walk'):o.dig>0?'dig':attack?o.combo===3?'heavy':o.combo===2?'attack_high':'slash':o.guard>0?'block':o.moving?'run':'idle',a.warning&&!o.moving&&!attack?0:dt,null,wielding)
   const sweep=(o.count%2===0?1:-1)*(wind?-.95*ready:(strikeTime*1.6-.5)*recover)
   if(a.warning&&(wind||attack)){
    a.g.rotation.x=wind?-.30*ready:.46*strikeTime*recover
@@ -654,8 +683,10 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   const nearSea=p.x<-75;for(let i=0;i<waves.length;i++){waves[i].visible=nearSea;if(nearSea)waves[i].position.x=-143-i*2.3+Math.sin(time+i)*1.25}
   for(let d of dig)d.visible=n>=10&&!s.unearthed&&n<20
-  drawActor(lead,p,dt,isSquire)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
+  const nearThreat=n<4||enemies.some(e=>e.hp>0&&dist(e,p)<12)
+  const heroWielding=Boolean(nearThreat||p.weaponTime>0||p.swing>0||p.guard>0)
+  drawActor(lead,p,dt,isSquire,heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
   tools(p,s)
   for(const [pool,wolf] of [[foes,false],[wolves,true]]){
    const group=enemies.filter(o=>!!o.wolf===wolf&&o.hp>0&&dist(o,p)<24)
@@ -721,5 +752,5 @@ export async function create(canvas,hero,progress,key='yard',previous){
   for(const name of names)if(!keep.includes(name))loaded.delete(name)
   scene.clear()
  }
- return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon}
+ return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon,camera,scene}
 }

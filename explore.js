@@ -1128,7 +1128,7 @@ function action(fromTalk=false){
    if(person.name==='Ed'&&n>=15)return card('Ed',n>=18?'My father marked the ground past the well. Look for the ash.':'Watch their shovels. Give yourself room to move.',task())
    const words={Aaron:'The target’s the one with the red paint. Get close before you swing.',Mel:'The stone well is west of the house. Look for the road bending toward the shore.',Ed:'See the path by the fence? It runs east to the woodlot and north to the barn.'}
    card(person.name,person.name==='Aaron'&&n>=4?'The farm’s up the north road. Open Tasks for my notes on the three bells.':words[person.name],goals[n])
-  }else toast(n===0||n===3?'Move near the dummy and tap Attack.':speaker()?'Nothing to use here · Use Talk to speak.':'Move closer to something to use it.')
+  }else{const ti=side();toast(n===0||n===3?'Move near the dummy and tap Attack.':ti&&ti.turnIn?'Use Talk to turn in '+quests[ti.key].title+' with '+quests[ti.key].person+'.':speaker()?'Nothing to use here · Use Talk to speak.':'Move closer to something to use it.')}
   return
  }
  if(n===1){p.guard=.65;sound(570);enter(2);return}
@@ -1170,10 +1170,10 @@ function talkTarget(){
   return {name:'Mel',companion:true}
  }
  if(storyTalkReady()||chapterTalkBeat())return {name:'Story',story:true}
+ const opt=side()
+ if(opt&&opt.turnIn)return {name:quests[opt.key].person,opt}
  const sp=speaker()
  if(sp)return {name:sp.name,person:sp}
- const opt=side()
- if(opt&&opt.turnIn)return {name:'Quest',opt}
  return null
 }
 function talkAction(){
@@ -1401,12 +1401,18 @@ function overlay(dt){
  function label(x,y,msg,col='#fff0bd',size=15){
   ctx.font='bold '+size+'px Georgia';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#171516';ctx.strokeText(msg,x,y);ctx.fillStyle=col;ctx.fillText(msg,x,y)
  }
- if(s.step>=4){
-  const key=area(p),a=s.trails[key]
-  if(!a.done)for(const n of quests[key].nodes){
+ if(s.step>=4&&quests[area(p)]){
+  const key=area(p),a=s.trails[key],q=quests[key]
+  if(!a.done&&a.ids.length===q.nodes.length){
+   const npc=folk.find(f=>f.name===q.person)
+   if(npc&&dist(p,npc)<22){
+    const [x,y,ok]=world.projection(npc,2.35)
+    if(ok)label(x,y,'Turn in · '+q.person,'#ffe082',14)
+   }
+  }else if(!a.done)for(const n of q.nodes){
    if(a.ids.includes(n.i)||dist(n,p)>13)continue
    const [x,y,ok]=world.projection(n,2+.15*Math.sin(clock*3))
-   if(ok)label(x,y,n.i===0?quests[key].title:'✦','#a6ffdc',n.i===0?14:23)
+   if(ok)label(x,y,n.i===0?q.title:'✦','#a6ffdc',n.i===0?14:23)
   }
  }
  if(s.step>=4)for(const [i,q] of evidence.entries()){

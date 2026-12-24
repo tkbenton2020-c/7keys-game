@@ -261,7 +261,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   }
  }
  let time=0,look=V(0,1.5,248),melPos={x:-1.5,z:245}
- function placeActor(a,o,dt){
+ function placeActor(a,o,dt,wielding=false){
   at(a.g,o.x,o.z,o.dash>0?.12:0)
   if(o.dir!==undefined)a.g.rotation.y=o.dir
   const moving=!!o.moving
@@ -271,7 +271,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
    a.gait({moving,wind:o.wind>0?ready:0,attack:st,dt})
   }else if(a.play){
    const clip=o.swing>0?(o.combo===3?'heavy':o.combo===2?'attack_high':'slash'):o.guard>0?'block':moving?'run':'idle'
-   a.play(clip,dt)
+   a.play(clip,dt,null,wielding)
   }else{
    a.g.position.y+=moving?Math.abs(Math.sin(time*9))*.07:Math.sin(time*2)*.015
   }
@@ -287,8 +287,9 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const isSquire=(s.level??1)===0
 
   // Hero & Mel companion follow / bow aiming
-  placeActor(lead,p,dt)
-  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z))
+  const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
+  placeActor(lead,p,dt,heroWielding)
+  heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
   if(c.active==='mel'&&c.stage===9){
    // Mel steps up in front of the oak with her Ranger's Bow aimed up at the snag rope
    melPos.x=-5.2;melPos.z=354.5
