@@ -89,26 +89,45 @@ export function actor(source,h){
  })
  // Build anatomical palm-grip socket in rest pose BEFORE first animation update
  g.updateMatrixWorld(true)
- const hand=m.getObjectByName('mixamorigRightHand')||m.getObjectByName('RightHand')
+ const hand=m.getObjectByName('mixamorigRightHand')||m.getObjectByName('mixamorig:RightHand')||m.getObjectByName('RightHand')
  let handSocket=null
  if(hand){
   handSocket=new T.Object3D()
   handSocket.name='WeaponHandSocket'
+  const m4=m.getObjectByName('mixamorigRightHandMiddle4')||m.getObjectByName('mixamorig:RightHandMiddle4')||m.getObjectByName('RightHandMiddle4')
   const i1=m.getObjectByName('mixamorigRightHandIndex1')||m.getObjectByName('RightHandIndex1')
   const p1=m.getObjectByName('mixamorigRightHandPinky1')||m.getObjectByName('RightHandPinky1')
   const m1=m.getObjectByName('mixamorigRightHandMiddle1')||m.getObjectByName('RightHandMiddle1')
-  if(i1&&p1&&m1){
-   const wPos=hand.getWorldPosition(new T.Vector3())
+  const wPos=hand.getWorldPosition(new T.Vector3())
+  let gripWorld=null, worldQuat=null
+  if(m4 && !i1){
+   // Native Meshy 30-bone rig: RightHand (wrist) -> RightHandMiddle4 (fingertips) in rest A-pose (facing +Z, up +Y)
+   const fPos=m4.getWorldPosition(new T.Vector3())
+   const handLen=fPos.distanceTo(wPos)
+   const fing=fPos.clone().sub(wPos).normalize()
+   // Thumb/blade direction is character forward (+Z) orthogonalized against finger axis
+   const bladeY=new T.Vector3(0,0,1).addScaledVector(fing,-fing.z).normalize()
+   // Palm-inward normal: bladeY x fing points +X (toward body) and -Y (down) = INSIDE the palm!
+   const palmIn=new T.Vector3().crossVectors(bladeY,fing).normalize()
+   // Place grip at ~48% from wrist to fingertips, tucked ~2.6 cm INSIDE the palm (never behind knuckles)
+   gripWorld=wPos.clone().addScaledVector(fing,handLen*0.52).addScaledVector(palmIn,0.019)
+   const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
+   const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
+   worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+  }else if(i1&&p1&&m1){
    const iPos=i1.getWorldPosition(new T.Vector3())
    const pPos=p1.getWorldPosition(new T.Vector3())
    const mPos=m1.getWorldPosition(new T.Vector3())
    const fing=mPos.clone().sub(wPos).normalize()
    const bladeY=iPos.clone().sub(pPos).normalize()
-   const palm=new T.Vector3().crossVectors(fing,bladeY).normalize()
-   const gripWorld=iPos.clone().add(pPos).multiplyScalar(.5).addScaledVector(palm,.034).addScaledVector(fing,.012)
+   // Palm-inward is bladeY x fing (opposite of back-of-hand fing x bladeY)
+   const palmIn=new T.Vector3().crossVectors(bladeY,fing).normalize()
+   gripWorld=iPos.clone().add(pPos).multiplyScalar(.5).addScaledVector(palmIn,.032).addScaledVector(fing,.012)
    const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
    const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
-   const worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+   worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+  }
+  if(gripWorld && worldQuat){
    const handWorldQuat=hand.getWorldQuaternion(new T.Quaternion())
    handSocket.position.copy(hand.worldToLocal(gripWorld))
    handSocket.quaternion.copy(handWorldQuat.invert().multiply(worldQuat))
@@ -117,20 +136,24 @@ export function actor(source,h){
  }
  const from=vector(),to=vector(),wrist=vector()
  const rotation=new T.Quaternion(),inverseParent=new T.Matrix4(),correction=new T.Quaternion()
+ const hasNativeMeshy=Boolean(actions.combat_idle)
  let current,relax=0
  const animState={activeClip:'idle'}
  function play(key,dt,progress,combat=false){
-  animState.activeClip=key
+  const resolvedKey=(key==='idle'&&combat&&actions.combat_idle)?'combat_idle':key
+  animState.activeClip=resolvedKey
   for(const arm of arms){
    if(arm.adjusted){arm.joint.quaternion.copy(arm.base);arm.adjusted=false}
   }
-  let a=actions[key]||actions.idle||actions.walk||Object.values(actions)[0]
-  const isOneShot=['slash','attack_high','heavy','block','dig'].includes(key)
-  if(a&&(current!==a||(isOneShot&&key!=='block'&&a.time>=a.getClip().duration*.95))){
+  let a=actions[resolvedKey]||actions[key]||actions.idle||actions.walk||Object.values(actions)[0]
+  const isOneShot=['slash','attack_high','heavy','combo','block','dodge','cast','cast_heavy','shoot','impact','jump','dig'].includes(resolvedKey)
+  if(a&&(current!==a||(isOneShot&&resolvedKey!=='block'&&a.time>=a.getClip().duration*.95))){
    if(current&&current!==a)current.fadeOut(.08)
    a.reset().fadeIn(.08).play()
    if(isOneShot){
-    a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.setDuration(key==='heavy'?.62:key==='block'?.32:.46)
+    a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true
+    const dur=resolvedKey==='heavy'?.62:resolvedKey==='combo'?.72:resolvedKey==='block'?.36:resolvedKey==='dodge'?.46:resolvedKey==='cast'||resolvedKey==='cast_heavy'||resolvedKey==='shoot'?.58:.46
+    a.setDuration(dur)
    }
    current=a
   }
@@ -139,7 +162,8 @@ export function actor(source,h){
    current.time=current.getClip().duration*progress
    mixer.update(0)
   }else mixer.update(dt)
-  relax=(key==='idle'&&!combat)?(dt>0?Math.min(1,relax+dt*7):relax):0
+  // Native Meshy Idle already has natural relaxed arms; only use arm-relax fallback on legacy NPC rigs
+  relax=(!hasNativeMeshy&&resolvedKey==='idle'&&!combat)?(dt>0?Math.min(1,relax+dt*7):relax):0
   if(!relax)return
   g.getWorldQuaternion(rotation)
   for(const arm of arms){
@@ -554,7 +578,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    a.stick.visible=false
    return
   }
-  a.play(o.wolf?(attack?'run':'walk'):o.dig>0?'dig':attack?o.combo===3?'heavy':o.combo===2?'attack_high':'slash':o.guard>0?'block':o.moving?'run':'idle',a.warning&&!o.moving&&!attack?0:dt,null,wielding)
+  a.play(o.wolf?(attack?'run':'walk'):o.dig>0?'dig':o.dash>0?'dodge':attack?o.combo===3?'heavy':o.combo===2?'attack_high':'slash':o.guard>0?'block':o.moving?'run':'idle',a.warning&&!o.moving&&!attack?0:dt,null,wielding)
   const sweep=(o.count%2===0?1:-1)*(wind?-.95*ready:(strikeTime*1.6-.5)*recover)
   if(a.warning&&(wind||attack)){
    a.g.rotation.x=wind?-.30*ready:.46*strikeTime*recover
