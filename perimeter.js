@@ -63,6 +63,7 @@ const ridgeGeo=(()=>{
 })()
 
 const matVC=new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})
+const matBH=new T.MeshStandardMaterial({vertexColors:true,color:0xd89d76,roughness:1,flatShading:true})
 
 function edgePoints(zn,edge,step,offset,margin=0){
  const pts=[]
@@ -83,7 +84,8 @@ function inAnyGate(zn,x,z,margin){
 
 export async function buildPerimeter(scene,key){
  const zn=zones[key]
- const hog=key==='hogback'
+ const hog=key==='hogback'||key==='brokenhills'
+ const bh=key==='brokenhills'
  const signSrc=(await asset('wooden_signpost')).scene
  const pools=[]
  const chunks=[]
@@ -91,7 +93,8 @@ export async function buildPerimeter(scene,key){
  const style={
   farm:{z1:['fence','hedge'],z0:['cliff','trees','ridge'],x0:['cliff','ridge'],x1:['hedge','trees','ridge']},
   yard:{z0:['fence','hedge'],z1:['cliff','trees','ridge'],x0:['fence','hedge','ridge'],x1:['hedge','trees','ridge']},
-  hogback:{z0:['cliff','trees','ridge'],z1:['cliff','trees','ridge'],x0:['cliff','trees','ridge'],x1:['cliff','trees','ridge']}
+  hogback:{z0:['cliff','trees','ridge'],z1:['cliff','trees','ridge'],x0:['cliff','trees','ridge'],x1:['cliff','trees','ridge']},
+  brokenhills:{z0:['cliff','trees','ridge'],z1:['cliff','trees','ridge'],x0:['cliff','trees','ridge'],x1:['cliff','trees','ridge']}
  }[key]
 
  const lists={fence:[],bush:[],rock:[],pine:[],ridge:[]}

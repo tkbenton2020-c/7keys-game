@@ -250,8 +250,8 @@ export async function create(canvas,hero,progress,key='yard',previous){
  }
  const cells=new Map()
  for(let i=0;i<verts.length;i+=9){
-  const cx=Math.floor(verts[i]/32),cz=Math.floor(verts[i+2]/32),id=cx+','+cz
-  if(!cells.has(id))cells.set(id,{x:cx*32+16,z:cz*32+16,points:[],tints:[]})
+  const cx=Math.floor(verts[i]/48),cz=Math.floor(verts[i+2]/48),id=cx+','+cz
+  if(!cells.has(id))cells.set(id,{x:cx*48+24,z:cz*48+24,points:[],tints:[]})
   const cell=cells.get(id)
   for(let k=0;k<9;k++){cell.points.push(verts[i+k]);cell.tints.push(colors[i+k])}
  }
@@ -548,7 +548,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   const n=s.step
   for(const {mesh,center} of terrain)mesh.visible=(center.x-p.x)**2+(center.z-p.z)**2<82*82
-  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<36*36
+  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<48*48
   if(dt>0){
    frames++;elapsed+=dt
    if(elapsed>=2){

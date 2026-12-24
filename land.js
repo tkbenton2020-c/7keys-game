@@ -12,7 +12,19 @@ export const routes=[
 export const clamp=(x,a,b)=>Math.max(a,Math.min(x,b)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const homes=[{x:-40,z:-59,w:9,d:6.8,rotY:0},{x:60,z:-123,w:10,d:8,rotY:0},{x:124,z:-159,w:10,d:8,rotY:0}]
 export function height(x,z){
- if(z>=240)return .45*Math.sin((z-240)*.075)+.38*Math.sin(x*.16+z*.04)+Math.max(0,Math.abs(x)-15)*.10
+ if(z>=460){
+  // Broken Hills: rugged red-brown valley floor rising into boulder ridges on both flanks
+  const floor=.42*Math.sin((z-472)*.055)+.32*Math.sin(x*.13+z*.03)
+  const rim=Math.max(0,Math.abs(x)-18)*.13
+  return floor+rim
+ }
+ if(z>=240){
+  // Expanded Hogback Road winding pass with a real west ravine rim near the hanging wagon (z:340..374)
+  const base=.45*Math.sin((z-240)*.052)+.36*Math.sin(x*.14+z*.032)+Math.max(0,Math.abs(x)-17)*.11
+  const ravZ=Math.max(0,1-Math.abs(z-356)/22)
+  const ravDrop=x<-11.5?Math.min(5.2,(-11.5-x)*.48)*ravZ:0
+  return base-ravDrop
+ }
  let h=2.3*Math.sin(x*.038)*Math.cos(z*.037)+.49*Math.cos(z*.08+x*.04)
  // Blend into a fixed beach profile before the sea plane begins.
  const beach=clamp((-x-118)/14,0,1)
@@ -32,13 +44,16 @@ export const zones={
  yard:{key:'yard',name:'Militia Grounds',x0:-138,x1:154,z0:96,z1:215,gates:[
   {id:'yardNorth',edge:'z0',x:-10,half:4.4,to:'farm',label:'Pour Farm',style:'fence'},
   {id:'yardSouth',edge:'z1',x:21,half:4.2,to:'hogback',label:'Hogback Road',style:'stone'}]},
- hogback:{key:'hogback',name:'Hogback Road',x0:-29,x1:29,z0:242.5,z1:332,gates:[
+ hogback:{key:'hogback',name:'Hogback Road',x0:-34,x1:34,z0:242,z1:440,gates:[
   {id:'roadNorth',edge:'z0',x:0,half:4.4,to:'yard',label:'Militia Grounds',style:'stone'},
-  {id:'roadSouth',edge:'z1',x:14,half:4.2,to:null,label:'Broken Hills',style:'stone'}]}
+  {id:'roadSouth',edge:'z1',x:12,half:4.4,to:'brokenhills',label:'Broken Hills',style:'stone'}]},
+ brokenhills:{key:'brokenhills',name:'Broken Hills',x0:-38,x1:38,z0:472,z1:620,gates:[
+  {id:'bhNorth',edge:'z0',x:0,half:4.4,to:'hogback',label:'Hogback Road',style:'stone'},
+  {id:'bhSouth',edge:'z1',x:4,half:4.4,to:null,label:'Sawmill Creek',style:'stone'}]}
 }
-export const zoneOf=z=>z>=240?'hogback':z>=96?'yard':'farm'
-// The Hogback gates only open once Chapter 1 has sent the hero down the road.
-export const perimeterState={hogbackOpen:false}
+export const zoneOf=z=>z>=460?'brokenhills':z>=240?'hogback':z>=96?'yard':'farm'
+// Gate locks: Hogback opens once Mel's coop & fox beat is done; Broken Hills opens once the Hogback warrior is freed.
+export const perimeterState={hogbackOpen:false,brokenHillsOpen:false}
 const GATE_DEPTH=1.7
 function inGateSpan(g,x,r){return Math.abs(x-g.x)<g.half-r*.35}
 export function gateAt(zoneKey,x,z){
@@ -51,7 +66,8 @@ export function gateAt(zoneKey,x,z){
 }
 function gateOpen(zn,g,x,r){
  if(!g.to||!inGateSpan(g,x,r))return false
- if(zn.key==='hogback'||g.to==='hogback')return perimeterState.hogbackOpen
+ if((zn.key==='yard'&&g.to==='hogback')||(zn.key==='hogback'&&g.to==='yard'))return perimeterState.hogbackOpen
+ if((zn.key==='hogback'&&g.to==='brokenhills')||(zn.key==='brokenhills'&&g.to==='hogback'))return perimeterState.brokenHillsOpen
  return true
 }
 function insideZone(zn,x,z,r){
@@ -70,7 +86,7 @@ export function free(x,z,r=.46){
  const zn=zones[zoneOf(z)]
  let ok=insideZone(zn,x,z,r)
  // Shared farm/yard line at z=96: a point just past the line is inside the gate corridor of the zone being left.
- if(!ok&&zn.key!=='hogback'&&Math.abs(z-96)<GATE_DEPTH){
+ if(!ok&&(zn.key==='farm'||zn.key==='yard')&&Math.abs(z-96)<GATE_DEPTH){
   const other=zones[zn.key==='farm'?'yard':'farm']
   ok=insideZone(other,x,z,r)&&Math.abs(x-(-10))<4.4-r*.35
  }
@@ -151,6 +167,7 @@ add('supply_cart',70,80,3.3)
 add('q_hay',-35,-148,1.8)
 
 // Solid props are registered once, independently of streamed graphics.
+obstacle(-21,-52,4.4,4.4) // Pour Farm stone windmill base
 export const barrels=[[21,171],[22,171],[23,171],[24,171],[-36,-54],[-37,-54],[65,-118],[66,-118],[-91,-97]]
 for(const [x,z] of barrels)obstacle(x,z,1.02)
 for(const o of modelList){

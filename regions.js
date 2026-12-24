@@ -1,6 +1,6 @@
 import {barrels,dist,free,modelList,routes,road,obstacle} from './land.js'
-export const area=o=>o.z>=240?'hogback':o.z>=96?'yard':'farm'
-export const titles={yard:'Militia Grounds',farm:'Pour Farm',hogback:'Hogback Road'}
+export const area=o=>o.z>=460?'brokenhills':o.z>=240?'hogback':o.z>=96?'yard':'farm'
+export const titles={yard:'Militia Grounds',farm:'Pour Farm',hogback:'Hogback Road',brokenhills:'Broken Hills'}
 export const quests={
  yard:{title:'The Last Watch',person:'Aaron',verb:'Read',nodes:[
   [-18,158,'the shield rack by the west gate','Three shields, three names. Aaron has rubbed the third one nearly smooth. A chalk arrow points northwest toward the tower.'],

@@ -4,7 +4,7 @@ import {zones} from './land.js'
 export const FOG_CELL=3
 export const REVEAL_RADIUS=11
 export const fogZones={}
-for(const key of ['yard','farm','hogback']){
+for(const key of ['yard','farm','hogback','brokenhills']){
  const z=zones[key]
  const cols=Math.ceil((z.x1-z.x0)/FOG_CELL),rows=Math.ceil((z.z1-z.z0)/FOG_CELL)
  fogZones[key]={key,x0:z.x0,z0:z.z0,cols,rows,bytes:Math.ceil(cols*rows/8)}
