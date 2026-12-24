@@ -5,6 +5,7 @@ import {createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_det
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
+import {createHeroGear} from './gear3d.js'
 
 export const bhPath=[
  [0,472],[0,490],[-2,506],[-1,526],[0,544],[2,566],[4,592],[4,620]
@@ -166,6 +167,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  // Actors: Hero, Mel (with hunting_bow), Grokthar (real 3D boss!), Charli (real 3D!), 2 Goblin Raiders
  const lead=actor(sources[hero],1.78)
  const heroWeapon=createHeroWeapon(scene)
+ const heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
  createSecretProp(scene,24,534,height(24,534),{yaw:-Math.PI*.5,locked:true})
  const mel=actor(sources.mel_villager,1.72,false)
@@ -256,6 +258,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
   placeActor(lead,p,dt,heroWielding)
   heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   if(c.active==='mel'&&c.bellAim&&c.stage===13){
    melPos.x=-3.2;melPos.z=508.5
    mel.g.rotation.y=Math.atan2(bellAnchor.x-melPos.x,bellAnchor.z-melPos.z)
@@ -391,5 +394,5 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();roadTex.dispose()
  }
- return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon}
+ return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon,heroGear}
 }

@@ -594,17 +594,25 @@ function healing(key,used=false){
  healthBar(box)
  outside=closeCard
 }
-// ---- Mobile 24: Bag + Equipment side by side, drag-to-equip, live comparison ----
+// ---- Mobile 31: Diablo-style Paper-Doll + Tabbed Grid Backpack ----
 const gearFx={
  cap:{hp:5},pants:{hp:4},locket:{hp:8},copperRing:{hp:4},tollRing:{melee:12,hp:8},watch:{hp:12},
  gloves:{melee:5},band:{melee:6},cudgel:{weapon:45},longsword:{weapon:85},tideBlade:{weapon:105},raiderCleaver:{weapon:125},
  apron:{resist:15},jerkin:{resist:25,hp:10},boots:{speed:10}
 }
-const fxNames={hp:'max HP',melee:'melee damage',weapon:'weapon damage',resist:'damage taken',speed:'walk speed'}
+const itemRarities={
+ tideBlade:'epic',raiderCleaver:'epic',tollRing:'epic',
+ longsword:'rare',jerkin:'rare',locket:'rare',watch:'rare',melBow:'rare',
+ cudgel:'uncommon',apron:'uncommon',boots:'uncommon',cap:'uncommon',band:'uncommon',pie:'uncommon'
+}
+const rarityLabel={common:'Common',uncommon:'Uncommon',rare:'Rare',epic:'Epic'}
+const itemRarity=id=>itemRarities[id]||'common'
 const starters={chest:'plain',feet:'shoes',hand:'stick',pin:'none'}
-let bagSel=null // {kind:'bag',id} | {kind:'worn',slot}
+let bagSel=null // {kind:'bag',id} | {kind:'worn',slot} | {kind:'item',key,name,desc,act} | {kind:'offhand',tab}
+let bagTab=1 // 1 = Gear, 2 = Supplies & Quest, 3 = Relics & All
+let offhandTab=1 // 1 = Ranged / Mel, 2 = Magic / Keys
 const slotsForItem=id=>Object.keys(slots).filter(k=>slots[k][1].includes(id))
-const isRing=id=>id==='band'||id==='copperRing'
+const isRing=id=>id==='band'||id==='copperRing'||id==='tollRing'
 function bestSlot(id){
  const c=slotsForItem(id)
  if(!c.length)return null
@@ -614,12 +622,9 @@ function bestSlot(id){
 function spareGear(){
  const out=new Map()
  for(const slot of Object.keys(slots))for(const id of options(s,slot))if(s.gear[slot]!==id&&!out.has(id))out.set(id,slot)
- // a ring worn in one ring slot is still spare for the other ring slot only if a copy exists; single items are unique
  return out
 }
-const pct=v=>Math.round(v*100)+'%'
 const signed=(d,suffix='')=>(d>0?'+':d<0?'−':'±')+(Math.abs(d)%1?Math.abs(d).toFixed(1):Math.abs(d))+suffix
-// Mobile 28: full stat profile per item (weapons use the real combat WEAPON_STATS table)
 function statProfile(id){
  const fx=gearFx[id]||{},out=[]
  const ws=WEAPON_STATS[id]
@@ -627,23 +632,26 @@ function statProfile(id){
   out.push({k:'dmg',label:'Damage',v:Math.round(ws.dmg*100),txt:Math.round(ws.dmg*100)+'%',better:1,suffix:'%'})
   out.push({k:'reach',label:'Reach',v:ws.reach,txt:ws.reach.toFixed(2)+' m',better:1,suffix:' m',dec:true})
   const spd=Math.round(100/ws.speed)
-  out.push({k:'speed',label:'Swing speed',v:spd,txt:spd+'%',better:1,suffix:'%'})
-  out.push({k:'crit',label:'Crit chance',v:Math.round(ws.crit*100),txt:Math.round(ws.crit*100)+'%',better:1,suffix:'%'})
+  out.push({k:'speed',label:'Speed',v:spd,txt:spd+'%',better:1,suffix:'%'})
+  out.push({k:'crit',label:'Crit',v:Math.round(ws.crit*100),txt:Math.round(ws.crit*100)+'%',better:1,suffix:'%'})
   out.push({k:'stagger',label:'Stagger',v:Math.round(ws.stagger*100),txt:Math.round(ws.stagger*100)+'%',better:1,suffix:'%'})
   return out
  }
- if(fx.weapon)out.push({k:'weapon',label:'Weapon damage',v:fx.weapon,txt:'+'+fx.weapon+'%',better:1,suffix:'%'})
- if(fx.melee)out.push({k:'melee',label:'Melee damage',v:fx.melee,txt:'+'+fx.melee+'%',better:1,suffix:'%'})
- if(fx.resist)out.push({k:'resist',label:'Damage taken',v:fx.resist,txt:'−'+fx.resist+'%',better:1,suffix:'%'})
+ if(fx.weapon)out.push({k:'weapon',label:'Weapon',v:fx.weapon,txt:'+'+fx.weapon+'%',better:1,suffix:'%'})
+ if(fx.melee)out.push({k:'melee',label:'Melee',v:fx.melee,txt:'+'+fx.melee+'%',better:1,suffix:'%'})
+ if(fx.resist)out.push({k:'resist',label:'Armor',v:fx.resist,txt:'−'+fx.resist+'% dmg',better:1,suffix:'%'})
  if(fx.hp)out.push({k:'hp',label:'Max HP',v:fx.hp,txt:'+'+fx.hp,better:1,suffix:''})
- if(fx.speed)out.push({k:'walk',label:'Walk speed',v:fx.speed,txt:'+'+fx.speed+'%',better:1,suffix:'%'})
+ if(fx.speed)out.push({k:'walk',label:'Speed',v:fx.speed,txt:'+'+fx.speed+'%',better:1,suffix:'%'})
  return out
 }
 function shortStat(id){
  const pr=statProfile(id)
  if(!pr.length)return ''
  const a=pr[0]
- return a.label==='Damage'?'DMG '+a.txt:a.txt+' '+a.label.toLowerCase()
+ if(a.k==='dmg')return a.txt
+ if(a.k==='resist')return '−'+a.v+'%'
+ if(a.k==='hp')return '+'+a.v+' HP'
+ return a.txt
 }
 function primaryScore(id){
  const pr=statProfile(id)
@@ -656,51 +664,62 @@ function upgradeMark(id){
  const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
  if(isRing(id)){
   const others=slotsForItem(id).map(k=>s.gear[k]).filter(x=>x&&x!=='none')
-  if(slotsForItem(id).some(k=>!s.gear[k]||s.gear[k]==='none'))return '<em class="up">▲</em>'
-  return primaryScore(id)>Math.min(...others.map(primaryScore))?'<em class="up">▲</em>':''
+  if(slotsForItem(id).some(k=>!s.gear[k]||s.gear[k]==='none'))return '<em class="up" title="Upgrade">▲</em>'
+  return primaryScore(id)>Math.min(...others.map(primaryScore))?'<em class="up" title="Upgrade">▲</em>':''
  }
- if(!curReal||['plain','shoes','stick'].includes(curReal))return primaryScore(id)>primaryScore(curReal)?'<em class="up">▲</em>':''
- return primaryScore(id)>primaryScore(curReal)?'<em class="up">▲</em>':''
+ if(!curReal||['plain','shoes','stick'].includes(curReal))return primaryScore(id)>primaryScore(curReal)?'<em class="up" title="Upgrade">▲</em>':''
+ return primaryScore(id)>primaryScore(curReal)?'<em class="up" title="Upgrade">▲</em>':''
 }
-function statRowsHTML(id,curReal){
+function statChipsHTML(id,curReal){
  const a=statProfile(id),b=curReal&&curReal!==id?statProfile(curReal):[]
  const keys=[...a.map(r=>r.k),...b.map(r=>r.k).filter(k=>!a.some(r=>r.k===k))]
- if(!keys.length)return '<div class="statrow same"><span>Bonus</span><b>No combat stats</b><i>Cosmetic</i></div>'
- let html='<div class="stathead"><span>Stat</span><b>'+(curReal===id?'Worn':'This item')+'</b><i>'+(curReal&&curReal!==id?'vs worn':'')+'</i></div>'
- for(const k of keys){
+ if(!keys.length)return '<span class="statchip same"><em>Bonus</em><b>No combat stats</b></span>'
+ return keys.map(k=>{
   const ra=a.find(r=>r.k===k),rb=b.find(r=>r.k===k)
-  const ref=ra||rb
-  const va=ra?ra.v:0, vb=rb?rb.v:0
-  const shown=ra?ra.txt:(ref.dec?'0.00 m':'0'+(ref.suffix||''))
-  let delta='',cls='same'
+  const label=(ra||rb).label,suffix=(ra||rb).suffix||''
+  const va=ra?ra.v:0,vb=rb?rb.v:0
+  const valTxt=ra?ra.txt:'0'+suffix
+  let deltaTxt='',cls='same'
   if(curReal&&curReal!==id){
    const d=Math.round((va-vb)*100)/100
-   if(d>0){cls='up';delta='▲ '+signed(d,ref.dec?' m':ref.suffix)}
-   else if(d<0){cls='down';delta='▼ '+signed(d,ref.dec?' m':ref.suffix)}
-   else delta='='
-  }else if(!curReal){cls='up';delta='new'}
-  html+='<div class="statrow '+cls+'"><span>'+ref.label+'</span><b>'+shown+'</b><i>'+delta+'</i></div>'
+   if(d!==0){
+    const good=d>0
+    cls=good?'better':'worse'
+    deltaTxt='<i>'+signed(d,suffix)+'</i>'
+   }
+  }else if(ra&&va>0){cls='better'}
+  return '<span class="statchip '+cls+'"><em>'+label+'</em><b>'+valTxt+'</b>'+deltaTxt+'</span>'
+ }).join('')
+}
+function ensureAltWeapon(){
+ const ownedWep=slots.hand[1].filter(id=>owned(s,id))
+ if(!s.gear.hand2||s.gear.hand2===s.gear.hand||!owned(s,s.gear.hand2)){
+  const alt=ownedWep.filter(id=>id!==s.gear.hand).sort((a,b)=>primaryScore(b)-primaryScore(a))[0]||null
+  s.gear.hand2=alt
  }
- return html
+ if(!s.gear.handSet)s.gear.handSet=1
+ return s.gear.hand2
 }
-function itemHeadHTML(id,slot,tag){
- return '<div class="cmpitem">'+gearArt(id)+'<div><small>'+tag+' · '+slots[slot][0]+'</small><b>'+equipment[id][0]+'</b><i>'+(equipment[id][1]||'')+'</i></div></div>'
-}
-function compareHTML(id,slot){
- const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
- const curName=curReal?equipment[curReal][0]:(starters[slot]&&slot!=='pin'?equipment[starters[slot]][0]:'Empty')
- const wornLine=curReal===id?'<div class="cmpworn">Currently equipped</div>':'<div class="cmpworn">Equipped now: <b>'+curName+'</b>'+(curReal&&equipment[curReal][1]?' · '+equipment[curReal][1]:'')+'</div>'
- return '<div class="cmphd">Compare · '+slots[slot][0]+'</div>'+itemHeadHTML(id,slot,'Selected')+wornLine+'<div class="stattable">'+statRowsHTML(id,curReal)+'</div>'
-}
-function wornCompareHTML(slot){
- const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
- if(!curReal)return '<div class="cmphd">Equipped · '+slots[slot][0]+'</div><div class="cmpemptybox"><span class="cmpempty">—</span><b>Empty '+slots[slot][0]+' slot</b><i>Tap a '+slots[slot][0]+' item in the bag, then press Equip.</i></div>'
- return '<div class="cmphd">Equipped · '+slots[slot][0]+'</div>'+itemHeadHTML(curReal,slot,'Worn')+'<div class="stattable">'+statRowsHTML(curReal,curReal)+'</div>'
+function swapWeaponSet(targetSet){
+ const alt=ensureAltWeapon()
+ const curSet=s.gear.handSet||1
+ if(targetSet===curSet)return
+ if(!alt){toast('Find a second weapon to use Swap I / II.',2);return}
+ const prev=s.gear.hand
+ s.gear.hand=alt
+ s.gear.hand2=prev
+ s.gear.handSet=targetSet
+ save();sound(560,.18,.04,820)
+ toast('Weapon set '+(targetSet===1?'I':'II')+' · '+equipment[s.gear.hand][0],2)
+ bagSel={kind:'worn',slot:'hand'}
+ journal()
 }
 function equipFromBag(id,slot){
  slot=slot||bestSlot(id)
  if(!slot||!slotsForItem(id).includes(slot)){toast('That doesn’t fit there.');return false}
+ const prevHand=slot==='hand'?s.gear.hand:null
  if(!wear(s,slot,id))return false
+ if(slot==='hand'&&prevHand&&prevHand!==id)s.gear.hand2=prevHand
  p.hp=Math.min(p.hp,maxHP());save();sound(520,.2,.04,760)
  bagSel={kind:'worn',slot}
  toast(equipment[id][0]+' equipped · '+slots[slot][0],2)
@@ -714,119 +733,265 @@ function unequipSlot(slot){
  toast(equipment[cur][0]+' returned to bag',2)
  return true
 }
+function compareStripHTML(sel,spare,itemMap){
+ if(!sel)return '<div class="dcmp-empty">Tap any item in your Bag or on your Hero cutout to compare stats &amp; equip.</div>'
+ if(sel.kind==='item'){
+  const it=itemMap.get(sel.key)
+  if(!it)return '<div class="dcmp-empty">Select an item to inspect.</div>'
+  const rar=itemRarity(it.key)
+  return '<div class="dcmp-head"><div class="dcmp-ico rar-'+rar+'">'+icon(it.key)+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-'+rar+'">'+it.name+'</b><span class="dcmp-tag">'+it.desc+'</span></div><div class="dcmp-sub">'+it.detail+'</div></div></div>'
+ }
+ if(sel.kind==='offhand'){
+  if(sel.tab===1){
+   if(s.chapter1?.mel)return '<div class="dcmp-head"><div class="dcmp-ico rar-rare">'+icon('melBow')+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-rare">Mel’s Ranger’s Bow</b><span class="dcmp-tag">Call-in · Ranged</span></div><div class="dcmp-sub">Companion ranged skill · Call Mel to clear high shots &amp; snags.</div></div></div>'
+   return '<div class="dcmp-head"><div class="dcmp-ico rar-common"><span class="eqempty">—</span></div><div class="dcmp-meta"><div class="dcmp-top"><b>Ranged / Companion Slot (I)</b><span class="dcmp-tag">Locked</span></div><div class="dcmp-sub">Meet Mel at Pour Farm to unlock her Ranger’s Bow call-in.</div></div></div>'
+  }
+  if(s.chapter1?.ringOfKeys)return '<div class="dcmp-head"><div class="dcmp-ico rar-epic">'+icon('watch')+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-epic">Charli’s Ring of Keys</b><span class="dcmp-tag">Magic / Relic (II)</span></div><div class="dcmp-sub">Unlocks sealed Chapter 1 hollows and ancient mechanisms.</div></div></div>'
+  return '<div class="dcmp-head"><div class="dcmp-ico rar-common"><span class="eqempty">—</span></div><div class="dcmp-meta"><div class="dcmp-top"><b>Magic / Focus Slot (II)</b><span class="dcmp-tag">Empty</span></div><div class="dcmp-sub">Equip arcane relics or companion foci as you progress.</div></div></div>'
+ }
+ if(sel.kind==='worn'){
+  const slot=sel.slot,cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
+  if(!curReal){
+   return '<div class="dcmp-head"><div class="dcmp-ico rar-common"><span class="eqempty">—</span></div><div class="dcmp-meta"><div class="dcmp-top"><b>Empty '+slots[slot][0]+' Slot</b><span class="dcmp-tag">Paper-doll</span></div><div class="dcmp-sub">Tap or drag a '+slots[slot][0]+' item from the Bag to equip it.</div></div></div>'
+  }
+  const rar=itemRarity(curReal)
+  return '<div class="dcmp-head"><div class="dcmp-ico rar-'+rar+'">'+gearArt(curReal)+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-'+rar+'">'+equipment[curReal][0]+'</b><span class="dcmp-tag">Equipped · '+slots[slot][0]+'</span><span class="dcmp-rar rar-txt-'+rar+'">'+rarityLabel[rar]+'</span></div><div class="dcmp-chips">'+statChipsHTML(curReal,curReal)+'</div></div></div>'
+ }
+ const id=sel.id,slot=bestSlot(id)
+ if(!id||!slot||!equipment[id])return '<div class="dcmp-empty">Tap any item to compare.</div>'
+ const cur=s.gear[slot],curReal=cur&&cur!=='none'?cur:null
+ const curName=curReal?equipment[curReal][0]:(starters[slot]&&slot!=='pin'?equipment[starters[slot]][0]:'Empty')
+ const rar=itemRarity(id)
+ const vsNote=curReal===id?'Currently worn':'VS WORN: '+curName
+ return '<div class="dcmp-head"><div class="dcmp-ico rar-'+rar+'">'+gearArt(id)+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-'+rar+'">'+equipment[id][0]+'</b><span class="dcmp-tag">'+slots[slot][0]+'</span><span class="dcmp-vs">'+vsNote+'</span></div><div class="dcmp-chips">'+statChipsHTML(id,curReal)+'</div></div></div>'
+}
+function silhouetteSVG(hero){
+ const female=hero==='female'
+ return female
+  ?'<svg class="doll-sil" viewBox="0 0 120 220" aria-hidden="true"><path d="M60 16c9 0 15 7 15 16s-6 15-15 15-15-6-15-15 6-16 15-16Zm-16 36h32l12 18-7 34-8-2-3 24 10 28-6 54H65l-5-40-5 40H46l-6-54 10-28-3-24-8 2-7-34Z"/></svg>'
+  :'<svg class="doll-sil" viewBox="0 0 120 220" aria-hidden="true"><path d="M60 14c10 0 16 7 16 17s-6 16-16 16-16-7-16-16 6-17 16-17Zm-22 38h44l14 20-8 40-10-2-2 22 6 76H68l-8-46-8 46H38l6-76-2-22-10 2-8-40Z"/></svg>'
+}
 function journal(showGear=false){
  showGear=showGear===true
+ ensureAltWeapon()
  const n=s.step,items=[]
- for(const [key,[name,,power]] of Object.entries(supplies)){
-  if(s[key])items.push([key,name,'× '+Number(s[key]),()=>healing(key)])
+ const detailMap={
+  apples:'Restores 40 HP when eaten.',
+  bandages:'Restores 65 HP when used.',
+  pie:'Leslie’s warm pie · Restores full HP.',
+  log:'Track defeated foes and active quests.',
+  coins:'Copper coins from caches and defeated enemies.',
+  well_water_bucket:'Carry this to the barn to put out the fire.',
+  tree_stump_logs:'Use these to mend the pasture fence.',
+  rail:'Use this to pry open the tool shed.',
+  shovel:'Dig in the ash grove beyond the well.',
+  storage_chest:'The keepers’ letter points to Mel at Pour Farm.',
+  melBow:'Mel carries her own bow. Call on her when a high shot or snag needs a steady hand.'
  }
- if(n>=4)items.push(['log','Threat Log',(s.cleared.length+(n>=16?3:0))+' defeated',tasks])
- if(n===7||n===13)items.push(['well_water_bucket','Water','Quest'])
- if(n===11)items.push(['tree_stump_logs','Rails','Repair'])
- if(n>=17||s.cleared.length||s.broken.length)items.push(['coins','Copper','× '+(s.cacheCoins+s.cleared.length*2+(n>=17?4:0))])
- if(n===18&&!s.pried)items.push(['rail','Split rail','Pry tool'])
- if(n>=19)items.push(['shovel','Shovel','Digging'])
- if(inChapter(s)&&s.chapter1.mel)items.push(['melBow','Mel’s Ranger’s Bow','Call-in · ranged'])
- if(inChapter(s)&&s.chapter1.rescued)items.push(['log','Caravan guard','Recruited',tasks])
- if(n===20||inChapter(s))items.push(['storage_chest','Leach box','Map & letter'])
+ for(const [key,[name,,power]] of Object.entries(supplies)){
+  if(s[key])items.push({key,name,desc:'×'+Number(s[key]),detail:detailMap[key]||'',act:()=>healing(key),supply:true})
+ }
+ if(n>=4)items.push({key:'log',name:'Threat Log',desc:(s.cleared.length+(n>=16?3:0))+' foes',detail:detailMap.log,act:tasks})
+ if(n===7||n===13)items.push({key:'well_water_bucket',name:'Water',desc:'Quest',detail:detailMap.well_water_bucket})
+ if(n===11)items.push({key:'tree_stump_logs',name:'Rails',desc:'Repair',detail:detailMap.tree_stump_logs})
+ const totalCoins=s.cacheCoins+s.cleared.length*2+(n>=17?4:0)
+ if(n>=17||s.cleared.length||s.broken.length)items.push({key:'coins',name:'Copper',desc:'×'+totalCoins,detail:detailMap.coins,relic:true})
+ if(n===18&&!s.pried)items.push({key:'rail',name:'Split rail',desc:'Tool',detail:detailMap.rail})
+ if(n>=19)items.push({key:'shovel',name:'Shovel',desc:'Tool',detail:detailMap.shovel})
+ if(inChapter(s)&&s.chapter1.mel)items.push({key:'melBow',name:'Mel’s Bow',desc:'Call-in',detail:detailMap.melBow,relic:true})
+ if(inChapter(s)&&s.chapter1.rescued)items.push({key:'log',name:'Caravan guard',desc:'Ally',detail:'Rescued guard from Hogback Road.',act:tasks})
+ if(n===20||inChapter(s))items.push({key:'storage_chest',name:'Leach box',desc:'Key',detail:detailMap.storage_chest,relic:true})
+ const itemMap=new Map(items.map(it=>[it.key,it]))
+
  const spare=spareGear()
- card('Backpack · Gear','','',[['Close bag',closeCard]])
+ const spareList=[...spare.entries()].sort(([a],[b])=>{
+  const ua=upgradeMark(a)?1:0,ub=upgradeMark(b)?1:0
+  if(ua!==ub)return ub-ua
+  return primaryScore(b)-primaryScore(a)
+ })
+
+ card('','','',[])
  outside=closeCard
  const box=$('card')
- box.classList.add('bag','gearpack')
- const deck=document.createElement('div');deck.className='gearlayout'
- const eq=document.createElement('section');eq.className='eqpanel';eq.dataset.panel='equipped'
- eq.innerHTML='<h3>Equipped</h3>'
- const eqGrid=document.createElement('div');eqGrid.className='eqgrid'
- for(const slot of Object.keys(slots)){
-  const id=s.gear[slot],real=id&&id!=='none'?id:null
-  const b=document.createElement('button')
-  b.className='eqslot '+slot;b.dataset.slot=slot
-  b.innerHTML='<small>'+slots[slot][0]+'</small>'+(real?gearArt(real):'<span class="eqempty">—</span>')+'<span>'+(real?equipment[real][0]:'Empty')+'</span>'+(real&&shortStat(real)?'<i class="eqstat">'+shortStat(real)+'</i>':'')
-  if(bagSel?.kind==='worn'&&bagSel.slot===slot)b.classList.add('sel')
-  b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'worn',slot};journal(showGear)}
-  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag){showCompare({kind:'worn',slot})}}
-  if(real&&!['plain','shoes','stick'].includes(real))enableDrag(b,{kind:'worn',slot,id:real})
-  eqGrid.append(b)
+ box.classList.add('bag','gearpack','diablo-bag')
+ box.replaceChildren()
+
+ // Top Ornate RPG Header Bar
+ const hand=s.gear.hand&&WEAPON_STATS[s.gear.hand]?s.gear.hand:'stick'
+ const atk=Math.round(WEAPON_STATS[hand].dmg*100*(1+(p.meleeBonus||0)))
+ const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
+ const hdr=document.createElement('header');hdr.className='dbag-hdr'
+ const badges=[]
+ if(s.chapter1?.mel)badges.push('<span class="dbadge"><img src="art/facemel.webp" alt="">Mel</span>')
+ if(s.chapter1?.charliJoined)badges.push('<span class="dbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
+ hdr.innerHTML=
+  '<div class="dbag-title"><strong>'+(s.name||'Ash')+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
+  '<div class="dbag-right"><span class="dcoin" title="Copper">'+icon('coins')+'<b>'+totalCoins+'</b></span><button type="button" class="dclose" aria-label="Close bag">✕</button></div>'
+ hdr.querySelector('.dclose').onclick=closeCard
+ box.append(hdr)
+
+ // Main Two-Column Diablo Deck: Left = Tabbed Bag Grid, Right = Paper-Doll Cutout
+ const deck=document.createElement('div');deck.className='dbag-deck'
+
+ // ---- LEFT PANEL: TABBED BAG GRID ----
+ const bag=document.createElement('section');bag.className='bagpanel dbag-left';bag.dataset.panel='bag'
+ const tabBar=document.createElement('div');tabBar.className='dbag-tabs'
+ tabBar.innerHTML='<h3>BAG</h3><div class="dtabs"></div>'
+ const tabWrap=tabBar.querySelector('.dtabs')
+ for(const [num,rom,tip] of [[1,'I','Weapons & Gear'],[2,'II','Supplies & Quest'],[3,'III','Relics & All']]){
+  const tb=document.createElement('button');tb.type='button';tb.className='dtab'+(bagTab===num?' active':'')
+  tb.textContent=rom;tb.title=tip;tb.dataset.tab=String(num)
+  tb.onclick=()=>{bagTab=num;journal(showGear)}
+  tabWrap.append(tb)
  }
- eq.append(eqGrid)
- const cmp=document.createElement('section');cmp.className='cmppanel';cmp.id='cmppanel'
- const cmpBody=document.createElement('div');cmpBody.className='cmpbody';cmp.append(cmpBody)
- const bag=document.createElement('section');bag.className='bagpanel';bag.dataset.panel='bag'
- bag.innerHTML='<h3>Bag <small>Tap or drag to a slot</small></h3>'
- const grid=document.createElement('div');grid.className='baggrid'
- for(const [id,slot] of spare){
-  const b=document.createElement('button')
-  b.className='baggear';b.dataset.gear=id
-  b.innerHTML=upgradeMark(id)+gearArt(id)+'<span>'+equipment[id][0]+'</span><b>'+slotsForItem(id).map(k=>slots[k][0]).join(' / ')+(shortStat(id)?' · '+shortStat(id):'')+'</b>'
-  if(bagSel?.kind==='bag'&&bagSel.id===id)b.classList.add('sel')
-  b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'bag',id};journal(showGear)}
-  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'bag',id})}
-  enableDrag(b,{kind:'bag',id})
+ bag.append(tabBar)
+
+ const grid=document.createElement('div');grid.className='dgrid'
+ const cells=[]
+ if(bagTab===1){
+  for(const [id] of spareList)cells.push({kind:'bag',id})
+ }else if(bagTab===2){
+  for(const it of items)cells.push({kind:'item',it})
+ }else{
+  for(const [id] of spareList)if(isRing(id)||id==='locket'||id==='watch')cells.push({kind:'bag',id})
+  for(const it of items)if(it.relic||it.supply)cells.push({kind:'item',it})
+  for(const [id] of spareList)if(!isRing(id)&&id!=='locket'&&id!=='watch')cells.push({kind:'bag',id})
+ }
+ const CELL_COUNT=20
+ for(let i=0;i<Math.max(CELL_COUNT,cells.length);i++){
+  const entry=cells[i]
+  if(!entry){
+   const empty=document.createElement('div');empty.className='dcell empty';grid.append(empty);continue
+  }
+  const b=document.createElement('button');b.type='button'
+  if(entry.kind==='bag'){
+   const id=entry.id,rar=itemRarity(id)
+   b.className='dcell baggear rar-'+rar;b.dataset.gear=id
+   const st=shortStat(id)
+   b.innerHTML=upgradeMark(id)+gearArt(id)+(st?'<i class="dcell-qty">'+st+'</i>':'')
+   b.title=equipment[id][0]+' · '+slots[bestSlot(id)][0]
+   b.setAttribute('aria-label',equipment[id][0]+' · '+slots[bestSlot(id)][0])
+   if(bagSel?.kind==='bag'&&bagSel.id===id)b.classList.add('sel')
+   b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'bag',id};journal(showGear)}
+   b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'bag',id})}
+   enableDrag(b,{kind:'bag',id})
+  }else{
+   const it=entry.it,rar=itemRarity(it.key)
+   b.className='dcell bagitem rar-'+rar;b.dataset.item=it.key
+   b.innerHTML=icon(it.key)+'<i class="dcell-qty">'+it.desc+'</i>'
+   b.title=it.name+' · '+it.desc
+   b.setAttribute('aria-label',it.name+' · '+it.desc)
+   if(bagSel?.kind==='item'&&bagSel.key===it.key)b.classList.add('sel')
+   b.onclick=()=>{bagSel={kind:'item',key:it.key};journal(showGear)}
+   b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'item',key:it.key})}
+  }
   grid.append(b)
  }
- if(!spare.size){const e=document.createElement('div');e.className='bagnone';e.textContent='No spare gear yet.';grid.append(e)}
- if(items.length){
-  const h=document.createElement('h4');h.textContent='Supplies & items';grid.append(h)
-  for(const [key,name,desc,act] of items){
-   const b=document.createElement('button')
-   b.className='bagitem';b.innerHTML=icon(key)+'<span>'+name+'</span><b>'+desc+'</b>'
-   b.setAttribute('aria-label',name+' · '+desc)
-   b.onclick=act||(()=>{
-    const detail={coins:'Copper from caches and defeated enemies.',well_water_bucket:'Carry this to the barn to put out the fire.',tree_stump_logs:'Use these to mend the pasture fence.',rail:'Use this to pry open the tool shed.',shovel:'Dig in the ash grove beyond the well.',storage_chest:'The keepers’ letter points to Mel at Pour Farm.',melBow:'Mel carries her own bow. Call on her when a high shot or snag needs a steady hand.'}
-    card(name,detail[key]||'',desc,[['Back to bag',()=>journal(showGear)],['Done',closeCard]])
-    outside=closeCard
-   })
-   grid.append(b)
-  }
- }
  bag.append(grid)
- const acts=document.createElement('div');acts.className='gearacts'
- deck.append(eq,bag,cmp)
-  // Mobile 28: mouse hover previews an item; leaving restores the selected item's compare (no stale preview)
-  for(const panel of [eq,bag])panel.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!gearDrag)renderCompare()})
- // Mobile 28: never leave the Compare column empty — start on the first bag item
+
+ // ---- RIGHT PANEL: DIABLO PAPER-DOLL CUTOUT ----
+ const eq=document.createElement('section');eq.className='eqpanel dbag-right-doll';eq.dataset.panel='equipped'
+ eq.innerHTML=silhouetteSVG(s.hero)
+ const doll=document.createElement('div');doll.className='doll-grid'
+
+ function makeSlotBtn(slot,areaClass,tall=false){
+  const id=s.gear[slot],real=id&&id!=='none'?id:null
+  const rar=real?itemRarity(real):'common'
+  const b=document.createElement('button');b.type='button'
+  b.className='eqslot dslot '+areaClass+(tall?' tall':'')+' rar-'+(real?rar:'empty')
+  b.dataset.slot=slot
+  b.innerHTML='<small>'+slots[slot][0]+'</small>'+(real?gearArt(real):'<span class="eqempty">—</span>')+(real?'<span class="dslot-name">'+equipment[real][0]+'</span>':'')
+  if(bagSel?.kind==='worn'&&bagSel.slot===slot)b.classList.add('sel')
+  b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return}bagSel={kind:'worn',slot};journal(showGear)}
+  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!gearDrag)showCompare({kind:'worn',slot})}
+  if(real&&!['plain','shoes','stick'].includes(real))enableDrag(b,{kind:'worn',slot,id:real})
+  return b
+ }
+
+ // Top row: Neck, Head, Pin/Badge
+ doll.append(makeSlotBtn('neck','da-neck'))
+ doll.append(makeSlotBtn('head','da-head'))
+ doll.append(makeSlotBtn('pin','da-pin'))
+
+ // Left tall weapon box with I | II swap toggle
+ const wepWrap=document.createElement('div');wepWrap.className='dwep-wrap da-hand'
+ const wepBar=document.createElement('div');wepBar.className='dwep-swap'
+ for(const [num,rom] of [[1,'I'],[2,'II']]){
+  const sw=document.createElement('button');sw.type='button';sw.className='dswap'+((s.gear.handSet||1)===num?' active':'')
+  sw.textContent=rom;sw.dataset.wset=String(num)
+  sw.onclick=e=>{e.stopPropagation();swapWeaponSet(num)}
+  wepBar.append(sw)
+ }
+ wepWrap.append(wepBar,makeSlotBtn('hand','dwep-slot',true))
+ doll.append(wepWrap)
+
+ // Center tall torso box: Body / Armor
+ doll.append(makeSlotBtn('chest','da-chest',true))
+
+ // Right tall offhand box with I | II swap toggle (Ranged / Magic)
+ const offWrap=document.createElement('div');offWrap.className='dwep-wrap da-off'
+ const offBar=document.createElement('div');offBar.className='dwep-swap'
+ for(const [num,rom] of [[1,'I'],[2,'II']]){
+  const sw=document.createElement('button');sw.type='button';sw.className='dswap'+(offhandTab===num?' active':'')
+  sw.textContent=rom;sw.dataset.oset=String(num)
+  sw.onclick=e=>{e.stopPropagation();offhandTab=num;bagSel={kind:'offhand',tab:num};journal(showGear)}
+  offBar.append(sw)
+ }
+ const offBtn=document.createElement('button');offBtn.type='button'
+ const hasMel=Boolean(s.chapter1?.mel),hasKeys=Boolean(s.chapter1?.ringOfKeys)
+ const offActive=(offhandTab===1&&hasMel)||(offhandTab===2&&hasKeys)
+ const offRar=offhandTab===1?(hasMel?'rare':'empty'):(hasKeys?'epic':'empty')
+ offBtn.className='dslot dwep-slot tall rar-'+offRar+(bagSel?.kind==='offhand'?' sel':'')
+ offBtn.innerHTML=offhandTab===1
+  ?'<small>Ranged</small>'+(hasMel?icon('melBow')+'<span class="dslot-name">Mel’s Bow</span>':'<span class="eqempty">—</span><span class="dslot-name">Call-in</span>')
+  :'<small>Magic</small>'+(hasKeys?icon('watch')+'<span class="dslot-name">Key Ring</span>':'<span class="eqempty">—</span><span class="dslot-name">Focus</span>')
+ offBtn.onclick=()=>{bagSel={kind:'offhand',tab:offhandTab};journal(showGear)}
+ offWrap.append(offBar,offBtn)
+ doll.append(offWrap)
+
+ // Lower row: Hands, Ring 1, Legs, Ring 2, Feet
+ doll.append(makeSlotBtn('hands','da-hands'))
+ doll.append(makeSlotBtn('ring1','da-ring1'))
+ doll.append(makeSlotBtn('legs','da-legs'))
+ doll.append(makeSlotBtn('ring2','da-ring2'))
+ doll.append(makeSlotBtn('feet','da-feet'))
+
+ eq.append(doll)
+ deck.append(bag,eq)
+ box.append(deck)
+
+ // ---- BOTTOM COMPARE & ACTION STRIP ----
+ const cmp=document.createElement('section');cmp.className='cmppanel dcmp-bar';cmp.id='cmppanel'
+ const cmpBody=document.createElement('div');cmpBody.className='cmpbody';cmp.append(cmpBody)
+ const acts=document.createElement('div');acts.className='gearacts';cmp.append(acts)
+ box.append(cmp)
+
+ for(const panel of [eq,bag])panel.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!gearDrag)renderCompare()})
+
+ // Ensure Compare bar always shows something useful on open
  const wornEmpty=bagSel?.kind==='worn'&&(!s.gear[bagSel.slot]||s.gear[bagSel.slot]==='none')
- if(!bagSel||wornEmpty||(bagSel.kind==='bag'&&!spare.has(bagSel.id))){
-  const first=[...spare.keys()][0]
-  bagSel=first?{kind:'bag',id:first}:(s.gear.hand&&s.gear.hand!=='none'?{kind:'worn',slot:'hand'}:null)
+ if(!bagSel||wornEmpty||(bagSel.kind==='bag'&&!spare.has(bagSel.id))||(bagSel.kind==='item'&&!itemMap.has(bagSel.key))){
+  const first=spareList[0]?.[0]
+  bagSel=first?{kind:'bag',id:first}:(s.gear.hand&&s.gear.hand!=='none'?{kind:'worn',slot:'hand'}:(items[0]?{kind:'item',key:items[0].key}:null))
   if(bagSel?.kind==='bag')grid.querySelector('.baggear[data-gear="'+first+'"]')?.classList.add('sel')
  }
- box.insertBefore(deck,box.querySelector(':scope > button:last-of-type'))
- cmp.append(acts)
- {
-  const strip=document.createElement('div')
-  strip.className='hero-strip'
-  const hand=s.gear.hand&&WEAPON_STATS[s.gear.hand]?s.gear.hand:'stick'
-  const atk=Math.round(WEAPON_STATS[hand].dmg*100*(1+(p.meleeBonus||0)))
-  const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
-  const coins=s.cacheCoins+s.cleared.length*2+(s.step>=17?4:0)
-  const badges=[]
-  if(s.chapter1?.mel)badges.push('<span class="hsbadge"><img src="art/facemel.webp" alt="">Mel · Ranger’s Bow</span>')
-  if(s.chapter1?.ringOfKeys)badges.push('<span class="hsbadge">🗝 Charli’s Ring of Keys</span>')
-  if(s.chapter1?.charliJoined)badges.push('<span class="hsbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
-  strip.innerHTML='<span class="hsname">'+(s.name||'Ash')+'</span><span><small>Attack</small><b>'+atk+'%</b></span><span><small>Armor</small><b>'+dr+'% less dmg</b></span><span><small>Max HP</small><b>'+maxHP()+'</b></span><span><small>Copper</small><b>'+coins+'</b></span>'+badges.join('')
-  box.insertBefore(strip,deck)
- }
+
  renderCompare();renderActs()
- function showCompare(sel){const c=$('cmppanel');if(!c)return;(c.querySelector('.cmpbody')||c).innerHTML=compareFor(sel)}
- function compareFor(sel){
-  if(!sel)return '<div class="cmphd">Compare</div><div class="cmp same">Tap or drag a gear item in the bag to compare it with what you have on.</div>'
-  if(sel.kind==='worn')return wornCompareHTML(sel.slot)
-  if(!spare.has(sel.id)&&!Object.values(s.gear).includes(sel.id))return compareFor(null)
-  return compareHTML(sel.id,bestSlot(sel.id))
- }
+ function showCompare(sel){const c=$('cmppanel');if(!c)return;(c.querySelector('.cmpbody')||c).innerHTML=compareStripHTML(sel,spare,itemMap)}
  function renderCompare(){showCompare(bagSel)}
  function renderActs(){
   acts.replaceChildren()
-  const mk=(label,fn,gold)=>{const b=document.createElement('button');b.textContent=label;if(gold)b.className='gold';b.onclick=()=>{fn()};acts.append(b)}
+  const mk=(label,fn,gold)=>{const b=document.createElement('button');b.type='button';b.textContent=label;if(gold)b.className='gold';b.onclick=()=>fn();acts.append(b)}
   if(bagSel?.kind==='bag'&&spare.has(bagSel.id)){
    const id=bagSel.id
-   if(isRing(id)){for(const k of slotsForItem(id))mk('Equip · '+slots[k][0]+(s.gear[k]?' (swap)':''),()=>{equipFromBag(id,k);journal(showGear)},true)}
+   if(isRing(id)){for(const k of slotsForItem(id))mk('Equip '+slots[k][0],()=>{equipFromBag(id,k);journal(showGear)},true)}
    else mk('Equip',()=>{equipFromBag(id);journal(showGear)},true)
   }else if(bagSel?.kind==='worn'){
    const cur=s.gear[bagSel.slot]
-   if(cur&&cur!=='none'&&!['plain','shoes','stick'].includes(cur))mk('Unequip '+equipment[cur][0],()=>{unequipSlot(bagSel.slot);journal(showGear)})
+   if(cur&&cur!=='none'&&!['plain','shoes','stick'].includes(cur))mk('Unequip',()=>{unequipSlot(bagSel.slot);journal(showGear)})
+  }else if(bagSel?.kind==='item'){
+   const it=itemMap.get(bagSel.key)
+   if(it?.act)mk(it.supply?'Use':'Open',()=>it.act(),true)
   }
  }
 }
@@ -851,7 +1016,7 @@ function enableDrag(el,info){
    el.classList.add('dragging')
    highlightTargets(info)
    const c=$('cmppanel')
-   if(c)(c.querySelector('.cmpbody')||c).innerHTML=info.kind==='bag'?compareHTML(info.id,bestSlot(info.id)):wornCompareHTML(info.slot)
+   if(c)(c.querySelector('.cmpbody')||c).innerHTML=compareStripHTML(info.kind==='bag'?{kind:'bag',id:info.id}:{kind:'worn',slot:info.slot},spareGear(),new Map())
   }
   gearGhost.style.transform='translate('+(e.clientX+14)+'px,'+(e.clientY-50)+'px)'
   document.querySelectorAll('.dropover').forEach(x=>x.classList.remove('dropover'))
@@ -873,7 +1038,7 @@ function enableDrag(el,info){
    const panel=under.closest('.eqpanel')
    if(slotEl&&slotsForItem(info.id).includes(slotEl.dataset.slot))equipFromBag(info.id,slotEl.dataset.slot)
    else if(panel)equipFromBag(info.id)
-   else toast('Drop it on the '+slotsForItem(info.id).map(k=>slots[k][0]).join(' / ')+' slot to equip.',2)
+   else toast('Drop on the '+slotsForItem(info.id).map(k=>slots[k][0]).join(' / ')+' slot to equip.',2)
   }else{
    if(under.closest('.bagpanel'))unequipSlot(info.slot)
   }
@@ -888,7 +1053,7 @@ function highlightTargets(info){
    const el=document.querySelector('.eqslot[data-slot="'+k+'"]')
    if(!el)continue
    el.classList.add('droptarget')
-   const t=document.createElement('em');t.className='droptag';t.textContent='Drop to equip';el.append(t)
+   const t=document.createElement('em');t.className='droptag';t.textContent='Drop';el.append(t)
   }
  }else document.querySelector('.bagpanel')?.classList.add('droptarget')
 }

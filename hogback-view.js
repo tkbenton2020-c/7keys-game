@@ -6,6 +6,7 @@ import {hogbackTerrainDetail,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_D
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
+import {createHeroGear} from './gear3d.js'
 
 export const mainPath=[
  [0,242],[0,260],[-2,274],[2,294],[2.4,309.2],[-1,328],[-5,344],[-6.5,356],
@@ -212,6 +213,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
  const lead=actor(sources[hero],1.78)
  const heroWeapon=createHeroWeapon(scene)
+ const heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
  createSecretProp(scene,-22,332,height(-22,332),{yaw:Math.PI*.5})
  const mel=actor(sources.mel_villager,1.72,false)
@@ -290,6 +292,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   const heroWielding=Boolean(p.weaponTime>0||p.swing>0||p.guard>0||foes.some(e=>e.hp>0&&dist(e,p)<12))
   placeActor(lead,p,dt,heroWielding)
   heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   if(c.active==='mel'&&c.stage===9){
    // Mel steps up in front of the oak with her Ranger's Bow aimed up at the snag rope
    melPos.x=-5.2;melPos.z=354.5
@@ -432,5 +435,5 @@ export async function createRoad(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();dirtTex.dispose()
  }
- return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon}
+ return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon,heroGear}
 }

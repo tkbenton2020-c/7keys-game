@@ -11,6 +11,7 @@ import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from '
 import {foxBaitSpot} from './chapter1-progress.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
+import {createHeroGear} from './gear3d.js'
 const baseCount=blocks.length
 import * as T from './vendor/three.module.js'
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js'
@@ -468,6 +469,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
  }
  const lead=addActor(await asset(hero),1.94,false)
  const heroWeapon=createHeroWeapon(scene)
+ const heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
  const gob=await asset('goblin_scavenger')
  const wolfModel=await asset('timberfang_wolf')
@@ -711,6 +713,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const heroWielding=Boolean(nearThreat||p.weaponTime>0||p.swing>0||p.guard>0)
   drawActor(lead,p,dt,isSquire,heroWielding)
   heroWeapon.update(lead,p,dt,s.gear?.hand||'stick',height(p.x,p.z),heroWielding)
+  heroGear.update(s.gear,{hasBow:Boolean(s.chapter1?.mel)})
   tools(p,s)
   for(const [pool,wolf] of [[foes,false],[wolves,true]]){
    const group=enemies.filter(o=>!!o.wolf===wolf&&o.hp>0&&dist(o,p)<24)
@@ -776,5 +779,5 @@ export async function create(canvas,hero,progress,key='yard',previous){
   for(const name of names)if(!keep.includes(name))loaded.delete(name)
   scene.clear()
  }
- return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon,camera,scene}
+ return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon,heroGear,camera,scene}
 }
