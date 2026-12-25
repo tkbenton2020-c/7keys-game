@@ -12,7 +12,7 @@ roam('leslie',1.74,-34,-53,-33,-45,'Leslie')
 roam('cow',1.62,-28,-46,-13,-47)
 roam('cow',1.56,72,-113,81,-111)
 roam('murphy',2.1,66,-115,80,-116)
-for(let i=0;i<4;i++)roam('chicken',.49,-35+i,-49+i,-41+i,-46+i*1.5)
+// Mobile 35: coop chickens rendered via 1-draw-call InstancedMesh in farm/approach.js
 for(let [x,z] of [[0,132],[14,61],[-61,-70],[93,29],[-110,5],[-97,-146],[63,-83]])roam('hawk_meshy',.72,x,z,x+14,z-12)
 export function wander(dt,p){
  for(const a of folk){

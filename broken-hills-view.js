@@ -165,10 +165,27 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const updateBHPerimeter=await buildPerimeter(scene,'brokenhills')
 
  // Actors: Hero, Mel (with hunting_bow), Grokthar (real 3D boss!), Charli (real 3D!), 2 Goblin Raiders
- const lead=actor(sources[hero],1.78)
+ let lead=actor(sources[hero],1.78)
  const heroWeapon=createHeroWeapon(scene)
- const heroGear=createHeroGear(lead)
+ let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
+ const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
+ async function setHero(nextKey){
+  if(!nextKey)return
+  let entry=heroCache.get(nextKey)
+  if(!entry){
+   if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
+   const a=actor(sources[nextKey],1.78)
+   const g=createHeroGear(a)
+   a.stick=heroWeapon.group
+   entry={actor:a,gear:g}
+   heroCache.set(nextKey,entry)
+  }
+  if(lead===entry.actor)return
+  lead.g.visible=false
+  lead=entry.actor;heroGear=entry.gear
+  lead.g.visible=true
+ }
  createSecretProp(scene,24,534,height(24,534),{yaw:-Math.PI*.5,locked:true})
  const mel=actor(sources.mel_villager,1.72,false)
  const grokthar=actor(sources.grokthar,2.42,false)
@@ -394,5 +411,5 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();roadTex.dispose()
  }
- return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon,heroGear}
+ return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
 }

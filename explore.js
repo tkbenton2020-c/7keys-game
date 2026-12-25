@@ -172,7 +172,7 @@ async function loadState(data,opts={}){
   if(targetKey==='hogback'||targetKey==='brokenhills'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
   world.render(p,s,[],0,0,bearing())
  }
- $('who').textContent=s.name
+ syncPartyUI()
  $('hud').classList.toggle('raised',!!s.raised)
  $('objective').textContent=task()
  toast('Loaded · '+titles[targetKey],2.5)
@@ -449,11 +449,11 @@ async function start(data){
   // Seamless in-place Hogback Road loading without page reload
   if(!world||loadedHero!==data.hero||world.key!==key){
    const {create}=await loadGraphics(key)
-   const next=await create(canvas,data.hero,(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
+   const next=await create(canvas,(data.activeHero==='mel'?'female':(data.mainHero||data.hero||'male')),(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
    world?.unload(next.names);world=next
    loadedHero=data.hero
   }
-  s=data;playing=true;$('cover').hidden=true;$('hud').hidden=false;$('who').textContent=s.name
+  s=data;if(!s.mainHero)s.mainHero=s.hero||'male';if(!s.mainName)s.mainName=s.name||'Ash';s.hero=activeHeroKey();playing=true;$('cover').hidden=true;$('hud').hidden=false;syncPartyUI()
   $('hud').classList.toggle('raised',!!s.raised)
   restore(s);s.clues??=[];s.cleared??=[];wild=packs(s);roadFoes=makeRoadFoes(s);bhFoes=makeBHFoes(s)
   if(!s.visited?.includes("yard")&&s.step>=4)(s.visited??=[]).push("yard")
@@ -503,6 +503,7 @@ function pause(){
 }
 $('compass').onclick=()=>{rig.yaw=0;toast('Facing north',1)}
 $('pause').onclick=pause
+if($('partySwitch'))$('partySwitch').onclick=()=>switchPartyHero()
 $('pack').onclick=journal
 function evidenceNear(){
  return s.step>=4&&evidence.find(q=>dist(q,p)<2.9)
@@ -797,6 +798,68 @@ function compareStripHTML(sel,spare,itemMap){
  return '<div class="dcmp-head"><div class="dcmp-ico rar-'+rar+'">'+gearArt(id)+'</div><div class="dcmp-meta"><div class="dcmp-top"><b class="rar-txt-'+rar+'">'+equipment[id][0]+'</b><span class="dcmp-tag">'+slots[slot][0]+'</span><span class="dcmp-vs">'+vsNote+'</span></div><div class="dcmp-chips">'+statChipsHTML(id,curReal)+'</div></div></div>'
 }
 
+
+function activeHeroKey(){
+ if(!s)return 'male'
+ return s.activeHero==='mel'?'female':(s.mainHero||s.hero||'male')
+}
+function activeHeroName(){
+ if(!s)return 'Ash'
+ return s.activeHero==='mel'?'Mel':(s.mainName||s.name||'Ash')
+}
+function syncPartyUI(){
+ if(!s)return
+ $('who').textContent=activeHeroName()
+ const btn=$('partySwitch')
+ if(btn){
+  const isMel=s.activeHero==='mel'
+  btn.textContent=isMel?'Play Ash':'Play Mel'
+  btn.classList.toggle('is-mel',isMel)
+  btn.setAttribute('aria-label',isMel?'Switch active hero to Ash':'Switch active hero to Mel')
+ }
+}
+let partySwitching=false
+async function switchPartyHero(target){
+ if(!s||!playing||partySwitching)return
+ partySwitching=true
+ try{
+  if(!s.mainHero)s.mainHero=s.hero||'male'
+  if(!s.mainName)s.mainName=s.name||'Ash'
+  const next=target||(s.activeHero==='mel'?'ash':'mel')
+  s.activeHero=next
+  s.hero=activeHeroKey()
+  syncPartyUI()
+  if(world?.setHero)await world.setHero(s.hero)
+  save()
+  sound(next==='mel'?580:460,.14,.035,next==='mel'?740:600)
+  toast(next==='mel'?'Playing as Mel':'Playing as '+activeHeroName(),2.2)
+  if($('card')?.classList.contains('diablo-bag'))showGear()
+ }catch(err){
+  console.warn('[partySwitch]',err)
+ }finally{
+  partySwitching=false
+ }
+}
+window.__7kSwitchHero=switchPartyHero
+function updateAttackTell(list){
+ const el=$('attackTell')
+ if(!el)return
+ if(!playing||!$('veil')?.hidden||!list||!list.length){el.hidden=true;return}
+ let active=null,bestD=12.5
+ for(const e of list){
+  if(!e||e.hp<=0||!e.attackTell)continue
+  if(!(e.wind>0||(e.swing>0.28&&!e.hit)))continue
+  const d=dist(e,p)
+  if(d<bestD){bestD=d;active=e}
+ }
+ if(!active){el.hidden=true;return}
+ el.querySelector('.tell-who').textContent=active.enemyTitle||'Foe'
+ el.querySelector('.tell-name').textContent=active.attackTell
+ const isHeavy=/Cleave|Swing|Slam/i.test(active.attackTell)
+ el.classList.toggle('heavy',isHeavy)
+ el.hidden=false
+}
+
 // ---- Mobile 33: Live Rotating 3D Hero Preview inside Diablo Paper-Doll (0 extra WebGL contexts!) ----
 let dollPreviewActive = false, dollRaf = 0, dollYaw = 0.28, dollDragging = false, dollDragX = 0
 let dollCache = null // { heroKey, scene, camera, rt, pixels, hero, gear3d, weapon3d, plinth, w, h }
@@ -889,7 +952,7 @@ function startDollPreview(stageEl, canvasEl) {
  stageEl.onpointerup = endDrag
  stageEl.onpointercancel = endDrag
 
- const heroKey = s.hero || 'male'
+ const heroKey = activeHeroKey()
  let lastT = performance.now()
  let imgData = null
  const savedClearCol = new T.Color()
@@ -1004,13 +1067,14 @@ function journal(showGear=false){
  const atk=Math.round(WEAPON_STATS[hand].dmg*100*(1+(p.meleeBonus||0)))
  const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
  const hdr=document.createElement('header');hdr.className='dbag-hdr'
- const badges=[]
- if(s.chapter1?.mel)badges.push('<span class="dbadge"><img src="art/facemel.webp" alt="">Mel</span>')
+ const isMelNow=s.activeHero==='mel'
+ const badges=['<button type="button" class="dbadge dbadge-btn'+(isMelNow?' is-mel':'')+'" id="bpPartySwitch" title="Switch active hero"><img src="art/facemel.webp" alt="">'+(isMelNow?'Play Ash':'Play Mel')+'</button>']
  if(s.chapter1?.charliJoined)badges.push('<span class="dbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
  hdr.innerHTML=
-  '<div class="dbag-title"><strong>'+(s.name||'Ash')+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
+  '<div class="dbag-title"><strong>'+activeHeroName()+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
   '<div class="dbag-right"><span class="dcoin" title="Copper">'+icon('coins')+'<b>'+totalCoins+'</b></span><button type="button" class="dclose" aria-label="Close bag">✕</button></div>'
  hdr.querySelector('.dclose').onclick=closeCard
+ hdr.querySelector('#bpPartySwitch').onclick=()=>switchPartyHero()
  box.append(hdr)
 
  // Main Two-Column Diablo Deck: Left = Tabbed Bag Grid, Right = Paper-Doll Cutout
@@ -1719,6 +1783,7 @@ function update(dt){
  p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
+ updateAttackTell(foes())
  if(pending&&p.hit){
   const a=smash(s,p)
   if(a){
@@ -2065,6 +2130,7 @@ function chapterUpdate(dt){
  p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.gear.offhand==='militiaBuckler'?.04:0)+(s.secrets?.includes('watchman')?.10:0)
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
+ updateAttackTell(foes())
  if(!roadOrBH&&pending&&p.hit){const a=smash(s,p);if(a){world.burst(a);save();toast(a.reward)}}
  if(!roadOrBH&&c.stage===3&&!c.foxDone){
   if(!c.foxCreeping&&(dist(p,foxBaitSpot)>5.2||dist(p,foxCoverSpot)<2.6)){

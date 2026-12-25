@@ -299,10 +299,27 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const updateRoadPerimeter=await buildPerimeter(scene,'hogback')
 
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
- const lead=actor(sources[hero],1.78)
+ let lead=actor(sources[hero],1.78)
  const heroWeapon=createHeroWeapon(scene)
- const heroGear=createHeroGear(lead)
+ let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
+ const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
+ async function setHero(nextKey){
+  if(!nextKey)return
+  let entry=heroCache.get(nextKey)
+  if(!entry){
+   if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
+   const a=actor(sources[nextKey],1.78)
+   const g=createHeroGear(a)
+   a.stick=heroWeapon.group
+   entry={actor:a,gear:g}
+   heroCache.set(nextKey,entry)
+  }
+  if(lead===entry.actor)return
+  lead.g.visible=false
+  lead=entry.actor;heroGear=entry.gear
+  lead.g.visible=true
+ }
  createSecretProp(scene,-22,332,height(-22,332),{yaw:Math.PI*.5})
  const mel=actor(sources.mel_villager,1.72,false)
  const guard=actor(sources[other],1.78,false)
@@ -523,5 +540,5 @@ export async function createRoad(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();dirtTex.dispose()
  }
- return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,lead,heroWeapon,heroGear}
+ return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
 }

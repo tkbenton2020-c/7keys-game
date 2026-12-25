@@ -1,4 +1,4 @@
-import { buildApproach, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=17'
+import { buildApproach, buildCoopChickens, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=20261224j'
 import {quadruped} from './wolf.js'
 import {getDetailMaterials,makeTexBuilder} from './farm/building_detail.js?v=20261221b'
 import {dressTrails,terrainGrain,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
@@ -7,7 +7,7 @@ import {area,quests,scenery} from './regions.js'
 import {landmarks} from './landmarks.js'
 import {rig,folk} from './life.js'
 import {homes,obstacle,blocks} from './land.js'
-import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=21'
+import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=20261224j'
 import {foxBaitSpot} from './chapter1-progress.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
@@ -287,6 +287,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
  const animate=landmarks(scene,yard)
  const perimeter=await buildPerimeter(scene,key)
  const approach=yard?null:buildApproach(scene)
+ const coopChickens=yard?null:buildCoopChickens(scene)
  const ridges=yard?null:buildFarmRidges(scene)
  const pos=ground.attributes.position
  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),pos.getZ(i)))
@@ -509,10 +510,26 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   return a
  }
- const lead=addActor(await asset(hero),1.94,false)
+ let lead=addActor(await asset(hero),1.94,false)
  const heroWeapon=createHeroWeapon(scene)
- const heroGear=createHeroGear(lead)
+ let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
+ const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
+ async function setHero(nextKey){
+  if(!nextKey)return
+  let entry=heroCache.get(nextKey)
+  if(!entry){
+   const a=addActor(await asset(nextKey),1.94,false)
+   const g=createHeroGear(a)
+   a.stick=heroWeapon.group
+   entry={actor:a,gear:g}
+   heroCache.set(nextKey,entry)
+  }
+  if(lead===entry.actor)return
+  lead.g.visible=false;lead.shade.visible=false
+  lead=entry.actor;heroGear=entry.gear
+  lead.g.visible=true;lead.shade.visible=true
+ }
  const gob=await asset('goblin_scavenger')
  const wolfModel=await asset('timberfang_wolf')
  const foes=Array.from({length:3},()=>addActor(gob,1.3,true))
@@ -662,8 +679,8 @@ export async function create(canvas,hero,progress,key='yard',previous){
    })
   }
   const n=s.step
-  for(const t of terrain){const dx=Math.max(t.x0-p.x,0,p.x-t.x1),dz=Math.max(t.z0-p.z,0,p.z-t.z1);t.mesh.visible=dx*dx+dz*dz<56*56}
-  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<28*28
+  for(const t of terrain){const dx=Math.max(t.x0-p.x,0,p.x-t.x1),dz=Math.max(t.z0-p.z,0,p.z-t.z1);t.mesh.visible=dx*dx+dz*dz<46*46}
+  for(const {mesh,x,z} of grass)mesh.visible=(x-p.x)**2+(z-p.z)**2<20*20
   if(dt>0){
    frames++;elapsed+=dt
    if(elapsed>=2){
@@ -720,7 +737,9 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   const sn=Math.sin(rig.yaw),cs=Math.cos(rig.yaw),zoom=rig.zoom*(camera.aspect<1?1.2:1)
   const close=yard||indoor?0:farmViewWeight(p)
+  for(const d of doors)d.root.visible=dist(p,d.h)<95
   if(approach)approach.visible=dist(p,{x:-35,z:-43})<58
+  if(coopChickens){coopChickens.mesh.visible=dist(p,{x:-29,z:-44})<42;if(coopChickens.mesh.visible)coopChickens.update(time)}
   if(ridges){
    const visibility=close*(1-night)
    ridges.visible=visibility>.01
@@ -749,7 +768,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    if(o.tag==='hay')o.g.visible=n<9
    if(o.tag==='rail')o.g.visible=n<6||n>=12
   }
-  const nearSea=p.x<-75;for(let i=0;i<waves.length;i++){waves[i].visible=nearSea;if(nearSea)waves[i].position.x=-143-i*2.3+Math.sin(time+i)*1.25}
+  const nearSea=p.x<-75;sea.visible=nearSea;for(let i=0;i<waves.length;i++){waves[i].visible=nearSea;if(nearSea)waves[i].position.x=-143-i*2.3+Math.sin(time+i)*1.25}
   for(let d of dig)d.visible=n>=10&&!s.unearthed&&n<20
   const nearThreat=n<4||enemies.some(e=>e.hp>0&&dist(e,p)<12)
   const heroWielding=Boolean(nearThreat||p.weaponTime>0||p.swing>0||p.guard>0)
@@ -821,5 +840,5 @@ export async function create(canvas,hero,progress,key='yard',previous){
   for(const name of names)if(!keep.includes(name))loaded.delete(name)
   scene.clear()
  }
- return {key,names,unload,burst,doors,render,projection,renderer,lead,heroWeapon,heroGear,camera,scene}
+ return {key,names,unload,burst,doors,render,projection,renderer,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear},camera,scene}
 }

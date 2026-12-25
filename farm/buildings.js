@@ -162,7 +162,7 @@ function createBuildingMaterials() {
     barnFloor:new THREE.MeshStandardMaterial({ color: 0x6f5438, map: floorTex, roughness: 0.94, metalness: 0.02 }),
     rug:      new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95, metalness: 0.0 }),
     hay:      new THREE.MeshStandardMaterial({ map: hayTex, roughness: 0.95, metalness: 0.0 }),
-    window:   new THREE.MeshStandardMaterial({ color: 0xffe09a, emissive: 0xffb347, emissiveIntensity: 0.55, roughness: 0.35 }),
+    window:   new THREE.MeshStandardMaterial({ color: 0xffebb8, emissive: 0xffa830, emissiveIntensity: 1.45, roughness: 0.22 }),
     iron:     new THREE.MeshStandardMaterial({ color: 0x2c2b29, roughness: 0.55, metalness: 0.65 }),
     ember:    new THREE.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff4d0a, emissiveIntensity: 1.5, roughness: 0.7 }),
     // Shared vertex-colored material so ALL stocked shelves, dishes, jars, books, tools & sacks = 1 draw call per building!
@@ -668,12 +668,25 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, 64, 64);
   });
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTexture, transparent: true, depthWrite: false
-  }));
-  glow.position.set(1.78, 1.92, hd + 0.36);
-  glow.scale.set(.8, .8, 1);
-  root.add(glow);
+  // Single merged 1-draw-call amber glow quads for porch lanterns & front farmhouse windows
+  const glowGeos = [];
+  for (const [gx, gy, gz, sx, sy] of [
+    [1.78, 1.92, hd + 0.38, 1.4, 1.4],
+    [-1.75, 2.25, hd + 0.24, 1.2, 1.2],
+    [1.75, 2.25, hd + 0.24, 1.2, 1.2],
+    [-2.75, 1.65, hd + 0.32, 1.85, 1.45],
+    [2.75, 1.65, hd + 0.32, 1.85, 1.45],
+  ]) {
+    const q = new THREE.PlaneGeometry(sx, sy);
+    q.translate(gx, gy, gz);
+    glowGeos.push(q);
+  }
+  const glowMesh = new THREE.Mesh(
+    mergeGeometries(glowGeos, false),
+    new THREE.MeshBasicMaterial({ map: glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.85 })
+  );
+  glowGeos.forEach(g => g.dispose());
+  root.add(glowMesh);
 
   // Warm hearth PointLight inside
   const hearthLight = new THREE.PointLight(0xffae4a, 4.2, 16, 1.4);

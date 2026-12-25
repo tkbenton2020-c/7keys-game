@@ -717,3 +717,72 @@
 #card.travel .travel-stop strong{font:600 13px Georgia,serif;color:#ffe6b0;line-height:1.15}
 #card.travel .travel-stop small{font:600 10px system-ui;letter-spacing:.3px;text-transform:none;color:#9de2cf}
 @media(orientation:landscape) and (max-height:520px){#card.travel .travel-stops{max-height:135px;grid-template-columns:1fr}}
+
+/* ---- Mobile 35: Party Switch Pill (Play Mel / Play Ash) & Named Enemy Attack Tells ---- */
+#status{overflow:visible!important}
+#hud #partySwitch.party-pill{
+ display:inline-flex;align-items:center;gap:5px;
+ margin-top:5px;padding:3px 9px;min-height:24px!important;
+ font:700 10.5px/1.1 system-ui;letter-spacing:.7px;text-transform:uppercase;
+ color:#ffebc2;
+ background:linear-gradient(180deg,#2d2417f0,#15120df5);
+ border:1px solid #d4aa60cc;border-radius:999px;
+ box-shadow:0 2px 8px #0008,inset 0 1px 0 #ffe3a844;
+ cursor:pointer;white-space:nowrap;
+}
+#hud #partySwitch.party-pill:hover,#hud #partySwitch.party-pill:active{
+ background:linear-gradient(180deg,#523e21,#2b2011);
+ border-color:#ffe4a0;color:#fff7e0;
+}
+#hud #partySwitch.party-pill.is-mel{
+ border-color:#93d6a4cc;background:linear-gradient(180deg,#1b3324f0,#101d15f5);color:#dcffe6;
+}
+#card.diablo-bag .dbadge-btn{
+ display:inline-flex;align-items:center;gap:4px;
+ padding:2px 8px 2px 3px;min-height:24px;
+ border-radius:999px;border:1px solid #d8b16bcc;
+ background:linear-gradient(180deg,#3b2e1b,#1d170f);
+ color:#ffedc4;font:700 11px/1 system-ui;cursor:pointer;
+ box-shadow:0 1px 6px #0007;
+}
+#card.diablo-bag .dbadge-btn:hover,#card.diablo-bag .dbadge-btn:active{
+ border-color:#ffe7a8;background:linear-gradient(180deg,#584323,#2d2213);
+}
+#card.diablo-bag .dbadge-btn.is-mel{
+ border-color:#93d6a4cc;background:linear-gradient(180deg,#203b2a,#122219);color:#e2ffeb;
+}
+#attackTell.attack-tell{
+ position:absolute;left:50%;top:76px;transform:translateX(-50%);
+ z-index:8;pointer-events:none;
+ display:inline-flex;align-items:center;gap:8px;
+ padding:5px 13px;border-radius:999px;
+ background:linear-gradient(180deg,#3a110df2,#1b0706f5);
+ border:1.5px solid #ffb347;
+ box-shadow:0 0 0 2px #ff5a2a44,0 4px 18px #000b,inset 0 1px 0 #ffe09a66;
+ color:#fff3d6;white-space:nowrap;
+ animation:tellPulse .42s ease-in-out infinite alternate;
+}
+#attackTell.attack-tell.heavy{
+ border-color:#ff6347;
+ box-shadow:0 0 0 3px #ff3b1f66,0 4px 22px #000d,inset 0 1px 0 #ffd0a088;
+}
+#attackTell .tell-who{
+ font:700 10px/1 system-ui;letter-spacing:1.1px;text-transform:uppercase;color:#ffc478;
+}
+#attackTell .tell-name{
+ font:700 13.5px/1 Georgia,serif;letter-spacing:.4px;color:#fff6dc;text-shadow:0 1px 3px #000;
+}
+#attackTell .tell-cue{
+ font:700 9.5px/1 system-ui;font-style:normal;letter-spacing:.9px;
+ padding:2px 6px;border-radius:4px;
+ background:#ffb3472e;border:1px solid #ffb34788;color:#ffe29d;
+}
+@keyframes tellPulse{
+ from{box-shadow:0 0 0 1px #ff8a3a55,0 3px 14px #000a}
+ to{box-shadow:0 0 0 4px #ff4d2a88,0 4px 22px #ff5e2b55}
+}
+@media(max-height:520px){
+ #hud #partySwitch.party-pill{margin-top:4px;padding:2px 8px;min-height:22px!important;font-size:10px}
+ #attackTell.attack-tell{top:70px;padding:4px 11px;gap:6px}
+ #attackTell .tell-name{font-size:12.5px}
+}

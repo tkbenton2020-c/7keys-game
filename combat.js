@@ -36,6 +36,21 @@ export function strike(p,targets){
  p.weaponTime=7.0
  return true
 }
+function pickAttackTell(e){
+ if(e.isGrokthar)return e.phase===2?'Warhammer Slam':(e.count%2===0?'Heavy Cleave':'Warhammer Slam')
+ if(e.isTravis||e.brute)return e.count%2===0?'Troll Swing':'Warhammer Slam'
+ if(e.alpha)return 'Alpha Lunge'
+ if(e.wolf)return 'Timberfang Lunge'
+ return ['Goblin Lunge','Spear Thrust','Heavy Cleave'][e.count%3]
+}
+function enemyTitle(e){
+ if(e.isGrokthar)return 'Grokthar'
+ if(e.isTravis)return 'Travis'
+ if(e.brute)return 'Brute'
+ if(e.alpha)return 'Timberfang Alpha'
+ if(e.wolf)return 'Timberfang'
+ return 'Goblin Raider'
+}
 function shove(o,a,d){move(o,Math.sin(a)*d,Math.cos(a)*d)}
 export function battle(dt,p,stick,foes,stats,level,effect){
  tick(p,dt)
@@ -70,11 +85,11 @@ export function battle(dt,p,stick,foes,stats,level,effect){
   }
  }
  for(let [i,e] of foes.entries()){
-  if(e.dummy||e.hp<=0)continue
+  if(e.dummy||e.hp<=0){e.attackTell='';continue}
   tick(e,dt);e.moving=false
   let d=dist(e,p)
   if(d<(e.isGrokthar||e.brute||e.alpha?13:9))e.wake=true
-  if(!e.wake||e.stagger){e.moving=!e.wake&&!!e.home;continue}
+  if(!e.wake||e.stagger){e.attackTell='';e.moving=!e.wake&&!!e.home;continue}
   const enraged=!!(e.isGrokthar&&e.phase===2)
   if(e.wind>0){
    e.wind=Math.max(0,e.wind-dt)
@@ -90,7 +105,7 @@ export function battle(dt,p,stick,foes,stats,level,effect){
     const lungeSpeed=e.alpha?11.5:e.wolf?10:e.isGrokthar?6.8:e.brute?5.8:5.5
     if(d>1.18)shove(e,e.dir,Math.min(d-1.18,dt*lungeSpeed))
     if(e.swing<=.32){
-     e.hit=true
+     e.hit=true;e.attackTell=''
      const hitReach=e.isGrokthar?2.95:e.brute?2.75:e.alpha?2.35:e.wolf?1.95:2.48
      if(dist(e,p)<hitReach&&Math.cos(face(e,p)-e.dir)>(e.wolf?.5:.22)&&!p.inv){
       const baseDmg=enraged?32:e.isGrokthar?26:e.brute?28:e.alpha?24:e.wolf?16:20
@@ -99,7 +114,7 @@ export function battle(dt,p,stick,foes,stats,level,effect){
       if(p.guard>0){
        if(p.parryWin>0){
         p.inv=.55;p.guard=0;p.parryWin=0
-        e.stagger=1.15;e.swing=0;e.wind=0;e.flash=.22
+        e.stagger=1.15;e.swing=0;e.wind=0;e.attackTell='';e.flash=.22
         shove(e,face(p,e),1.35)
         effect(p,'PARRY!','#7ef6ff')
        }else{
@@ -122,7 +137,7 @@ export function battle(dt,p,stick,foes,stats,level,effect){
   if(d<triggerDist&&!e.cool){
    const baseWind=[.94,.69,.6,.51][level]
    e.wind=e.windTime=baseWind+(e.brute?.18:e.isGrokthar?(enraged?-.08:.12):e.wolf?.06:0)
-   e.guard=0;effect(e,'!','#ff834b');continue
+   e.attackTell=pickAttackTell(e);e.enemyTitle=enemyTitle(e);e.guard=0;effect(e,'!','#ff834b');continue
   }
   if(!e.wolf&&!e.brute&&e.cool>.38&&e.count%2===1)e.guard=.24
   const moveBase=e.alpha?5.1:e.wolf?4.55:enraged?4.3:e.isGrokthar?3.85:e.brute?3.35:3.55
