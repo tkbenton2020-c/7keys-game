@@ -708,3 +708,12 @@
  .dcmp-bar .gearacts{justify-content:stretch}
  #card.diablo-bag .gearacts button{flex:1;min-height:38px}
 }
+
+/* Mobile 34: one-tap fast-travel stop list on Map */
+#card.travel .travel-stops{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:165px;overflow-y:auto;margin:4px 0;padding:2px;-webkit-overflow-scrolling:touch}
+#card.travel .travel-stop{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:7px 10px;min-height:44px;text-align:left;background:#0a2228;border:1px solid #d5ae6988;border-radius:7px}
+#card.travel .travel-stop.active{border-color:#ffd982;background:#1d3534}
+#card.travel .travel-stop.zone-jump{border-color:#75ddc199;background:#0d292d}
+#card.travel .travel-stop strong{font:600 13px Georgia,serif;color:#ffe6b0;line-height:1.15}
+#card.travel .travel-stop small{font:600 10px system-ui;letter-spacing:.3px;text-transform:none;color:#9de2cf}
+@media(orientation:landscape) and (max-height:520px){#card.travel .travel-stops{max-height:135px;grid-template-columns:1fr}}

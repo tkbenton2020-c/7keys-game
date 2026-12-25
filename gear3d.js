@@ -69,9 +69,11 @@ export function createHeroGear(actor) {
  actor.m.traverse(o => { if (!heroMesh && o.isSkinnedMesh && o.skeleton) heroMesh = o })
  if (!heroMesh || !heroMesh.skeleton) return { update() {}, mesh: null }
 
+ actor.m.updateMatrixWorld(true)
  const skel = heroMesh.skeleton
  const bones = skel.bones
- const invBind = heroMesh.bindMatrixInverse.clone()
+ const rootBind = actor.m.matrixWorld.clone()
+ const invBind = rootBind.clone().invert()
 
  // Compute rest-pose bone positions in heroMesh-local bind space
  const idx = {}
@@ -108,9 +110,8 @@ export function createHeroGear(actor) {
  gearMesh.name = 'HeroVisibleGear3D'
  gearMesh.frustumCulled = false
  gearMesh.visible = false
- gearMesh.bind(skel, heroMesh.bindMatrix)
- if (heroMesh.parent) heroMesh.parent.add(gearMesh)
- else actor.m.add(gearMesh)
+ gearMesh.bind(skel, rootBind)
+ actor.m.add(gearMesh)
 
  let lastKey = ''
 
@@ -129,11 +130,11 @@ export function createHeroGear(actor) {
    const hLen = Math.max(0.16 * S, hVec.length())
    const hUp = hVec.clone().normalize()
    const hQuat = alignY(hUp)
-   const capCenter = hBase.clone().addScaledVector(hUp, hLen * 0.74).add(new T.Vector3(0, 0, -0.008 * S))
+   const capCenter = hBase.clone().addScaledVector(hUp, hLen * 0.80).add(new T.Vector3(0, 0, -0.010 * S))
    const r = (isSlender ? 0.124 : 0.136) * S
 
    // Main forged iron dome sitting cleanly on crown of skull (above eyes & face)
-   add(new T.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54), 0x7a8592, idx.head, capCenter, hQuat, 1.0, 0.92, 1.06)
+   add(new T.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), 0x7a8592, idx.head, capCenter, hQuat, 1.0, 0.92, 1.06)
    // Bronze brow rim right above forehead
    add(new T.CylinderGeometry(r * 1.02, r * 1.05, 0.024 * S, 12), 0xd4a44a, idx.head, capCenter.clone().addScaledVector(hUp, 0.006 * S), hQuat, 1.0, 1.0, 1.06)
    // Top ridge crest running front-to-back

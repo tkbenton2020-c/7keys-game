@@ -284,6 +284,7 @@ export function createHeroWeapon(scene) {
  const offQuat = new T.Quaternion()
  const guardRot = new T.Quaternion()
  const guardEuler = new T.Euler()
+ const guardOffset = new T.Vector3()
  const backPos = new T.Vector3()
  const backQuat = new T.Quaternion()
  const handPos = new T.Vector3()
@@ -357,8 +358,9 @@ export function createHeroWeapon(scene) {
      const guarding = p.guard > 0
      guardBlend = Math.max(0, Math.min(1, guardBlend + (guarding ? 1 : -1) * step / 0.12))
      if (guardBlend > 0.001) {
-      guardRot.setFromEuler(guardEuler.set(-0.28 * guardBlend, 0.52 * guardBlend, 0.12 * guardBlend, 'YXZ'))
+      guardRot.setFromEuler(guardEuler.set(-0.08 * guardBlend, -0.22 * guardBlend, 0.0 * guardBlend, 'YXZ'))
       offQuat.multiply(guardRot)
+      offPos.add(guardOffset.set(0.0, 0.02 * guardBlend, 0.015 * guardBlend).applyQuaternion(offQuat))
      }
     }
     offhandGroup.position.copy(offPos)

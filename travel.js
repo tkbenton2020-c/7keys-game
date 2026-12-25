@@ -2,13 +2,24 @@ import {paintTerrainBase,mapLabel,playerArrow,objectiveRing,isRevealed} from './
 import {dist,free,routes,modelList} from './land.js'
 export const stops=[
  ['yard','Militia Yard',0,43],['fork','Road Fork',5,18],['shore','Tide Pools',-29,1],
- ['wood','Woodlot',30,8],['porch','Pour Farm',-10,-13],['well','Stone Well',-24,-24],
+ ['wood','Woodlot',30,8],['porch','Pour Farm',-9.2,-12.2],['well','Stone Well',-24,-24],
  ['barn','East Barn',15,-29],['grove','Ash Grove',-28,-43],['shed','Tool Shed',31,-38],
  ['fence','Pasture',10,-5],['track','Cart Tracks',17,19],['north','North Field',-8,-36],['south','South Road',6,50]
 ].map(([id,name,x,z])=>({id,name,x:x*4,z:z*4+(id==='yard'?-12:0)}))
+export function syncVisited(s,p){
+ s.visited??=[]
+ const add=id=>{if(!s.visited.includes(id))s.visited.push(id)}
+ if(s.visited.includes('yard')||(p&&p.z>=96))add('yard')
+ if(s.visited.includes('farm')||(p&&p.z<96))add('porch')
+ for(const t of stops){
+  if(s.visited.includes(t.id))continue
+  const zKey=t.z>=96?'yard':'farm'
+  if(isRevealed(s,zKey,t.x,t.z)||(p&&dist(t,p)<=18))add(t.id)
+ }
+}
 export function discover(s,p){
  s.visited??=[]
- const found=stops.find(t=>dist(t,p)<=3.3&&!s.visited.includes(t.id))
+ const found=stops.find(t=>dist(t,p)<=18&&!s.visited.includes(t.id))
  if(found)s.visited.push(found.id)
  return found
 }
@@ -22,7 +33,6 @@ export function atlas(map,s,p,goal,yaw,onPick,fogPainter){
  paper.width=1440;paper.height=1800
  const g=paper.getContext('2d')
  g.scale(4,4);g.translate(180,220)
- const painting=new Image()
  function path(pts,col,w,fill){
   g.beginPath();for(let [x,y] of pts)g.lineTo(x,y)
   if(fill){g.fillStyle=fill;g.fill()}
@@ -107,11 +117,9 @@ export function atlas(map,s,p,goal,yaw,onPick,fogPainter){
   if(!tap)return
   const d=t=>Math.hypot(X(t.x)-tap.u,Y(t.z)-tap.v)
   let target=stops.slice().sort((a,b)=>d(a)-d(b))[0]
-  if(d(target)<24){chosen=target.id;onPick(target);draw()}
+  if(d(target)<34){chosen=target.id;onPick(target);draw()}
   tap=null
  }
  draw()
- painting.onload=()=>{if(map.isConnected)draw()}
- painting.src='art/valley.png'
  return {magnify,focus,draw}
 }

@@ -63,7 +63,7 @@ function task(){
  return goals[s.step]
 }
 const verb=()=>inChapter(s)?chapterGoal(s).label:s.step===19&&s.unearthed?'Open':s.step===5&&s.day?work[s.day-1][3]:s.step===18&&s.pried?'Take':labels[s.step]
-import {stops,discover,destination,atlas} from './travel.js'
+import {stops,discover,destination,atlas,syncVisited} from './travel.js'
 import {safePosition,spots,region,free,move,routes,dist,clamp,height,zones,zoneOf,perimeterState} from './land.js'
 import {ensureExplored,revealAround,exploredPercent,paintFog,SECRETS,secretCount,isRevealed,paintTerrainBase,mapLabel,playerArrow,objectiveRing,gateDot,mapCompass} from './fog.js'
 import {wave,state,battle,roll,strike,guard,near} from './combat.js'
@@ -1611,12 +1611,21 @@ window.addEventListener('keyup',e=>{keysDown.delete(e.code)})
 window.addEventListener('blur',()=>{if(!paused())pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused())pause()})
 function travel(id){
+ syncVisited(s,p)
  const t=destination(s,id)
  if(!t)return false
- if(danger())return false
+ if(danger()){toast('Move clear of the fight before traveling.',2.5);return false}
+ const targetZone=t.z>=96?'yard':'farm'
+ const curZone=world?.key||area(p)
  Object.assign(p,state(),{x:t.x,z:t.z})
+ s.pos={x:t.x,z:t.z}
+ if(inChapter(s)&&s.chapter1){s.chapter1.zone='farm';s.chapter1.atFarm=targetZone==='farm'}
  particles=[];shake=freeze=0;closeCard();save();sound(490,.32,.045,850)
- toast('Arrived · '+t.name)
+ if(curZone!==targetZone){
+  crossing(targetZone).then(()=>toast('Traveled to '+t.name,3))
+ }else{
+  toast('Traveled to '+t.name,3)
+ }
  return true
 }
 function openMap(){
@@ -1625,36 +1634,58 @@ function openMap(){
  if(mapKey==='hogback')return roadMap()
  const locked=danger()
  ensureExplored(s)
+ syncVisited(s,p)
  const here=area(p)==='yard'?'yard':'farm',there=here==='yard'?'farm':'yard'
- card('Home Hollows',titles[here]+' · '+exploredPercent(s,here)+'% explored · '+titles[there]+' · '+exploredPercent(s,there)+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Move clear of the fight before traveling.':'Pinch to zoom · Drag to explore · Tap a stop',[])
+ card('Home Hollows',titles[here]+' · '+exploredPercent(s,here)+'% explored · '+titles[there]+' · '+exploredPercent(s,there)+'% explored · Secrets '+secretCount(s)+' / '+SECRETS.length,locked?'Move clear of the fight before traveling.':'Tap any unlocked stop below or on the map to travel.',[])
  const box=$('card');box.classList.add('travel')
- const map=document.createElement('canvas'),select=document.createElement('select'),row=document.createElement('div')
- select.setAttribute('aria-label','Travel destination')
- const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose a destination';select.append(placeholder)
- for(let t of stops){
-  const opt=document.createElement('option');opt.value=t.id;opt.disabled=!destination(s,t.id)
-  opt.textContent=t.name+(opt.disabled?' · Unvisited':'');select.append(opt)
- }
+ const map=document.createElement('canvas'),row=document.createElement('div')
+ const list=document.createElement('div');list.className='travel-stops';list.setAttribute('aria-label','Fast-travel stops')
+ let selectedId=''
  const go=document.createElement('button'),back=document.createElement('button')
  go.className='gold';go.textContent='Travel';back.textContent='Back';row.className='row';row.append(back,go)
- box.insertBefore(map,box.querySelector('p'));box.append(select,row)
+ box.insertBefore(map,box.querySelector('p'));box.append(list,row)
  const bar=document.createElement('div');bar.className='atlasbar'
  box.insertBefore(bar,map)
  let observer
+ const unlockedStops=stops.filter(t=>destination(s,t.id)).sort((a,b)=>dist(a,p)-dist(b,p))
  function pick(t){
   const unlocked=destination(s,t.id)
-  select.value=unlocked?t.id:''
-  box.querySelector('p').textContent=t.name+' · '+Math.round(dist(t,p))+' m · '+(unlocked?'Visited':'Walk here first')
+  selectedId=unlocked?t.id:''
+  box.querySelector('p').textContent=t.name+' · '+Math.round(dist(t,p))+' m · '+(unlocked?'Ready to travel':'Explore closer to unlock')
+  go.textContent=unlocked?'Travel to '+t.name:'Travel'
   go.disabled=locked||!unlocked
+  for(const btn of list.querySelectorAll('.travel-stop'))btn.classList.toggle('active',btn.dataset.stop===selectedId)
+ }
+ for(const t of unlockedStops){
+  const btn=document.createElement('button')
+  btn.className='travel-stop'
+  btn.dataset.stop=t.id
+  btn.disabled=locked
+  const zoneTag=t.z>=96?'Militia Grounds':'Pour Farm'
+  btn.innerHTML='<strong>'+t.name+'</strong><small>'+zoneTag+' · '+Math.round(dist(t,p))+' m · Travel →</small>'
+  btn.onclick=()=>{if(travel(t.id))observer?.disconnect()}
+  list.append(btn)
+ }
+ if(roadUnlocked()){
+  const btn=document.createElement('button');btn.className='travel-stop zone-jump';btn.disabled=locked
+  btn.innerHTML='<strong>Hogback Road</strong><small>Chapter 1 Pass · Travel →</small>'
+  btn.onclick=()=>{observer?.disconnect();s.chapter1.zone='hogback';s.chapter1.atFarm=false;Object.assign(p,state(),roadSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('hogback').then(()=>toast('Traveled to Hogback Road',3))}
+  list.append(btn)
+ }
+ if(brokenHillsUnlocked()){
+  const btn=document.createElement('button');btn.className='travel-stop zone-jump';btn.disabled=locked
+  btn.innerHTML='<strong>Broken Hills</strong><small>Grokthar’s Raid Camp · Travel →</small>'
+  btn.onclick=()=>{observer?.disconnect();s.chapter1.zone='brokenhills';s.chapter1.atFarm=false;Object.assign(p,state(),brokenHillsSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('brokenhills').then(()=>toast('Traveled to Broken Hills',3))}
+  list.append(btn)
  }
  const nav=atlas(map,s,p,bearing(),rig.yaw,pick,(c,X,Y,scale)=>paintFog(c,s,['farm','yard'],(x,z)=>[X(x),Y(z)],scale))
  for(const [name,fn] of [['−',()=>nav.magnify(.67)],['+',()=>nav.magnify(1.5)],['Me',()=>nav.focus(p)],['Task',()=>nav.focus(bearing())],['All',()=>nav.focus()]]){
   let b=document.createElement('button');b.textContent=name;b.onclick=fn;bar.append(b)
  }
  if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(nav.draw);observer.observe(map)}
- select.onchange=()=>{const t=destination(s,select.value);go.disabled=locked||!t;if(t){pick(t);nav.focus(t)}}
- go.disabled=true
- go.onclick=()=>{if(travel(select.value))observer?.disconnect()}
+ if(unlockedStops.length)pick(unlockedStops[0])
+ else go.disabled=true
+ go.onclick=()=>{if(selectedId&&travel(selectedId))observer?.disconnect()}
  back.onclick=()=>{observer?.disconnect();closeCard()}
  outside=back.onclick
 
@@ -2185,9 +2216,25 @@ function roadMap(){
  const zi=document.createElement('button');zi.textContent='Zoom +';zi.onclick=()=>{zoom=Math.min(2,zoom+.25);draw()}
  const zo=document.createElement('button');zo.textContent='Zoom -';zo.onclick=()=>{zoom=Math.max(1,zoom-.25);draw()}
  row.append(zo,zi);box.append(row)
- const back=document.createElement('button');back.textContent='Return to Militia Grounds';back.disabled=locked;back.onclick=()=>{
-  c.zone='farm';c.atFarm=true;c.roadReturn={x:p.x,z:p.z};Object.assign(p,state(),{x:21,z:208});s.pos={x:p.x,z:p.z};save();closeCard();crossing('yard')
- };box.append(back)
+ const list=document.createElement('div');list.className='travel-stops';list.setAttribute('aria-label','Fast-travel stops')
+ for(const st of roadStops){
+  if(!known.includes(st.id))continue
+  const b=document.createElement('button');b.className='travel-stop';b.dataset.stop=st.id;b.disabled=locked
+  b.innerHTML='<strong>'+st.name+'</strong><small>'+Math.round(dist(st,p))+' m · Travel →</small>'
+  b.onclick=()=>{Object.assign(p,state(),{x:st.x,z:st.z});s.pos={x:p.x,z:p.z};particles=[];shake=freeze=0;closeCard();save();sound(490,.32,.045,850);toast('Traveled to '+st.name,3)}
+  list.append(b)
+ }
+ const backBtn=document.createElement('button');backBtn.className='travel-stop zone-jump';backBtn.disabled=locked
+ backBtn.innerHTML='<strong>Militia Grounds</strong><small>Return north · Travel →</small>'
+ backBtn.onclick=()=>{c.zone='farm';c.atFarm=true;c.roadReturn={x:p.x,z:p.z};Object.assign(p,state(),{x:21,z:208});s.pos={x:p.x,z:p.z};save();closeCard();crossing('yard').then(()=>toast('Traveled to Militia Grounds',3))}
+ list.append(backBtn)
+ if(brokenHillsUnlocked()){
+  const bhBtn=document.createElement('button');bhBtn.className='travel-stop zone-jump';bhBtn.disabled=locked
+  bhBtn.innerHTML='<strong>Broken Hills</strong><small>South gate · Travel →</small>'
+  bhBtn.onclick=()=>{c.zone='brokenhills';c.atFarm=false;Object.assign(p,state(),brokenHillsSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('brokenhills').then(()=>toast('Traveled to Broken Hills',3))}
+  list.append(bhBtn)
+ }
+ box.append(list)
  const close=document.createElement('button');close.textContent='Close map';close.onclick=closeCard;box.append(close)
 }
 function bhMap(){
@@ -2206,9 +2253,19 @@ function bhMap(){
  const zi=document.createElement('button');zi.textContent='Zoom +';zi.onclick=()=>{zoom=Math.min(2,zoom+.25);draw()}
  const zo=document.createElement('button');zo.textContent='Zoom -';zo.onclick=()=>{zoom=Math.max(1,zoom-.25);draw()}
  row.append(zo,zi);box.append(row)
- const back=document.createElement('button');back.textContent='Return to Hogback Road';back.disabled=locked;back.onclick=()=>{
-  c.zone='hogback';c.atFarm=false;Object.assign(p,state(),{x:12,z:433.5});s.pos={x:p.x,z:p.z};save();closeCard();crossing('hogback')
- };box.append(back)
+ const list=document.createElement('div');list.className='travel-stops';list.setAttribute('aria-label','Fast-travel stops')
+ for(const st of bhStops){
+  if(!known.includes(st.id))continue
+  const b=document.createElement('button');b.className='travel-stop';b.dataset.stop=st.id;b.disabled=locked
+  b.innerHTML='<strong>'+st.name+'</strong><small>'+Math.round(dist(st,p))+' m · Travel →</small>'
+  b.onclick=()=>{Object.assign(p,state(),{x:st.x,z:st.z});s.pos={x:p.x,z:p.z};particles=[];shake=freeze=0;closeCard();save();sound(490,.32,.045,850);toast('Traveled to '+st.name,3)}
+  list.append(b)
+ }
+ const backBtn=document.createElement('button');backBtn.className='travel-stop zone-jump';backBtn.disabled=locked
+ backBtn.innerHTML='<strong>Hogback Road</strong><small>Return north · Travel →</small>'
+ backBtn.onclick=()=>{c.zone='hogback';c.atFarm=false;Object.assign(p,state(),{x:12,z:433.5});s.pos={x:p.x,z:p.z};save();closeCard();crossing('hogback').then(()=>toast('Traveled to Hogback Road',3))}
+ list.append(backBtn)
+ box.append(list)
  const close=document.createElement('button');close.textContent='Close map';close.onclick=closeCard;box.append(close)
 }
 // Mobile 25: zone swaps happen ONLY by walking out through a marked road gate — zero bounce-back!

@@ -148,18 +148,18 @@ export function actor(source,h){
  let leftArmSocket=null,leftHandSocket=null
  if(leftForeArm&&leftHand){
   leftArmSocket=new T.Object3D();leftArmSocket.name='LeftShieldSocket'
+  const faWorldQuat=leftForeArm.getWorldQuaternion(new T.Quaternion())
   const ePos=leftForeArm.getWorldPosition(new T.Vector3())
   const wPos=leftHand.getWorldPosition(new T.Vector3())
   const armDir=wPos.clone().sub(ePos).normalize()
-  // In rest T/A-pose, +Z/-Y faces forward-outward along the back of the forearm when raised in combat_idle/block AND outward when arm hangs at side
-  const rawOut=new T.Vector3(0,0.18,0.98).normalize()
+  // Outer dorsal/lateral face of the left forearm (away from body/chest, boss facing outward & slightly forward in combat stance)
+  const rawOut=new T.Vector3(-0.92,0,-0.39).normalize().applyQuaternion(faWorldQuat)
   const outDir=rawOut.addScaledVector(armDir,-rawOut.dot(armDir)).normalize()
   const sideX=new T.Vector3().crossVectors(armDir,outDir).normalize()
-  const shieldWorldPos=ePos.clone().lerp(wPos,0.58).addScaledVector(outDir,0.082)
+  const shieldWorldPos=ePos.clone().lerp(wPos,0.62).addScaledVector(outDir,0.088)
   const shieldWorldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(sideX,armDir,outDir))
-  const faWorldQuat=leftForeArm.getWorldQuaternion(new T.Quaternion())
   leftArmSocket.position.copy(leftForeArm.worldToLocal(shieldWorldPos))
-  leftArmSocket.quaternion.copy(faWorldQuat.invert().multiply(shieldWorldQuat))
+  leftArmSocket.quaternion.copy(faWorldQuat.clone().invert().multiply(shieldWorldQuat))
   leftForeArm.add(leftArmSocket)
  }
  if(leftHand){
