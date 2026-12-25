@@ -1,7 +1,7 @@
-// Emberhollow v3 — Core Configuration, Regions, Family Cast, Gear & Bounties
+// Emberhollow v4 — Core Configuration, Regions, Family Cast, Gear & Bounties
 // Spacious 260m x 300m Golden-Hour Valley
 
-export const VERSION = '20261225g-eh3';
+export const VERSION = '20261225h-eh4';
 export const SAVE_KEY = 'emberhollow_save_v2';
 
 export const WORLD_BOUNDS = { minX: -124, maxX: 124, minZ: -146, maxZ: 134 };

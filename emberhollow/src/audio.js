@@ -77,9 +77,16 @@ class SoundEngine {
     setTimeout(() => this.playTone(880, 1175, 0.18, 'triangle', 0.12), 65);
   }
 
-  crateSmash() {
-    this.playNoise(0.15, 620, 0.16);
-    this.playTone(145, 48, 0.14, 'square', 0.10);
+  crateSmash(kind = 'crate') {
+    if (kind === 'barrel') {
+      this.playNoise(0.18, 520, 0.19);
+      this.playTone(135, 42, 0.16, 'triangle', 0.14);
+      setTimeout(() => this.playNoise(0.09, 1180, 0.11), 45);
+    } else {
+      this.playNoise(0.16, 760, 0.18);
+      this.playTone(170, 52, 0.14, 'square', 0.10);
+      setTimeout(() => this.playNoise(0.08, 1450, 0.10), 40);
+    }
   }
 
   coin() {

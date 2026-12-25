@@ -737,5 +737,318 @@ html, body {
   .title-card h1 { font-size: 26px; }
   .title-sub { font-size: 12px; margin-bottom: 8px; }
   .diff-row { margin-bottom: 10px; }
-  .npc-portrait { width: 58px; height: 58px; }
+}
+
+
+/* === Emberhollow v4 Upgrades: Tappable Objective, Circular Minimap, Big Dialogue & Painted Map === */
+.objective-pill {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(24, 17, 11, 0.88);
+  border: 1.5px solid rgba(242, 190, 92, 0.58);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff3d6;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  max-width: 100%;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+.objective-pill:active { transform: scale(0.96); }
+.obj-compass { color: #ffd24c; font-size: 14px; flex-shrink: 0; }
+#objective-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obj-caret { color: #f2be5c; font-size: 12px; flex-shrink: 0; }
+
+.hud-top-right {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 7px;
+}
+.hud-util-row {
+  display: flex;
+  gap: 6px;
+}
+
+.minimap-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(242, 190, 92, 0.85);
+  background: #171c12;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 0 10px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  overflow: visible;
+  pointer-events: auto;
+  display: block;
+}
+.minimap-wrap:active { transform: scale(0.95); }
+#minimap-canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+.minimap-n {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1c130b;
+  border: 1.5px solid #f2be5c;
+  color: #ffe39b;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+/* Bigger Phone-First Dialogue Box & Large Portraits */
+.npc-card {
+  width: min(760px, 94vw);
+  padding: 18px 22px;
+  background: linear-gradient(180deg, #2b1f16, #18110c);
+  border: 2px solid rgba(242, 190, 92, 0.58);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.78);
+}
+.npc-header {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 14px;
+  padding-right: 42px;
+}
+.npc-portrait {
+  width: 124px;
+  height: 124px;
+  border-radius: 16px;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 2.5px solid var(--gold);
+  background: #120d0a;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  flex-shrink: 0;
+}
+.npc-role {
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.npc-meta h2 {
+  margin: 2px 0 6px;
+  font-size: 22px;
+  font-family: Georgia, serif;
+  color: var(--gold-bright);
+}
+.npc-line {
+  margin: 0;
+  font-size: 17px;
+  color: #f9eed9;
+  line-height: 1.45;
+}
+.shop-row {
+  padding: 12px 14px;
+  gap: 14px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(236, 179, 86, 0.28);
+}
+.shop-info h4 {
+  margin: 0 0 3px;
+  font-size: 16px;
+  color: var(--gold-bright);
+}
+.shop-info p {
+  margin: 0;
+  font-size: 14px;
+  color: #dfd0b8;
+  line-height: 1.38;
+}
+.shop-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 12px;
+}
+
+/* Objective Picker Modal */
+.objective-card {
+  width: min(640px, 94vw);
+  padding: 16px 20px;
+}
+.objective-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.obj-item {
+  text-align: left;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1.5px solid rgba(236, 179, 86, 0.26);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 58px;
+}
+.obj-item.active {
+  background: rgba(242, 190, 92, 0.16);
+  border-color: #ffd24c;
+  box-shadow: 0 0 14px rgba(255, 210, 76, 0.22);
+}
+.obj-item.done {
+  opacity: 0.65;
+}
+.obj-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.obj-item strong { font-size: 14px; color: var(--gold-bright); }
+.obj-item span { font-size: 12px; color: var(--muted); }
+.obj-badge {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #e8d9be;
+  flex-shrink: 0;
+}
+.obj-item.active .obj-badge {
+  background: #ffd24c;
+  color: #1f1305;
+}
+.obj-item.done .obj-badge {
+  background: rgba(85, 201, 138, 0.25);
+  color: #79e8ab;
+}
+
+/* Painted Zoomable & Pannable World Map Modal */
+.map-card {
+  width: min(800px, 96vw);
+  padding: 14px 16px;
+}
+.map-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.map-layout {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+.map-viewport {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid rgba(242, 190, 92, 0.55);
+  background: #17130e;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  min-height: 245px;
+}
+.map-viewport:active { cursor: grabbing; }
+#map-canvas {
+  width: 100%;
+  height: 100%;
+  max-height: 68dvh;
+  border: none;
+  border-radius: 0;
+  display: block;
+}
+.map-zoom-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 3;
+}
+.map-zoom-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(242, 190, 92, 0.65);
+  background: rgba(20, 14, 10, 0.88);
+  color: #ffe7a8;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.map-zoom-btn:active { transform: scale(0.93); }
+.map-center-btn { font-size: 18px; color: #53f2e0; border-color: rgba(83, 242, 224, 0.65); }
+.map-zoom-label {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background: rgba(20, 14, 10, 0.82);
+  border: 1px solid rgba(242, 190, 92, 0.45);
+  color: #f6e3ba;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+.map-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 68dvh;
+  overflow-y: auto;
+}
+.map-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.map-tab-btn {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(236, 179, 86, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.map-tab-btn.active {
+  background: rgba(242, 190, 92, 0.2);
+  border-color: #ffd24c;
+  color: #ffe8a8;
+}
+
+@media (max-height: 430px) {
+  .npc-card { padding: 14px 18px; }
+  .npc-portrait { width: 116px; height: 116px; }
+  .npc-meta h2 { font-size: 21px; }
+  .npc-line { font-size: 16.5px; }
+  .minimap-wrap { width: 92px; height: 92px; }
+  .map-viewport { min-height: 225px; }
+  .objective-list { grid-template-columns: 1fr 1fr; }
 }

@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/addons/meshopt_decoder.module.js';
 import {
-  VERSION, SAVE_KEY, DIFFICULTIES, REGIONS, RELICS,
+  VERSION, SAVE_KEY, DIFFICULTIES, REGIONS, RELICS, NPCS,
   WEAPON_TIERS, ARMOR_TIERS, VAULT_ITEMS, BOUNTIES,
 } from './config.js';
 import { World, getHeight } from './world.js';
@@ -29,6 +29,7 @@ function defaultState(difficulty = 'normal') {
     claimedBounties: [],
     travisBeaten: false,
     victoryShown: false,
+    activeObjectiveId: null,
   };
 }
 
@@ -69,8 +70,8 @@ class EmberhollowGame {
     this.lastTime = performance.now();
     this.combatStanceTimer = 0;
 
-    // Cinematic closer third-person camera settings
-    this.camConfig = { yawOffset: 0, dist: 8.6, height: 4.9, lookY: 1.45, lookAhead: 1.6 };
+    // Cinematic closer third-person camera settings (full 360° orbit + pitch + zoom)
+    this.camConfig = { yawOffset: 0, pitch: 0.50, dist: 8.8, height: 4.9, heightOverride: null, lookY: 1.45, lookAhead: 1.5 };
     this.camCurrentPos = new THREE.Vector3(0, 8, 100);
     this.camCurrentLook = new THREE.Vector3(0, 3.5, 86);
 
@@ -100,17 +101,42 @@ class EmberhollowGame {
         this.snapCameraToHero();
         this.checkRegionDiscovery();
       },
-      setCameraAngle: (yawOffset = 0, dist = 8.6, height = 4.9, lookY = 1.45) => {
+      setCameraAngle: (yawOffset = 0, dist = 8.8, height = 4.9, lookY = 1.45) => {
         this.camConfig.yawOffset = yawOffset;
         this.camConfig.dist = dist;
         this.camConfig.height = height;
+        this.camConfig.heightOverride = height;
+        this.camConfig.pitch = Math.max(0.22, Math.min(0.95, Math.asin(Math.max(0.15, Math.min(0.88, height / Math.max(1, dist))))));
         this.camConfig.lookY = lookY;
         this.snapCameraToHero();
       },
       resetCamera: () => {
-        this.camConfig = { yawOffset: 0, dist: 8.6, height: 4.9, lookY: 1.45, lookAhead: 1.6 };
+        this.camConfig = { yawOffset: 0, pitch: 0.50, dist: 8.8, height: 4.9, heightOverride: null, lookY: 1.45, lookAhead: 1.5 };
         this.snapCameraToHero();
       },
+      getCameraState: () => ({
+        yawOffset: +this.camConfig.yawOffset.toFixed(3),
+        pitch: +this.camConfig.pitch.toFixed(3),
+        dist: +this.camConfig.dist.toFixed(2),
+      }),
+      getBreakableStats: () => ({
+        total: this.world.crates.length,
+        active: this.world.crates.filter((c) => !c.broken).length,
+        broken: this.world.crates.filter((c) => c.broken).length,
+        activeDrops: this.entities.lootDrops.length,
+      }),
+      getObjectives: () => ({
+        activeId: this.getActiveObjective()?.id || null,
+        active: this.getActiveObjective(),
+        list: this.getObjectivesList(),
+      }),
+      setActiveObjective: (id) => this.setActiveObjective(id),
+      getMapState: () => ({
+        zoom: this.ui.mapView.zoom,
+        cx: Math.round(this.ui.mapView.cx),
+        cy: Math.round(this.ui.mapView.cy),
+        minimapDot: this._lastMinimapDot || null,
+      }),
       getRenderStats: () => ({
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
@@ -165,16 +191,28 @@ class EmberhollowGame {
     };
   }
 
+  _computeCameraTargets() {
+    const h = this.entities.hero;
+    const hy = getHeight(h.x, h.z);
+    const { yawOffset, pitch, dist, heightOverride, lookY } = this.camConfig;
+    const horiz = heightOverride !== null ? dist : Math.cos(pitch) * dist;
+    const vert = heightOverride !== null ? heightOverride : Math.sin(pitch) * dist + 0.9;
+    const cx = h.x + Math.sin(yawOffset) * horiz;
+    const cz = h.z + Math.cos(yawOffset) * horiz;
+    const camGround = getHeight(cx, cz);
+    const cy = Math.max(hy + vert, camGround + 1.15);
+    return {
+      pos: new THREE.Vector3(cx, cy, cz),
+      look: new THREE.Vector3(h.x - Math.sin(yawOffset) * 1.4, hy + lookY, h.z - Math.cos(yawOffset) * 1.4),
+    };
+  }
+
   snapCameraToHero() {
     const h = this.entities.hero;
     if (!h) return;
-    const hy = getHeight(h.x, h.z);
-    const { yawOffset, dist, height, lookY } = this.camConfig;
-    const cx = h.x + Math.sin(yawOffset) * dist;
-    const cz = h.z + Math.cos(yawOffset) * dist;
-    const cy = hy + height;
-    this.camCurrentPos.set(cx, cy, cz);
-    this.camCurrentLook.set(h.x - Math.sin(yawOffset) * 1.4, hy + lookY, h.z - Math.cos(yawOffset) * 1.4);
+    const t = this._computeCameraTargets();
+    this.camCurrentPos.copy(t.pos);
+    this.camCurrentLook.copy(t.look);
     this.camera.position.copy(this.camCurrentPos);
     this.camera.lookAt(this.camCurrentLook);
   }
@@ -192,11 +230,127 @@ class EmberhollowGame {
     } catch (_) {}
   }
 
+  getObjectivesList() {
+    const st = this.state;
+    const npcPos = (id) => {
+      const n = NPCS.find((x) => x.id === id);
+      return n ? { x: n.x, z: n.z } : { x: 0, z: 84 };
+    };
+    const hasRelic = (id) => st.carriedRelics.includes(id) || st.relitRelics.includes(id);
+    const list = [];
+    if (st.carriedRelics.length > 0) {
+      list.push({
+        id: 'obj_beacon',
+        title: 'Relight the Great Beacon',
+        subtitle: 'Emberhollow Village · Return carried Relic',
+        category: 'main',
+        target: { x: 0, z: 84 },
+        done: false,
+      });
+    }
+    list.push(
+      {
+        id: 'obj_hearthstone',
+        title: 'Recover The Hearthstone',
+        subtitle: 'Pinecrest Creek & Woods · Defeat Alpha Fang',
+        category: 'main',
+        target: { x: 80, z: 12 },
+        done: hasRelic('hearthstone'),
+      },
+      {
+        id: 'obj_quarry_brand',
+        title: 'Claim The Quarry Brand',
+        subtitle: 'Ironcrag Quarry · Defeat Raider Captain',
+        category: 'main',
+        target: { x: -76, z: -44 },
+        done: hasRelic('quarry_brand'),
+      },
+      {
+        id: 'obj_cinder_crown',
+        title: 'Claim The Cinder Crown',
+        subtitle: 'Cinder Keep Ruins · Defeat Warden Skarn',
+        category: 'main',
+        target: { x: 0, z: -126 },
+        done: hasRelic('cinder_crown'),
+      },
+      {
+        id: 'obj_forge',
+        title: "Upgrade Gear at Ed's Forge",
+        subtitle: 'Emberhollow Village · Temper blade & armor',
+        category: 'side',
+        target: npcPos('ed'),
+        done: st.weaponTier >= 1 && st.armorTier >= 1,
+      },
+      {
+        id: 'obj_leslie',
+        title: 'Rest & Stock Flasks with Leslie',
+        subtitle: 'Emberhollow Village · Free full heal & refill',
+        category: 'side',
+        target: npcPos('leslie'),
+        done: false,
+      },
+      {
+        id: 'obj_mel',
+        title: "Check Mel's Bounty Board",
+        subtitle: 'Emberhollow Village · Unlock valley waystones',
+        category: 'side',
+        target: npcPos('mel'),
+        done: st.claimedBounties.length >= BOUNTIES.length,
+      },
+      {
+        id: 'obj_charli',
+        title: "Browse Charli's Outpost Vault",
+        subtitle: 'Emberhollow Village · Rare frontier gear',
+        category: 'side',
+        target: npcPos('charli'),
+        done: st.ownedItems.length >= VAULT_ITEMS.length,
+      },
+      {
+        id: 'obj_travis',
+        title: 'Spar with Travis in the Arena',
+        subtitle: 'East Village Ring · Win Champion Sunblade',
+        category: 'side',
+        target: npcPos('travis'),
+        done: !!st.travisBeaten,
+      },
+      {
+        id: 'obj_aaron',
+        title: 'Speak with Aaron at the Beacon',
+        subtitle: 'Emberhollow Village · Valley guidance',
+        category: 'side',
+        target: npcPos('aaron'),
+        done: st.relitRelics.length >= 3,
+      }
+    );
+    return list;
+  }
+
+  getActiveObjective() {
+    const list = this.getObjectivesList();
+    if (this.state.carriedRelics.length > 0 && (!this.state.activeObjectiveId || this.state.activeObjectiveId.startsWith('obj_'))) {
+      const beaconObj = list.find((o) => o.id === 'obj_beacon');
+      if (beaconObj && this.state.activeObjectiveId === 'obj_beacon') return beaconObj;
+    }
+    if (this.state.activeObjectiveId) {
+      const found = list.find((o) => o.id === this.state.activeObjectiveId);
+      if (found) return found;
+    }
+    return list.find((o) => !o.done) || list[0];
+  }
+
+  setActiveObjective(id) {
+    const list = this.getObjectivesList();
+    const found = list.find((o) => o.id === id);
+    if (!found) return;
+    this.state.activeObjectiveId = found.id;
+    this.refreshHUD();
+    this.save();
+    this.ui.showToast('Tracking: ' + found.title);
+  }
+
   getObjectiveText() {
-    if (this.state.carriedRelics.length > 0) return 'Return to the Great Beacon in Emberhollow Village!';
-    const left = RELICS.filter(r => !this.state.relitRelics.includes(r.id));
-    if (left.length === 0) return 'All 3 Ember Relics lit! Explore or rematch Travis.';
-    return 'Recover ' + left[0].name + ' (' + this.state.relitRelics.length + '/3 Relics lit)';
+    const obj = this.getActiveObjective();
+    return obj ? obj.title : 'Explore Emberhollow';
   }
 
   refreshHUD() {
@@ -304,6 +458,42 @@ class EmberhollowGame {
     });
     window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
 
+    // Smooth 360° Touch & Mouse Camera Panning / Orbiting on open canvas
+    const camDrag = { active: false, pointerId: null, lastX: 0, lastY: 0 };
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.started || this.paused || this.ui.isModalOpen()) return;
+      if (camDrag.active) return;
+      camDrag.active = true;
+      camDrag.pointerId = e.pointerId;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!camDrag.active || e.pointerId !== camDrag.pointerId) return;
+      const dx = e.clientX - camDrag.lastX;
+      const dy = e.clientY - camDrag.lastY;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      this.camConfig.heightOverride = null;
+      this.camConfig.yawOffset -= dx * 0.0075;
+      this.camConfig.pitch = Math.max(0.22, Math.min(0.95, this.camConfig.pitch + dy * 0.0045));
+    });
+    const endCamDrag = (e) => {
+      if (!camDrag.active || e.pointerId !== camDrag.pointerId) return;
+      camDrag.active = false;
+      camDrag.pointerId = null;
+    };
+    window.addEventListener('pointerup', endCamDrag);
+    window.addEventListener('pointercancel', endCamDrag);
+    this.canvas.addEventListener('wheel', (e) => {
+      if (!this.started || this.paused || this.ui.isModalOpen()) return;
+      e.preventDefault();
+      this.camConfig.heightOverride = null;
+      this.camConfig.dist = Math.max(6.5, Math.min(12.5, this.camConfig.dist + e.deltaY * 0.005));
+    }, { passive: false });
+
     return; // UIController handles touch stick & action buttons
     // Dynamic floating left thumbstick
     const zone = document.getElementById('stick-zone');
@@ -397,7 +587,7 @@ class EmberhollowGame {
       for (const c of this.world.crates) {
         if (c.broken) continue;
         const d = Math.hypot(c.x - h.x, c.z - h.z);
-        if (d < 4.0 && d < bestD) { bestD = d; target = c; }
+        if (d < 5.0 && d < bestD) { bestD = d; target = c; }
       }
     }
     if (target) {
@@ -428,11 +618,14 @@ class EmberhollowGame {
     const stats = this.getHeroStats();
     const diff = DIFFICULTIES[this.state.difficulty];
 
-    let dx = this.ui.stick.dx, dz = this.ui.stick.dy;
-    if (this.keys.a || this.keys.arrowleft) dx -= 1;
-    if (this.keys.d || this.keys.arrowright) dx += 1;
-    if (this.keys.w || this.keys.arrowup) dz -= 1;
-    if (this.keys.s || this.keys.arrowdown) dz += 1;
+    let inX = this.ui.stick.dx, inZ = this.ui.stick.dy;
+    if (this.keys.a || this.keys.arrowleft) inX -= 1;
+    if (this.keys.d || this.keys.arrowright) inX += 1;
+    if (this.keys.w || this.keys.arrowup) inZ -= 1;
+    if (this.keys.s || this.keys.arrowdown) inZ += 1;
+    const yaw = this.camConfig.yawOffset;
+    const dx = inX * Math.cos(yaw) + inZ * Math.sin(yaw);
+    const dz = -inX * Math.sin(yaw) + inZ * Math.cos(yaw);
     const len = Math.hypot(dx, dz);
     if (len > 0.15) {
       h.rollDirX = dx / len;
@@ -658,12 +851,15 @@ class EmberhollowGame {
       if (h.hurtTimer <= 0) this.entities.clearFlash(h.model);
     }
 
-    let moveX = this.ui.stick.dx;
-    let moveZ = this.ui.stick.dy;
-    if (this.keys.a || this.keys.arrowleft) moveX -= 1;
-    if (this.keys.d || this.keys.arrowright) moveX += 1;
-    if (this.keys.w || this.keys.arrowup) moveZ -= 1;
-    if (this.keys.s || this.keys.arrowdown) moveZ += 1;
+    let inX = this.ui.stick.dx;
+    let inZ = this.ui.stick.dy;
+    if (this.keys.a || this.keys.arrowleft) inX -= 1;
+    if (this.keys.d || this.keys.arrowright) inX += 1;
+    if (this.keys.w || this.keys.arrowup) inZ -= 1;
+    if (this.keys.s || this.keys.arrowdown) inZ += 1;
+    const yaw = this.camConfig.yawOffset;
+    let moveX = inX * Math.cos(yaw) + inZ * Math.sin(yaw);
+    let moveZ = -inX * Math.sin(yaw) + inZ * Math.cos(yaw);
     const mLen = Math.hypot(moveX, moveZ);
     if (mLen > 1) { moveX /= mLen; moveZ /= mLen; }
 
@@ -756,21 +952,36 @@ class EmberhollowGame {
       if (e.hp <= 0) this.onEnemyDefeated(e);
     }
 
-    // Smash real .glb loot crates
+    // Smash breakables (crates, barrels, supply stacks) with flying 3D splinters & collectible drops!
     for (const c of this.world.crates) {
       if (c.broken) continue;
-      const d = Math.hypot(c.x - h.x, c.z - h.z);
-      if (d <= reach) {
-        c.broken = true;
-        c.mesh.visible = false;
-        const g = 6 + Math.floor(Math.random() * 8);
-        this.state.gold += g;
-        this.entities.spawnBurst(c.x, getHeight(c.x, c.z) + 0.7, c.z, 0xc99654, 10, 4.2);
-        this.spawnFloatingText(c.x, getHeight(c.x, c.z) + 1.4, c.z, '+' + g + 'g', 'gold');
-        this.audio.crateSmash();
-        this.refreshHUD();
-        this.save();
+      const dx = c.x - h.x, dz = c.z - h.z;
+      const d = Math.hypot(dx, dz);
+      if (d > reach + 1.15) continue;
+      const dot = d > 0.01 ? (dx * fwdX + dz * fwdZ) / d : 1;
+      if (d > 2.3 && dot < -0.35) continue;
+
+      this.world.breakCrate(c);
+      const cy = getHeight(c.x, c.z);
+      this.entities.spawnSplinters(c.x, cy + 0.35, c.z, c.kind);
+      this.entities.spawnBurst(c.x, cy + 0.75, c.z, 0xdfb06a, 8, 4.0);
+      this.camShake = Math.max(this.camShake, 0.10);
+      this.audio.crateSmash(c.kind);
+
+      // Drop glowing bouncing collectible Gold coins + occasional Ember Shard or Health Orb
+      const [gMin, gMax] = c.goldRange || [8, 14];
+      const totalGold = gMin + Math.floor(Math.random() * (gMax - gMin + 1));
+      const coinCount = 2;
+      const perCoin = Math.max(3, Math.round(totalGold / coinCount));
+      for (let ci = 0; ci < coinCount; ci++) {
+        this.entities.spawnLootDrop(c.x, c.z, 'gold', perCoin);
       }
+      if (Math.random() < 0.30) {
+        this.entities.spawnLootDrop(c.x, c.z, 'shard', 1);
+      } else if (this.state.hp < stats.maxHp && Math.random() < 0.45) {
+        this.entities.spawnLootDrop(c.x, c.z, 'health', 18);
+      }
+      this.save();
     }
   }
 
@@ -1024,19 +1235,9 @@ class EmberhollowGame {
   updateCamera(dt) {
     const h = this.entities.hero;
     if (!h) return;
-    const hy = getHeight(h.x, h.z);
-    const { yawOffset, dist, height, lookY } = this.camConfig;
-
-    const desiredPos = new THREE.Vector3(
-      h.x + Math.sin(yawOffset) * dist,
-      hy + height,
-      h.z + Math.cos(yawOffset) * dist
-    );
-    const desiredLook = new THREE.Vector3(
-      h.x - Math.sin(yawOffset) * 1.4,
-      hy + lookY,
-      h.z - Math.cos(yawOffset) * 1.4
-    );
+    const t = this._computeCameraTargets();
+    const desiredPos = t.pos;
+    const desiredLook = t.look;
 
     if (this.camShake > 0) {
       desiredPos.x += (Math.random() - 0.5) * this.camShake;
@@ -1075,11 +1276,30 @@ class EmberhollowGame {
     this.updateEnemies(rawDt);
     this.entities.updateNPCs(rawDt, this.elapsed, h.x, h.z);
     this.entities.updateParticles(rawDt);
+    this.entities.updateLootDrops(rawDt, this.elapsed, h.x, h.z, (drop) => {
+      const hy = getHeight(h.x, h.z) + 1.8;
+      if (drop.kind === 'gold') {
+        this.state.gold += drop.amount;
+        this.audio.coin();
+        this.spawnFloatingText(h.x, hy, h.z, '+' + drop.amount + 'g', 'loot');
+      } else if (drop.kind === 'shard') {
+        this.state.shards += drop.amount;
+        this.audio.coin();
+        this.spawnFloatingText(h.x, hy + 0.3, h.z, '+' + drop.amount + ' Shard', 'crit');
+      } else if (drop.kind === 'health') {
+        const stStats = this.getHeroStats();
+        this.state.hp = Math.min(stStats.maxHp, this.state.hp + drop.amount);
+        this.audio.flask();
+        this.spawnFloatingText(h.x, hy, h.z, '+' + drop.amount + ' HP', 'evade');
+      }
+      this.save();
+    });
     this.world.update(rawDt, this.elapsed, h.x, h.z);
     this.updateInteractables();
     this.checkRegionDiscovery();
     this.updateCamera(rawDt);
     this.refreshHUD();
+    this.ui.updateMinimap(false, rawDt);
 
     this.renderer.render(this.scene, this.camera);
   }

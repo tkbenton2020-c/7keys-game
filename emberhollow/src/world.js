@@ -828,7 +828,9 @@ export class World {
     group.rotation.y = rotY;
     this.scene.add(group);
     if (options.collideR > 0) {
-      this.colliders.push({ x, z, r: options.collideR });
+      const col = { x, z, r: options.collideR };
+      this.colliders.push(col);
+      group.userData.collider = col;
     }
     if (options.cullDist) {
       this.cullGroups.push({ obj: group, x, z, maxDist: options.cullDist });
@@ -1036,7 +1038,6 @@ export class World {
     this.placeSingleGLB(cart, 15.8, 88.5, 2.1, -0.6, { castShadow: false, collideR: 1.5, cullDist: 62 });
     this.placeSingleGLB(chest, 18.8, 82.5, 1.05, -1.2, { castShadow: false, collideR: 0.8, cullDist: 60 });
     this.placeSingleGLB(signpost, 9.2, 70.2, 2.6, -0.4, { castShadow: true, collideR: 0.45, cullDist: 85 });
-    this.placeSingleGLB(barrels, -15.5, 86.0, 1.4, 0.3, { castShadow: false, collideR: 1.0, cullDist: 60 });
     this.placeSingleGLB(logs, -22.0, 82.0, 1.25, 0.6, { castShadow: false, collideR: 1.0, cullDist: 80 });
     this.placeSingleGLB(hay, 29.0, 92.0, 1.45, 0.2, { castShadow: false, collideR: 1.0, cullDist: 80 });
 
@@ -1046,12 +1047,9 @@ export class World {
     // Ironcrag Quarry Raider Camp — Handcrafted Pitched A-Frame War Tents + Real .glb Props (ZERO flat box canopies!)
     this.buildRaiderWarTents(hideTex, timberTex);
     this.placeSingleGLB(signpost, -38.0, 12.0, 2.7, 0.85, { castShadow: true, collideR: 0.45, cullDist: 85 });
-    this.placeSingleGLB(wineBarrel, -54.5, -26.5, 1.15, 0.4, { castShadow: true, collideR: 0.7, cullDist: 90 });
-    this.placeSingleGLB(barrels, -60.5, -31.0, 1.45, 0.8, { castShadow: true, collideR: 1.0, cullDist: 90 });
     this.placeSingleGLB(campfireGltf, -57.5, -23.5, 0.72, 0, { castShadow: false, collideR: 1.25, cullDist: 95 });
     this.buildCampfireFlames(-57.5, -23.5);
     this.placeSingleGLB(cart, -50.5, -19.0, 2.1, 1.1, { castShadow: true, collideR: 1.6, cullDist: 90 });
-    this.placeSingleGLB(barrels, -64.5, -20.5, 1.5, -0.5, { castShadow: true, collideR: 1.0, cullDist: 90 });
 
     // 7. Regional Instanced .glb Foliage, Rocks, Lanterns, Tents & Fences (ZERO Cone Trees!)
     onProgress(74, 'Planting instanced pine forests, oaks & boulders…');
@@ -1614,19 +1612,95 @@ export class World {
     s.light.intensity = 0.35;
   }
 
-  // Smashable Loot Crates using real prop_crates_stacked.glb
+  // Smashable Breakables (crisp low-poly PBR wooden crates & iron-banded oak barrels, ~110 tris each!)
   spawnSmashableCrates() {
-    const crateGltf = this.modelCache.get('../models/prop_crates_stacked.glb');
-    const coords = [
-      [18, 66], [36, 40], [56, 30], [74, 6],
-      [-32, 12], [-50, -10], [-60, -34], [-4, -68], [5, -68],
+    const paintGeo = (geo, hex) => {
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      const c = new THREE.Color(hex);
+      const n = g.attributes.position.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      return g;
+    };
+    const breakMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.14 });
+
+    // 1 draw call per crate (merged wood body + dark oak framing slats)
+    const cBody = new THREE.BoxGeometry(0.95, 0.95, 0.95); cBody.translate(0, 0.475, 0);
+    const cTop = new THREE.BoxGeometry(1.03, 0.14, 1.03); cTop.translate(0, 0.90, 0);
+    const cBot = new THREE.BoxGeometry(1.03, 0.14, 1.03); cBot.translate(0, 0.08, 0);
+    const crateMerged = mergeGeometries([paintGeo(cBody, 0xa86f3c), paintGeo(cTop, 0x693e1d), paintGeo(cBot, 0x693e1d)], false);
+
+    // 1 draw call per barrel (merged oak staves + iron hoops)
+    const bBody = new THREE.CylinderGeometry(0.41, 0.43, 1.05, 10); bBody.translate(0, 0.525, 0);
+    const bH1 = new THREE.CylinderGeometry(0.45, 0.45, 0.08, 10); bH1.translate(0, 0.24, 0);
+    const bH2 = new THREE.CylinderGeometry(0.45, 0.45, 0.08, 10); bH2.translate(0, 0.80, 0);
+    const barrelMerged = mergeGeometries([paintGeo(bBody, 0x8f592c), paintGeo(bH1, 0x3b3f46), paintGeo(bH2, 0x3b3f46)], false);
+
+    const makeBreakableMesh = (kind, scale = 1.0) => {
+      const m = new THREE.Mesh(kind === 'barrel' ? barrelMerged : crateMerged, breakMat);
+      m.receiveShadow = true;
+      m.scale.setScalar(scale);
+      return m;
+    };
+
+    const specs = [
+      // Emberhollow Village outskirts (right near spawn for immediate testing!)
+      { x: 6.8,   z: 92.2,  kind: 'crate',  sc: 1.05, r: 0.72, gold: [8, 14] },
+      { x: -7.8,  z: 91.5,  kind: 'barrel', sc: 1.05, r: 0.62, gold: [7, 13] },
+      { x: -15.5, z: 86.0,  kind: 'barrel', sc: 1.15, r: 0.70, gold: [10, 16] },
+      { x: 18.0,  z: 66.0,  kind: 'crate',  sc: 1.08, r: 0.72, gold: [8, 14] },
+      // Pinecrest Creek & Woods
+      { x: 12.5,  z: 49.0,  kind: 'barrel', sc: 1.05, r: 0.62, gold: [8, 14] },
+      { x: 36.0,  z: 40.0,  kind: 'crate',  sc: 1.08, r: 0.72, gold: [9, 15] },
+      { x: 56.0,  z: 30.0,  kind: 'barrel', sc: 1.12, r: 0.68, gold: [10, 16] },
+      { x: 74.0,  z: 6.0,   kind: 'crate',  sc: 1.10, r: 0.72, gold: [10, 18] },
+      // Ironcrag Quarry & Raider Camp
+      { x: -32.0, z: 12.0,  kind: 'crate',  sc: 1.08, r: 0.72, gold: [9, 16] },
+      { x: -50.0, z: -10.0, kind: 'barrel', sc: 1.08, r: 0.64, gold: [10, 17] },
+      { x: -54.5, z: -26.5, kind: 'barrel', sc: 1.10, r: 0.64, gold: [10, 17] },
+      { x: -60.5, z: -31.0, kind: 'crate',  sc: 1.15, r: 0.76, gold: [12, 20] },
+      { x: -64.5, z: -20.5, kind: 'barrel', sc: 1.15, r: 0.68, gold: [12, 20] },
+      { x: -60.0, z: -34.0, kind: 'crate',  sc: 1.08, r: 0.72, gold: [10, 18] },
+      // Cinder Keep Causeway & Summit
+      { x: -4.8,  z: -68.0, kind: 'crate',  sc: 1.10, r: 0.74, gold: [12, 20] },
+      { x: 5.2,   z: -68.0, kind: 'barrel', sc: 1.10, r: 0.64, gold: [12, 20] },
+      { x: -11.0, z: -104,  kind: 'barrel', sc: 1.15, r: 0.68, gold: [14, 22] },
+      { x: 11.0,  z: -104,  kind: 'crate',  sc: 1.12, r: 0.74, gold: [14, 22] },
     ];
-    coords.forEach(([x, z], idx) => {
-      const grp = this.placeSingleGLB(crateGltf, x, z, 1.15, idx * 0.7, { castShadow: false, collideR: 0, cullDist: 55 });
-      if (grp) {
-        this.crates.push({ id: 'crate_' + idx, x, z, mesh: grp, broken: false });
-      }
+    specs.forEach((sp, idx) => {
+      const grp = makeBreakableMesh(sp.kind, sp.sc);
+      grp.position.set(sp.x, getHeight(sp.x, sp.z) - 0.02, sp.z);
+      grp.rotation.y = idx * 0.65;
+      grp.userData.broken = false;
+      this.scene.add(grp);
+      const col = { x: sp.x, z: sp.z, r: sp.r };
+      this.colliders.push(col);
+      this.cullGroups.push({ obj: grp, x: sp.x, z: sp.z, maxDist: 44 });
+      this.crates.push({
+        id: 'breakable_' + idx,
+        kind: sp.kind,
+        x: sp.x,
+        z: sp.z,
+        goldRange: sp.gold,
+        mesh: grp,
+        collider: col,
+        broken: false,
+      });
     });
+  }
+
+  breakCrate(c) {
+    if (!c || c.broken) return false;
+    c.broken = true;
+    if (c.mesh) {
+      c.mesh.userData.broken = true;
+      c.mesh.visible = false;
+    }
+    if (c.collider) {
+      c.collider.r = 0;
+    }
+    return true;
   }
 
   // Instanced Meadow Grass Clumps & Wildflowers (2 draw calls total)
@@ -1814,6 +1888,10 @@ export class World {
 
     // Distance-cull heavy off-region landmark groups to keep draw calls & tris ultra-lean
     for (const cg of this.cullGroups) {
+      if (cg.obj.userData && cg.obj.userData.broken) {
+        cg.obj.visible = false;
+        continue;
+      }
       const d = Math.hypot(heroX - cg.x, heroZ - cg.z);
       cg.obj.visible = d < cg.maxDist;
     }

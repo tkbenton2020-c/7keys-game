@@ -484,6 +484,16 @@ export class EntityManager {
     this.enemies = [];
     this.sparringTravis = null;
     this.particles = [];
+    this.lootDrops = [];
+    this._splinterGeo = new THREE.BoxGeometry(0.34, 0.08, 0.11);
+    this._woodMat = new THREE.MeshStandardMaterial({ color: 0xa46c38, roughness: 0.85, metalness: 0.05 });
+    this._barrelMat = new THREE.MeshStandardMaterial({ color: 0x7a4824, roughness: 0.82, metalness: 0.12 });
+    this._coinGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.07, 10);
+    this._coinMat = new THREE.MeshStandardMaterial({ color: 0xffd24c, emissive: 0xd98a12, emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.85 });
+    this._shardGeo = new THREE.OctahedronGeometry(0.24, 0);
+    this._shardMat = new THREE.MeshStandardMaterial({ color: 0xff7b29, emissive: 0xff4500, emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.35 });
+    this._orbGeo = new THREE.SphereGeometry(0.20, 8, 8);
+    this._orbMat = new THREE.MeshStandardMaterial({ color: 0x54e888, emissive: 0x1ea852, emissiveIntensity: 0.85, roughness: 0.25 });
   }
 
   async loadCached(url) {
@@ -1002,6 +1012,107 @@ export class EntityManager {
     });
   }
 
+  spawnSplinters(x, y, z, kind = 'crate') {
+    const mat = kind === 'barrel' ? this._barrelMat : this._woodMat;
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(this._splinterGeo, mat);
+      m.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.25 + Math.random() * 0.55, z + (Math.random() - 0.5) * 0.5);
+      m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      const s = 0.7 + Math.random() * 0.9;
+      m.scale.set(s, 0.8 + Math.random() * 0.5, 0.8 + Math.random() * 0.5);
+      const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const sp = 2.6 + Math.random() * 3.8;
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vx: Math.cos(a) * sp,
+        vy: 3.2 + Math.random() * 3.4,
+        vz: Math.sin(a) * sp,
+        rx: (Math.random() - 0.5) * 14,
+        ry: (Math.random() - 0.5) * 14,
+        rz: (Math.random() - 0.5) * 14,
+        floorY: getHeight(x, z) + 0.06,
+        bounce: true,
+        life: 0.78 + Math.random() * 0.34,
+        maxLife: 1.12,
+      });
+    }
+  }
+
+  spawnLootDrop(x, z, kind = 'gold', amount = 8) {
+    const geo = kind === 'shard' ? this._shardGeo : (kind === 'health' ? this._orbGeo : this._coinGeo);
+    const mat = kind === 'shard' ? this._shardMat : (kind === 'health' ? this._orbMat : this._coinMat);
+    const m = new THREE.Mesh(geo, mat);
+    if (kind === 'gold') m.rotation.x = Math.PI * 0.5;
+    const baseY = getHeight(x, z);
+    m.position.set(x, baseY + 0.65, z);
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1.6 + Math.random() * 1.9;
+    this.scene.add(m);
+    this.lootDrops.push({
+      mesh: m,
+      kind,
+      amount,
+      x,
+      y: baseY + 0.65,
+      z,
+      vx: Math.cos(a) * sp,
+      vy: 3.8 + Math.random() * 1.8,
+      vz: Math.sin(a) * sp,
+      age: 0,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  updateLootDrops(dt, elapsed, heroX, heroZ, onCollect) {
+    for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+      const d = this.lootDrops[i];
+      d.age += dt;
+      // Arc & settle on ground
+      d.vy -= 12.0 * dt;
+      d.x += d.vx * dt;
+      d.z += d.vz * dt;
+      d.y += d.vy * dt;
+      const groundY = getHeight(d.x, d.z) + 0.34;
+      if (d.y < groundY) {
+        d.y = groundY;
+        if (Math.abs(d.vy) > 1.2) {
+          d.vy = -d.vy * 0.38;
+          d.vx *= 0.6;
+          d.vz *= 0.6;
+        } else {
+          d.vy = 0;
+          d.vx *= Math.pow(0.08, dt);
+          d.vz *= Math.pow(0.08, dt);
+        }
+      }
+
+      // Magnetic pull toward Ash after brief pop delay so player sees it drop!
+      const dx = heroX - d.x;
+      const dz = heroZ - d.z;
+      const dist = Math.hypot(dx, dz);
+      if (d.age > 0.28 && dist < 3.6) {
+        const pull = Math.min(14, 5.5 + (3.6 - dist) * 3.0);
+        if (dist > 0.01) {
+          d.x += (dx / dist) * pull * dt;
+          d.z += (dz / dist) * pull * dt;
+        }
+      }
+
+      if (d.age > 0.25 && dist < 1.25) {
+        this.scene.remove(d.mesh);
+        this.lootDrops.splice(i, 1);
+        if (onCollect) onCollect(d);
+        continue;
+      }
+
+      const bob = Math.sin(elapsed * 4.5 + d.phase) * 0.11;
+      d.mesh.position.set(d.x, d.y + bob, d.z);
+      d.mesh.rotation.y = elapsed * 3.4 + d.phase;
+    }
+  }
+
   updateParticles(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -1011,11 +1122,27 @@ export class EntityManager {
         this.particles.splice(i, 1);
         continue;
       }
-      p.vy -= 9.5 * dt;
+      p.vy -= 11.0 * dt;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.scale.setScalar(Math.max(0.05, p.life / p.maxLife));
+      if (p.bounce && p.mesh.position.y < p.floorY) {
+        p.mesh.position.y = p.floorY;
+        p.vy = -p.vy * 0.35;
+        p.vx *= 0.65;
+        p.vz *= 0.65;
+      }
+      if (p.rx) {
+        p.mesh.rotation.x += p.rx * dt;
+        p.mesh.rotation.y += p.ry * dt;
+        p.mesh.rotation.z += p.rz * dt;
+      }
+      const fade = Math.min(1, p.life / (p.maxLife * 0.45));
+      if (!p.bounce) {
+        p.mesh.scale.setScalar(Math.max(0.05, p.life / p.maxLife));
+      } else if (fade < 1) {
+        p.mesh.scale.multiplyScalar(Math.max(0.85, 1 - dt * 1.8));
+      }
     }
   }
 

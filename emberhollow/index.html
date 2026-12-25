@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#140f0c" />
   <title>Emberhollow — Frontier 3D Action RPG</title>
   <link rel="icon" href="../favicon.ico" />
-  <link rel="stylesheet" href="./styles.css?v=20261225g" />
+  <link rel="stylesheet" href="./styles.css?v=20261225h" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -28,7 +28,7 @@
         <button id="btn-continue" class="btn-primary hidden">Continue Journey</button>
         <button id="btn-new-game" class="btn-primary">Begin Journey</button>
       </div>
-      <div class="title-hint">Touch: Drag left to move · Tap Attack, Roll, Interact, Flask · Desktop: WASD + Space / Shift / E / Q</div>
+      <div class="title-hint">Touch: Left stick to move · Drag screen to pan camera · Tap Objective or Minimap · Desktop: WASD + Drag Camera + Space / Shift / E / Q</div>
     </div>
   </section>
 
@@ -66,9 +66,13 @@
       <div id="region-pill" class="region-pill">Emberhollow Village</div>
     </div>
 
-    <!-- Top Center: Objective & Boss Bar -->
+    <!-- Top Center: Tappable Objective Picker Banner & Boss Bar -->
     <div class="hud-top-center">
-      <div id="objective-pill" class="objective-pill">Speak with Aaron or cross Pinecrest Creek</div>
+      <button id="objective-pill" class="objective-pill" aria-label="Choose Active Objective">
+        <span class="obj-compass" aria-hidden="true">◈</span>
+        <span id="objective-text">Recover The Hearthstone</span>
+        <span class="obj-caret" aria-hidden="true">▾</span>
+      </button>
       <div id="boss-bar" class="boss-bar hidden">
         <div class="boss-head">
           <span id="boss-name">Warden Skarn</span>
@@ -78,11 +82,17 @@
       </div>
     </div>
 
-    <!-- Top Right: Compact Utility Buttons -->
+    <!-- Top Right: Compact Utility Buttons + Live Circular HUD Minimap -->
     <div class="hud-top-right">
-      <button id="btn-map" class="hud-mini-btn" aria-label="World Map">Map</button>
-      <button id="btn-gear" class="hud-mini-btn" aria-label="Gear &amp; Stats">Gear</button>
-      <button id="btn-pause" class="hud-mini-btn" aria-label="Pause Menu">Menu</button>
+      <div class="hud-util-row">
+        <button id="btn-map" class="hud-mini-btn" aria-label="World Map">Map</button>
+        <button id="btn-gear" class="hud-mini-btn" aria-label="Gear &amp; Stats">Gear</button>
+        <button id="btn-pause" class="hud-mini-btn" aria-label="Pause Menu">Menu</button>
+      </div>
+      <button id="minimap-btn" class="minimap-wrap" aria-label="Open Painted World Map">
+        <canvas id="minimap-canvas" width="192" height="192"></canvas>
+        <span class="minimap-n">N</span>
+      </button>
     </div>
 
     <!-- Floating Damage & Status Popups Layer -->
@@ -127,7 +137,7 @@
     </div>
   </div>
 
-  <!-- NPC / Forge / Shop / Bounty Modal -->
+  <!-- NPC / Forge / Shop / Bounty Modal (Phone-First Large Portrait & Dialogue) -->
   <section id="npc-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card npc-card">
       <button class="modal-close" data-close="npc-modal" aria-label="Close">✕</button>
@@ -143,17 +153,44 @@
     </div>
   </section>
 
-  <!-- World Map Modal -->
+  <!-- Objective Picker Modal -->
+  <section id="objective-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card objective-card">
+      <button class="modal-close" data-close="objective-modal" aria-label="Close">✕</button>
+      <div class="modal-title-row">
+        <h2>Choose Active Objective</h2>
+        <span class="map-sub">Your minimap compass dot guides you straight to the tracked objective</span>
+      </div>
+      <div id="objective-list" class="objective-list"></div>
+    </div>
+  </section>
+
+  <!-- Painted Zoomable & Pannable World Map Modal -->
   <section id="map-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card map-card">
       <button class="modal-close" data-close="map-modal" aria-label="Close">✕</button>
       <div class="modal-title-row">
         <h2>Cinderwilds Valley Map</h2>
-        <span class="map-sub">Tap any discovered Waystone for instant Fast Travel</span>
+        <span class="map-sub">Drag to pan · Pinch or +/- to zoom · Tap Waystone to travel</span>
       </div>
       <div class="map-layout">
-        <canvas id="map-canvas" width="380" height="270"></canvas>
-        <div id="map-travel-list" class="map-travel-list"></div>
+        <div class="map-viewport">
+          <canvas id="map-canvas" width="760" height="520"></canvas>
+          <div class="map-zoom-controls">
+            <button id="btn-map-zoom-in" class="map-zoom-btn" aria-label="Zoom In">+</button>
+            <button id="btn-map-zoom-out" class="map-zoom-btn" aria-label="Zoom Out">−</button>
+            <button id="btn-map-center" class="map-zoom-btn map-center-btn" aria-label="Center on Me" title="Center on Ash"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg></button>
+          </div>
+          <div id="map-zoom-label" class="map-zoom-label">1.0×</div>
+        </div>
+        <div class="map-side">
+          <div class="map-tabs">
+            <button id="map-tab-travel" class="map-tab-btn active">Fast Travel</button>
+            <button id="map-tab-objectives" class="map-tab-btn">Objectives</button>
+          </div>
+          <div id="map-travel-list" class="map-travel-list"></div>
+          <div id="map-obj-list" class="map-travel-list hidden"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -186,7 +223,7 @@
         <button id="btn-mute" class="btn-secondary">Sound: ON</button>
         <button id="btn-reset-save" class="btn-danger">Reset Save</button>
       </div>
-      <div class="version-tag">Emberhollow v3 · Build 20261225g-eh3</div>
+      <div class="version-tag">Emberhollow v4 · Build 20261225h-eh4</div>
     </div>
   </section>
 
@@ -202,6 +239,6 @@
     </div>
   </section>
 
-  <script type="module" src="./src/main.js?v=20261225g"></script>
+  <script type="module" src="./src/main.js?v=20261225h"></script>
 </body>
 </html>
