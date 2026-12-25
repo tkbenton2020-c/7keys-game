@@ -1515,7 +1515,7 @@ function openSecret(sec){
  if(sec.id==='tollhouse'){
   const brute=bhFoes.find(a=>a.id===3&&a.hp>0)
   if(brute&&dist(brute,sec)<16)return toast('A Goblin Raider Brute guards the Tollhouse vault! Defeat it first.',3.5),true
-  if(!s.chapter1?.ringOfKeys)return card('Locked Tollhouse Vault','A heavy brass padlock seals the old tollhouse strongbox.','Requires Charli’s Ring of Keys (defeat Grokthar and return Charli’s school ledgers first).',[['Step back',closeCard]]),true
+  if(!s.chapter1?.ringOfKeys)return card('Locked Tollhouse Vault','A heavy brass padlock seals the old tollhouse strongbox.','Requires Charli’s Ring of Keys (defeat Grokthar and return the timber ledgers to Charli’s Sawmill Gatehouse first).',[['Step back',closeCard]]),true
  }
  s.secrets.push(sec.id)
  if(sec.id==='watchman'){s.cacheCoins=(s.cacheCoins||0)+8;s.longsword=true}
@@ -1620,7 +1620,7 @@ function action(fromTalk=false){
 function talkTarget(){
  if(brokenHills(s)){
   const c=s.chapter1
-  if(dist(p,{x:-6.8,z:594})<6.4)return {name:'Charli',charliBeat:true}
+  if(dist(p,{x:-7.55,z:595.45})<6.4)return {name:'Charli',charliBeat:true}
   return {name:'Mel',companion:true}
  }
  if(hogback(s)){
@@ -1643,14 +1643,14 @@ function talkAction(){
  if(t.charliBeat){
   const c=s.chapter1
   if(c.stage===16){chapterAction(true);return}
-  if(c.stage<15)return card('Charli','“Grokthar’s goblins broke right into my schoolhouse and hauled off the valley’s supply and transport records! Clear his raid camp up the north road and bring those books back here.”',task())
-  if(c.stage===15)return card('Charli','“Grokthar’s down—good riddance! My school supply & transport records are still locked in that stolen raid chest east of his campfire. Bring ’em back here to the schoolhouse!”',task())
-  return card('Charli','“My school records room is open and the Key Ledger is started. Keep my Ring of Keys close—Sawmill Creek’s sluice padlock won’t open itself, and if you run into that big turd Travis again, tell him I’m telling Grams!”','Charli is in your party · Key Ledger started · Ring of Keys unlocked')
+  if(c.stage<15)return card('Charli','“Grokthar’s goblins broke right into my Sawmill Gatehouse and hauled off the valley’s timber ledgers! Clear his raid camp up the north road and bring those ledgers back here.”',task())
+  if(c.stage===15)return card('Charli','“Grokthar’s down—good riddance! My gatehouse timber ledgers are still locked in that stolen raid chest east of his campfire. Bring ’em back here to the Sawmill Gatehouse!”',task())
+  return card('Charli','“The Sawmill Gatehouse is open as your hub and our Key Ledger is started. Keep my Ring of Keys close—Sawmill Creek’s sluice padlock won’t open itself, and if you run into that big turd Travis again, tell him I’m telling Grams!”','Charli is in your party · Sawmill Gatehouse hub open · Key Ledger started · Ring of Keys unlocked')
  }
  if(t.roadBeat){chapterAction();return}
  if(t.companion){
   const c=s.chapter1
-  const line=brokenHills(s)?(c.stage===13?'“See that brass bell hanging off the watchtower? One good arrow snaps the rope before they can ring for reinforcements.”':c.stage===14?'“Watch Grokthar’s heavy overhead smash—dodge or hold Block when he rears back!”':'“Charli’s waiting down at her schoolhouse on the road to Sawmill Creek. Let’s get those stolen records back to her.”'):(c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Chock that rear wheel first! If I shoot the snag rope before it’s braced, the whole wagon goes over the rim.”':c.stage===9?'“Rear wheel’s chocked—call me in and I’ll sever that snag rope.”':'“Stay sharp on the road south. Broken Hills is just through the gate.”')
+  const line=brokenHills(s)?(c.stage===13?'“See that brass bell hanging off the watchtower? One good arrow snaps the rope before they can ring for reinforcements.”':c.stage===14?'“Watch Grokthar’s heavy overhead smash—dodge or hold Block when he rears back!”':'“Charli’s waiting down at her Sawmill Gatehouse on the road to Sawmill Creek. Let’s get those stolen timber ledgers back to her.”'):(c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Chock that rear wheel first! If I shoot the snag rope before it’s braced, the whole wagon goes over the rim.”':c.stage===9?'“Rear wheel’s chocked—call me in and I’ll sever that snag rope.”':'“Stay sharp on the road south. Broken Hills is just through the gate.”')
   return card('Mel',line,task())
  }
  if(t.story){action(true);return}
@@ -2204,7 +2204,7 @@ function chapterAction(fromTalk=false){
   openWagonCallIn();return true
  }
  if(onRoad&&stage===10){
-  return card('Caravan Warrior','“Thought Grokthar’s goblins had left me for the ravines. They hauled Charli’s school & valley supply ledgers straight south through the stone gate into Broken Hills—and buried our coin cache by the split rock down the road.”','The other Human Warrior is freed and joins your roster! The Broken Hills South Gate is now open.',[['Untie the warrior',()=>nextChapter(11)]]),true
+  return card('Caravan Warrior','“Thought Grokthar’s goblins had left me for the ravines. They hauled the timber ledgers stolen from Charli’s Sawmill Gatehouse straight south through the stone gate into Broken Hills—and buried our coin cache by the split rock down the road.”','The other Human Warrior is freed and joins your roster! The Broken Hills South Gate is now open.',[['Untie the warrior',()=>nextChapter(11)]]),true
  }
  if(onRoad&&stage===11){
   if(roadFoes.some(a=>a.id===1&&a.hp>0))return toast('Clear the goblin scout before digging up the cache.'),true
@@ -2225,11 +2225,11 @@ function chapterAction(fromTalk=false){
   return perform('Open',()=>{
    s.cacheCoins=(s.cacheCoins||0)+15
    nextChapter(16)
-   card('Charli’s Stolen School Records','Inside Grokthar’s raid chest you recover the supply and transport records stolen from Charli’s school—proof the Hushed diverted timber meant for Broken Bridge—plus 15 copper.','Return the records to Charli at her schoolhouse down the road toward Sawmill Creek.',[['Continue',closeCard]])
+   card('Charli’s Stolen Timber Ledgers','Inside Grokthar’s raid chest you recover the timber ledgers stolen from Charli’s Sawmill Gatehouse—proof the Hushed paid Grokthar to hunt for the Leach family box while a Hushed party heads west over Broken Bridge for the first key—plus 15 copper.','Return the timber ledgers to Charli at her Sawmill Gatehouse down the road toward Sawmill Creek.',[['Continue',closeCard]])
   }),true
  }
  if(inBH&&stage===16){
-  return card('Charli','“You beat Grokthar and brought back my school’s supply and transport records? Come inside—I’m opening the records room and starting our Key Ledger right now. Wait ’til I tell Grams and Grandy down at the Big Sawmill: the Hushed diverted their bridge timber! Take my Ring of Keys; I’ll lend my parents a hand on the sluice-house padlock, and it’ll open the old Tollhouse vault too.”','Charli opens the School Records Room, starts the Key Ledger, and joins your roster! Earned: Charli’s Ring of Keys.',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
+  return card('Charli','“You beat Grokthar and brought back my gatehouse timber ledgers? Come inside—I’m reopening the Sawmill Gatehouse as your hub and starting our Key Ledger right now! And if the Hushed are already heading over Broken Bridge, Grams and Grandy need Sawmill Creek’s waterwheel turning fast. Take my Ring of Keys—that sluice-house padlock is on my ledger, and it’ll open the old Tollhouse vault too.”','Charli reopens the Sawmill Gatehouse hub, starts the Key Ledger, and joins your roster! Earned: Charli’s Ring of Keys.',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
  }
  if(inBH&&stage===17){
   return card('Sawmill Creek Gate','Beyond this stone arch lies Sawmill Creek. A troll dam has stopped Grandy’s waterwheel and choked the mill race with rocks—and the spare gears are locked inside the sluice house.','Chapter 1 Part 1 Complete · Charli’s Ring of Keys is ready for Sawmill Creek!',[['Record the crossing',()=>nextChapter(18)]]),true
@@ -2298,7 +2298,7 @@ function chapterUpdate(dt){
    s.gear.hand='raiderCleaver'
    advance(s,15);save()
    freeze=.14;shake=.35;sound(220,.4,.1,75,'triangle')
-   card('Grokthar, Goblin Raider','Grokthar drops his heavy notched war-cleaver and bolts into the rocks, his raiders scattering behind him. His crimson raid banner bears the hammer-mark of Troll King Thragmar.','Mini-boss defeated · Earned: Grokthar’s Raider Cleaver (+125% dmg) + 10 copper · Recover Charli’s stolen school ledgers!',[['Continue',closeCard]])
+   card('Grokthar, Goblin Raider','Grokthar drops his heavy notched war-cleaver and bolts into the rocks, his raiders scattering behind him. His crimson raid banner bears the mark of the Hushed—they paid him to find the Leach family box first, and a Hushed party is already heading west over Broken Bridge for the first key!','Mini-boss defeated · Earned: Grokthar’s Raider Cleaver (+125% dmg) + 10 copper · Recover Charli’s stolen timber ledgers!',[['Continue',closeCard]])
   }
  }
  const foePool=inBH?bhFoes:onRoad?roadFoes:wild
@@ -2312,7 +2312,7 @@ function chapterUpdate(dt){
  }
  const newStop=roadOrBH?discoverRoad(s,p):discover(s,p)
  if(newStop){save();toast('Travel unlocked · '+newStop.name,3)}
- const ready=readyToUse(),door=roadOrBH?null:doorway(),optional=roadOrBH?null:side(),enemy=near(p,foes()),combat=danger()
+ const ready=readyToUse(),door=onRoad?null:doorway(),optional=roadOrBH?null:side(),enemy=near(p,foes()),combat=danger()
  $('place').textContent=placeLabel()
  $('objective').textContent=combat&&enemy?(enemy.isGrokthar?'Grokthar, Goblin Raider':enemy.isTravis?'Travis the Ogre':enemy.wolf?'Timberfang':'Goblin raider')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
  {const sec=nearbySecret(),camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
@@ -2334,7 +2334,7 @@ function chapterOverlay(dt){
  const g=goal(),pos=world.projection(g,2.1)
  if(pos[2]&&dist(p,g)<11)label(pos[0],pos[1],verb())
  if(hogback(s)&&!s.chapter1.secret&&dist(p,sideCache)<12){let [x,y,ok]=world.projection(sideCache,1.8);if(ok)label(x,y,'Hidden camp','#b7eab8')}
- if(brokenHills(s)&&dist(p,{x:-6.8,z:594})<16){let [x,y,ok]=world.projection({x:-6.8,z:594},s.chapter1.stage===16?2.85:2.25);if(ok)label(x,y,'Charli · Schoolhouse','#ffe49e',15)}
+ if(brokenHills(s)&&dist(p,{x:-7.55,z:595.45})<16){let [x,y,ok]=world.projection({x:-7.55,z:595.45},s.chapter1.stage===16?3.25:2.65);if(ok)label(x,y,'Charli · Sawmill Gatehouse','#ffe49e',15)}
  for(const o of foes()){
   if(dist(p,o)>26)continue
   let [x,y,ok]=world.projection(o,o.isGrokthar?2.65:o.isTravis?2.85:1.95);if(!ok)continue

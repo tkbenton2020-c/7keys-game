@@ -133,12 +133,105 @@ function buildSkinnyBirch(scene,x,z){
  return g
 }
 
+
+function makeCanvasTex(size,drawFn,rx=1,ry=1){
+ const c=document.createElement('canvas');c.width=c.height=size
+ drawFn(c.getContext('2d'),size)
+ const tex=new T.CanvasTexture(c)
+ tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(rx,ry);tex.anisotropy=4
+ return tex
+}
+function makeHogbackGrassTex(){
+ return makeCanvasTex(256,(ctx,s)=>{
+  let sd=3109;const r=()=>((sd=(Math.imul(sd,1664525)+1013904223)>>>0)/4294967296)
+  ctx.fillStyle='#4f6d34';ctx.fillRect(0,0,s,s)
+  for(let i=0;i<560;i++){
+   const x=r()*s,y=r()*s,rad=6+r()*20,p=r()
+   ctx.fillStyle=p<.36?'rgba(116,144,64,0.24)':p<.7?'rgba(52,82,36,0.25)':'rgba(138,112,62,0.18)'
+   for(const ox of [-s,0,s])for(const oy of [-s,0,s]){
+    if(x+ox<-rad||x+ox>s+rad||y+oy<-rad||y+oy>s+rad)continue
+    ctx.beginPath();ctx.arc(x+ox,y+oy,rad,0,6.28);ctx.fill()
+   }
+  }
+  for(let i=0;i<780;i++){
+   const x=r()*s,y=r()*s,len=4+r()*7,ang=-Math.PI/2+(r()-.5)*1.25
+   ctx.strokeStyle=r()>.42?'rgba(176,202,96,0.52)':'rgba(34,58,22,0.58)'
+   ctx.lineWidth=1+r()
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(ang)*len,y+Math.sin(ang)*len);ctx.stroke()
+  }
+  for(let i=0;i<160;i++){
+   ctx.fillStyle=r()>.65?'rgba(232,216,136,0.5)':'rgba(148,104,54,0.45)'
+   ctx.beginPath();ctx.arc(r()*s,r()*s,1+r()*1.8,0,6.28);ctx.fill()
+  }
+ },24,58)
+}
+function makeHogbackRoadTex(){
+ return makeCanvasTex(256,(ctx,s)=>{
+  let sd=6421;const r=()=>((sd=(Math.imul(sd,1664525)+1013904223)>>>0)/4294967296)
+  const g=ctx.createLinearGradient(0,0,s,0)
+  g.addColorStop(0,'#5d683b');g.addColorStop(.12,'#9c7b52');g.addColorStop(.30,'#7e5f3d')
+  g.addColorStop(.50,'#a68459');g.addColorStop(.70,'#7e5f3d');g.addColorStop(.88,'#9c7b52');g.addColorStop(1,'#5d683b')
+  ctx.fillStyle=g;ctx.fillRect(0,0,s,s)
+  ctx.fillStyle='rgba(52,36,20,0.28)'
+  ctx.fillRect(s*.24,0,s*.11,s);ctx.fillRect(s*.65,0,s*.11,s)
+  for(let i=0;i<600;i++){
+   const x=r()*s,y=r()*s,rx=1.1+r()*2.6,ry=rx*(.55+r()*.45)
+   ctx.fillStyle=r()>.45?'rgba(216,196,158,0.54)':'rgba(54,38,24,0.52)'
+   ctx.beginPath();ctx.ellipse(x,y,rx,ry,r()*3.14,0,6.28);ctx.fill()
+  }
+ },1,1)
+}
+function buildRoadTuftGeo(){
+ const geos=[],c0=new T.Color(0x365224),c1=new T.Color(0xa6c45c)
+ const blades=[[0,0,0,0.06,0.56,0.12],[0.09,0.06,0.9,0.05,0.46,0.22],[-0.08,0.05,1.8,0.05,0.50,-0.18],[0.06,-0.08,2.7,0.05,0.44,0.24],[-0.07,-0.07,3.7,0.05,0.48,-0.20]]
+ for(const [bx,bz,ry,w,h,lean] of blades){
+  const g=new T.ConeGeometry(w,h,3,1).toNonIndexed();g.deleteAttribute('uv')
+  const m=new T.Matrix4()
+  m.compose(new T.Vector3(bx,h/2,bz),new T.Quaternion().setFromEuler(new T.Euler(lean,ry,0)),new T.Vector3(1,1,1))
+  g.applyMatrix4(m)
+  const pos=g.attributes.position,col=new Float32Array(pos.count*3)
+  for(let i=0;i<pos.count;i++){const t=Math.max(0,Math.min(1,pos.getY(i)/h));col[i*3]=c0.r+(c1.r-c0.r)*t;col[i*3+1]=c0.g+(c1.g-c0.g)*t;col[i*3+2]=c0.b+(c1.b-c0.b)*t}
+  g.setAttribute('color',new T.BufferAttribute(col,3));geos.push(g)
+ }
+ const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());return merged
+}
+function addRoadMilestonesAndLanterns(scene,addWall){
+ const geos=[]
+ const push=(raw,hex,x,y,z,rx=0,ry=0,rz=0)=>{
+  const g=raw.index?raw.toNonIndexed():raw.clone();g.deleteAttribute('uv')
+  const m=new T.Matrix4();m.compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1));g.applyMatrix4(m)
+  const c=new T.Color(hex),n=g.attributes.position.count,arr=new Float32Array(n*3)
+  for(let i=0;i<n;i++){arr[i*3]=c.r;arr[i*3+1]=c.g;arr[i*3+2]=c.b}
+  g.setAttribute('color',new T.BufferAttribute(arr,3));geos.push(g);raw.dispose()
+ }
+ const glowGeos=[]
+ for(const [lx,lz,ry] of [[3.4,256,-0.2],[-3.6,304,0.3],[-2.2,349,0.2],[6.4,394,-0.3],[15.2,434,-0.2]]){
+  const ly=height(lx,lz)
+  // Weathered carved stone milestone + timber trail lantern post
+  push(new T.BoxGeometry(0.42,0.85,0.28),0x7c786e,lx+0.68,ly+0.42,lz,0,ry,0.04)
+  push(new T.CylinderGeometry(0.08,0.11,2.75,6),0x52351e,lx,ly+1.35,lz)
+  push(new T.BoxGeometry(0.75,0.10,0.10),0x52351e,lx-0.30,ly+2.58,lz,0,ry,0)
+  push(new T.BoxGeometry(0.24,0.34,0.24),0x2c2b29,lx-0.58,ly+2.30,lz)
+  push(new T.BoxGeometry(0.18,0.22,0.18),0xffd87a,lx-0.58,ly+2.28,lz)
+  addWall(lx,lz,0.38)
+  const q=new T.PlaneGeometry(1.5,1.5);q.translate(lx-0.58,ly+2.28,lz);glowGeos.push(q)
+ }
+ const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose())
+ scene.add(new T.Mesh(merged,new T.MeshStandardMaterial({vertexColors:true,roughness:.86})))
+ const glowTex=makeCanvasTex(64,ctx=>{
+  const h=ctx.createRadialGradient(32,32,4,32,32,32);h.addColorStop(0,'#ffcf7aa8');h.addColorStop(1,'#ffcf7a00')
+  ctx.fillStyle=h;ctx.fillRect(0,0,64,64)
+ })
+ const gm=mergeGeometries(glowGeos,false);glowGeos.forEach(g=>g.dispose())
+ scene.add(new T.Mesh(gm,new T.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.78,side:T.DoubleSide})))
+}
+
 export async function createRoad(canvas,hero,progress,key,previous){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1,.1,118)
  const renderer=previous?.isWebGLRenderer?previous:new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
- scene.background=new T.Color(0xbad4dc);scene.fog=new T.FogExp2(0xbad4dc,.0115)
- scene.add(new T.HemisphereLight(0xfff0d4,0x3f5646,0.98))
- const sun=new T.DirectionalLight(0xffd7a0,2.95);sun.position.set(-20,30,15);scene.add(sun)
+ scene.background=new T.Color(0xc4d8d0);scene.fog=new T.FogExp2(0xc4d8d0,.0088)
+ scene.add(new T.HemisphereLight(0xe6f2ff,0x3b4e2e,1.04))
+ const sun=new T.DirectionalLight(0xffe0a4,3.1);sun.position.set(-20,30,15);scene.add(sun)
  const other=hero==='male'?'female':'male'
 
  const names=[
@@ -151,11 +244,9 @@ export async function createRoad(canvas,hero,progress,key,previous){
  await Promise.all(names.map(async n=>{const g=await asset(n);const box=new T.Box3().setFromObject(g.scene);sources[n]={...g,box,size:box.getSize(new T.Vector3())};progress(++loaded,names.length)}))
  for(const [tn,fn] of [['hogback_pine',buildPineTemplate],['hogback_oak',buildOakTemplate]]){const sc=fn();const box=new T.Box3().setFromObject(sc);sources[tn]={scene:sc,box,size:box.getSize(new T.Vector3())}}
 
- const texLoader=new T.TextureLoader()
- const [grass,dirt]=await Promise.all(['terrain-grass','terrain-dirt'].map(n=>texLoader.loadAsync('art/'+n+'.webp')))
- for(const t of [grass,dirt]){t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4}
- const groundTex=grass.clone();groundTex.repeat.set(28,68);groundTex.needsUpdate=true
- const dirtTex=dirt.clone();dirtTex.repeat.set(1,1);dirtTex.needsUpdate=true
+ const groundTex=makeHogbackGrassTex()
+ const dirtTex=makeHogbackRoadTex()
+ const grass=groundTex,dirt=dirtTex
 
  // Expanded 84x216m terrain covering z: 234..450
  const terrain=new T.PlaneGeometry(84,216,32,64);terrain.rotateX(-Math.PI/2);terrain.translate(0,0,342)
@@ -180,7 +271,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setIndex(idx);g.computeVertexNormals()
-  return new T.Mesh(g,new T.MeshStandardMaterial({map:dirtTex,roughness:.96,metalness:0,color:0xc9b08e}))
+  return new T.Mesh(g,new T.MeshStandardMaterial({map:dirtTex,roughness:.96,metalness:0,color:0xffffff}))
  }
  scene.add(strip(mainPath,2.45,2.2),strip(branch,1.25,2.2))
 
@@ -225,7 +316,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  // Natural low cover bushes, mossy boulder & ferns flanking the birch base (instanced, 0 extra draw calls)
  addInst('shrub_02',birchX-.95,birchZ+.18,2.55,.4)
  addInst('shrub_02',birchX+.98,birchZ+.24,2.65,2.1)
- addInst('mossy_boulder',birchX-1.45,birchZ+.65,1.85,.8,.75)
+ addInst('mossy_boulder',birchX+1.75,birchZ+.85,1.75,.8,.75)
  addInst('fern_02',birchX-.45,birchZ-.28,1.75,1.2)
  addInst('fern_02',birchX+.52,birchZ-.22,1.65,4.1)
  prop('tree_stump_logs',-4.2,306.5,1.9,.7,1.0)
@@ -303,6 +394,24 @@ export async function createRoad(canvas,hero,progress,key,previous){
  for(let i=0;i<5;i++){
   addInst('timber_fence',-11.2,344+i*3.2,3.0,Math.PI/2,.42)
  }
+ // Roadside weathered stone milestones & warm trail lantern posts (2 draw calls total!)
+ addRoadMilestonesAndLanterns(scene,addWall)
+ // 1-draw-call Instanced roadside grass & fern tufts framing the woodland pass
+ const tuftGeo=buildRoadTuftGeo(),tuftMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,side:T.DoubleSide})
+ const tuftDummy=new T.Object3D(),tuftList=[]
+ for(let i=0;i<260;i++){
+  const x=rnd()*60-30,z=245+rnd()*192
+  const pd=pathDistance(x,z,mainPath)
+  if(pd<2.55||pathDistance(x,z,branch)<1.7)continue
+  tuftList.push({x,z,ry:rnd()*6.28,s:0.85+rnd()*0.85})
+ }
+ const tuftMesh=new T.InstancedMesh(tuftGeo,tuftMat,tuftList.length)
+ for(let i=0;i<tuftList.length;i++){
+  const it=tuftList[i];tuftDummy.position.set(it.x,height(it.x,it.z)-0.04,it.z)
+  tuftDummy.rotation.set(0,it.ry,0);tuftDummy.scale.set(it.s,it.s*(0.85+(i%3)*0.18),it.s)
+  tuftDummy.updateMatrix();tuftMesh.setMatrixAt(i,tuftDummy.matrix)
+ }
+ tuftMesh.instanceMatrix.needsUpdate=true;scene.add(tuftMesh)
 
  const instPools=[]
  for(const [name,list] of instBuckets){

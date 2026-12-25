@@ -16,7 +16,11 @@ export function height(x,z){
   // Broken Hills: rugged red-brown valley floor rising into boulder ridges on both flanks
   const floor=.42*Math.sin((z-472)*.055)+.32*Math.sin(x*.13+z*.03)
   const rim=Math.max(0,Math.abs(x)-18)*.13
-  return floor+rim
+  const h=floor+rim
+  // Level plateau for Charli's Sawmill Gatehouse (-12.6, 594) so stone plinth, steps & plank floor sit 100% flush
+  const gr=Math.max(Math.abs(x-(-12.6)),Math.abs(z-594))
+  if(gr<13)return h*clamp((gr-8.5)/4.5,0,1)+0.22*(1-clamp((gr-8.5)/4.5,0,1))
+  return h
  }
  if(z>=240){
   // Expanded Hogback Road winding pass with a real west ravine rim near the hanging wagon (z:340..374)

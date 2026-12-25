@@ -21,8 +21,8 @@ export const stops1=[
  {x:12,z:438,label:'Broken Hills',task:'Walk through the south stone gate into Broken Hills'},
  {x:-2,z:506,label:'Inspect camp',task:'Scout Grokthar’s Goblin Raid Camp & the watchtower alarm bell'},
  {x:0,z:544,label:'Fight Grokthar',task:'Defeat Grokthar, Goblin Raider and clear the raid camp'},
- {x:10.5,z:556,label:'Take records',task:'Recover Charli’s stolen school supply & transport records from the raid chest'},
- {x:-6.8,z:594,label:'Talk to Charli',task:'Return the stolen records to Charli at her school on the Sawmill Creek road'},
+ {x:10.5,z:556,label:'Take ledgers',task:'Recover the timber ledgers stolen from Charli’s Sawmill Gatehouse'},
+ {x:-6.2,z:594,label:'Talk to Charli',task:'Return the stolen timber ledgers to Charli at her Sawmill Gatehouse'},
  {x:4,z:614,label:'Read gate',task:'Inspect the Sawmill Creek road gate south of the camp'},
  {x:4,z:614,label:'Sawmill gate',task:'Chapter 1 Part 1 complete · Explore all four zones freely'}
 ]
@@ -105,7 +105,7 @@ export const bhStops=[
  {id:'bhGate',name:'Broken Hills North Gate',x:0,z:477.5},
  {id:'overlook',name:'Camp Overlook & Watchtower',x:-2,z:506},
  {id:'camp',name:'Grokthar’s Raid Camp',x:0,z:544},
- {id:'charli',name:'Charli’s Schoolhouse',x:-6.8,z:594},
+ {id:'charli',name:'Charli’s Sawmill Gatehouse',x:-5.6,z:594},
  {id:'sawmill',name:'Sawmill Creek Gate',x:4,z:614}
 ]
 
