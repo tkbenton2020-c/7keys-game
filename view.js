@@ -1,4 +1,4 @@
-import { buildApproach, buildCoopChickens, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=20261224k'
+import { buildApproach, buildCoopChickens, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=20261224l'
 import {quadruped} from './wolf.js'
 import {getDetailMaterials,makeTexBuilder} from './farm/building_detail.js?v=20261221b'
 import {dressTrails,terrainGrain,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
@@ -7,7 +7,7 @@ import {area,quests,scenery} from './regions.js'
 import {landmarks} from './landmarks.js'
 import {rig,folk} from './life.js'
 import {homes,obstacle,blocks} from './land.js'
-import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=20261224k'
+import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=20261224l'
 import {foxBaitSpot} from './chapter1-progress.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
@@ -739,7 +739,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
      const fx=foxBaitSpot.x+b*18, fz=foxBaitSpot.z+b*9
      place(fox.g,fx,fz);fox.g.rotation.y=1.1;fox.play('gallop',dt)
     }else if(c.stage===3&&c.foxCreeping){
-     const f=Math.min(1,Math.max(0,(Date.now()-(c.foxCreepAt||Date.now()))/2400))
+     const f=Math.min(1,Math.max(0,(Date.now()-(c.foxCreepAt||Date.now()))/1600))
      const fx=-16.5+(foxBaitSpot.x+16.5)*f, fz=-38.5+(foxBaitSpot.z+38.5)*f
      place(fox.g,fx,fz);fox.g.rotation.y=-2.2;fox.play(f<1?'walk':'eating',dt)
     }else{

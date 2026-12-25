@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.js'
 import {asset,actor,makeInstancedPool} from './view.js'
 import {height,dist,obstacle,blocks} from './land.js'
+import {findCache} from './loot.js'
 import {createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
@@ -74,13 +75,28 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const bhWalls=[]
  const addWall=(x,z,w,d=w)=>{const b=obstacle(x,z,w,d);bhWalls.push(b);return b}
  const staticShadowItems=[]
+ const breakableMeshes=[]
  const prop=(name,x,z,w,yaw=0,wall=0,y=0)=>{
   const g=sources[name].scene.clone()
   g.scale.setScalar(w/Math.max(1e-3,sources[name].size.x))
   at(g,x,z,y-sources[name].box.min.y*g.scale.y);g.rotation.y=yaw;scene.add(g)
-  if(wall)addWall(x,z,wall)
-  if(w>=1.2)staticShadowItems.push({x,z,sx:w*1.15,sz:w*1.55})
+  const cache=(name==='barrel_crate_cluster'||name==='prop_crates_stacked')?findCache(x,z):null
+  if(cache){
+   breakableMeshes.push({mesh:g,cache})
+  }else if(wall){
+   addWall(x,z,wall)
+  }
+  if(w>=1.2&&!cache)staticShadowItems.push({x,z,sx:w*1.15,sz:w*1.55})
   return g
+ }
+ const splinters=[],splinterGeo=new T.BoxGeometry(.22,.08,.08),splinterMat=new T.MeshLambertMaterial({color:0x9b6b3e})
+ for(let i=0;i<10;i++){const m=new T.Mesh(splinterGeo,splinterMat);m.visible=false;scene.add(m);splinters.push({m,vx:0,vy:0,vz:0,t:0})}
+ function burst(a){
+  for(const sp of splinters){
+   sp.m.visible=true;sp.m.position.set(a.x,height(a.x,a.z)+.55,a.z)
+   const ang=Math.random()*6.28,spd=2.2+Math.random()*3.2
+   sp.vx=Math.cos(ang)*spd;sp.vy=2.6+Math.random()*2.8;sp.vz=Math.sin(ang)*spd;sp.t=.58
+  }
  }
  const instBuckets=new Map()
  const addInst=(name,x,z,w,yaw=0,wall=0,y=0)=>{
@@ -270,6 +286,15 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   }
   const c=s.chapter1||{}
   const isSquire=(s.level??1)===0
+  for(const bm of breakableMeshes)bm.mesh.visible=!!bm.cache.wall.enabled
+  for(const sp of splinters){
+   if(sp.t<=0)continue
+   sp.t-=dt
+   if(sp.t<=0){sp.m.visible=false;continue}
+   sp.vy-=11.5*dt
+   sp.m.position.x+=sp.vx*dt;sp.m.position.y+=sp.vy*dt;sp.m.position.z+=sp.vz*dt
+   sp.m.rotation.x+=8*dt;sp.m.rotation.y+=6*dt
+  }
 
   // Campfire flicker
   fireFlame.scale.set(1+.12*Math.sin(time*11),1+.18*Math.cos(time*14),1+.12*Math.sin(time*9))
@@ -414,5 +439,5 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();roadTex.dispose()
  }
- return {key:'brokenhills',names,renderer,doors:[],render,projection,burst(){},unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
+ return {key:'brokenhills',names,renderer,doors:[],render,projection,burst,unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
 }

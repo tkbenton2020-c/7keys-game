@@ -3,6 +3,7 @@ import {mergeGeometries} from './vendor/addons/BufferGeometryUtils.js'
 import {asset,actor,makeInstancedPool} from './view.js'
 import {quadruped} from './wolf.js'
 import {height,dist,obstacle,blocks} from './land.js'
+import {findCache} from './loot.js'
 import {hogbackTerrainDetail,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
 import {rig} from './life.js'
 import {buildPerimeter} from './perimeter.js'
@@ -186,12 +187,18 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const roadWalls=[]
  const addWall=(x,z,w,d=w)=>{const b=obstacle(x,z,w,d);roadWalls.push(b);return b}
  const staticShadowItems=[]
+ const breakableMeshes=[]
  const prop=(name,x,z,w,yaw=0,wall=0,y=0)=>{
   const g=sources[name].scene.clone()
   g.scale.setScalar(w/Math.max(1e-3,sources[name].size.x))
   at(g,x,z,y-sources[name].box.min.y*g.scale.y);g.rotation.y=yaw;scene.add(g)
-  if(wall)addWall(x,z,wall)
-  if(w>=1.2)staticShadowItems.push({x,z,sx:w*1.15,sz:w*1.55})
+  const cache=(name==='barrel_crate_cluster'||name==='prop_crates_stacked')?findCache(x,z):null
+  if(cache){
+   breakableMeshes.push({mesh:g,cache})
+  }else if(wall){
+   addWall(x,z,wall)
+  }
+  if(w>=1.2&&!cache)staticShadowItems.push({x,z,sx:w*1.15,sz:w*1.55})
   return g
  }
  const instBuckets=new Map()
@@ -210,11 +217,17 @@ export async function createRoad(canvas,hero,progress,key,previous){
  prop('prop_crates_stacked',-4.6,277.2,1.5,1.1,.95)
  prop('tree_stump_logs',-7.8,284,2.0,.25,1.1)
 
- // 2. Skinny White Birch Bend (z: 309.6) — Travis crouches dead-center behind it!
+ // 2. Skinny White Birch Bend (z: 309.5) — Travis crouches/hides tightly behind the skinny birch & roadside brush!
  const birchX=2.85,birchZ=309.5
  buildSkinnyBirch(scene,birchX,birchZ)
  addWall(birchX,birchZ,.48)
  staticShadowItems.push({x:birchX,z:birchZ,sx:1.5,sz:2.6})
+ // Natural low cover bushes, mossy boulder & ferns flanking the birch base (instanced, 0 extra draw calls)
+ addInst('shrub_02',birchX-.95,birchZ+.18,2.55,.4)
+ addInst('shrub_02',birchX+.98,birchZ+.24,2.65,2.1)
+ addInst('mossy_boulder',birchX-1.45,birchZ+.65,1.85,.8,.75)
+ addInst('fern_02',birchX-.45,birchZ-.28,1.75,1.2)
+ addInst('fern_02',birchX+.52,birchZ-.22,1.65,4.1)
  prop('tree_stump_logs',-4.2,306.5,1.9,.7,1.0)
  prop('barrel_crate_cluster',-5.5,313,1.5,.2,.9)
 
@@ -328,6 +341,17 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const guard=actor(sources[other],1.78,false)
  const ogre=actor(sources.travis_ogre,2.78,false)
  ogre.g.scale.multiplyScalar(1.08)
+ const ogreBaseScale=ogre.g.scale.x
+ // Lightweight wooden splinter burst pool for smashing Hogback breakables
+ const splinters=[],splinterGeo=new T.BoxGeometry(.22,.08,.08),splinterMat=new T.MeshLambertMaterial({color:0x9b6b3e})
+ for(let i=0;i<10;i++){const m=new T.Mesh(splinterGeo,splinterMat);m.visible=false;scene.add(m);splinters.push({m,vx:0,vy:0,vz:0,t:0})}
+ function burst(a){
+  for(const sp of splinters){
+   sp.m.visible=true;sp.m.position.set(a.x,height(a.x,a.z)+.55,a.z)
+   const ang=Math.random()*6.28,spd=2.2+Math.random()*3.2
+   sp.vx=Math.cos(ang)*spd;sp.vy=2.6+Math.random()*2.8;sp.vz=Math.sin(ang)*spd;sp.t=.58
+  }
+ }
  mel.g.visible=(activeHeroKey!=='mel_playable');scene.add(lead.g,mel.g,guard.g,ogre.g)
 
  const bow=sources.hunting_bow.scene.clone()
@@ -444,11 +468,23 @@ export async function createRoad(canvas,hero,progress,key,previous){
    guard.g.rotation.y=Math.atan2(p.x-gx,p.z-gz)
   }
 
-  // Travis the Ogre behind the skinny birch (stage 7) -> brawl -> knocked flat by Mel's stool!
+  // Update breakable crates/barrels visibility & splinter burst physics
+  for(const bm of breakableMeshes)bm.mesh.visible=!!bm.cache.wall.enabled
+  for(const sp of splinters){
+   if(sp.t<=0)continue
+   sp.t-=dt
+   if(sp.t<=0){sp.m.visible=false;continue}
+   sp.vy-=11.5*dt
+   sp.m.position.x+=sp.vx*dt;sp.m.position.y+=sp.vy*dt;sp.m.position.z+=sp.vz*dt
+   sp.m.rotation.x+=8*dt;sp.m.rotation.y+=6*dt
+  }
+
+  // Travis the Ogre crouched & tucked tightly behind the skinny birch (stage 7) -> springs up for brawl -> knocked flat by Mel's stool!
   const travisFoe=foes.find(f=>f.isTravis&&f.hp>0)
   const nearBirch=Math.hypot(p.x-birchX,p.z-birchZ)<36
   if(travisFoe&&nearBirch){
    ogre.g.visible=true
+   ogre.g.scale.setScalar(ogreBaseScale)
    at(ogre.g,travisFoe.x,travisFoe.z)
    ogre.g.rotation.y=travisFoe.dir??Math.atan2(p.x-travisFoe.x,p.z-travisFoe.z)
    ogre.g.rotation.z=travisFoe.wind>0?Math.sin(time*18)*.14:0
@@ -456,13 +492,17 @@ export async function createRoad(canvas,hero,progress,key,previous){
    stool.visible=false
   }else if(c.travisFight1&&nearBirch){
    ogre.g.visible=true
+   ogre.g.scale.setScalar(ogreBaseScale)
    at(ogre.g,birchX+1.4,birchZ+1.2,.28)
    ogre.g.rotation.set(Math.PI/2,0,.55)
    stool.visible=true;at(stool,birchX+.6,birchZ+2.1,.28);stool.rotation.set(.4,.9,1.15)
   }else if(nearBirch){
+   // Genuine crouched hiding stance tucked tightly behind the skinny white birch & low brush
    ogre.g.visible=true
-   at(ogre.g,birchX+.25,birchZ+1.25)
-   ogre.g.rotation.set(0,Math.PI,.04*Math.sin(time*2.2))
+   const peek=Math.sin(time*1.5)
+   ogre.g.scale.set(ogreBaseScale*.96,ogreBaseScale*.80,ogreBaseScale*.96)
+   at(ogre.g,birchX+.06+peek*.16,birchZ+.72,-.36)
+   ogre.g.rotation.set(.22,Math.PI+peek*.18,peek*.06)
    stool.visible=false
   }else{
    ogre.g.visible=false;stool.visible=false
@@ -543,5 +583,5 @@ export async function createRoad(canvas,hero,progress,key,previous){
   for(const g of geometries)g.dispose()
   scene.clear();grass.dispose();dirt.dispose();groundTex.dispose();dirtTex.dispose()
  }
- return {key:'hogback',names,renderer,doors:[],render,projection,burst(){},unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
+ return {key:'hogback',names,renderer,doors:[],render,projection,burst,unload,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear}}
 }

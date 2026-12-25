@@ -162,9 +162,13 @@ async function loadState(data,opts={}){
  p={...state(),...pos,hp:inChapter(s)&&Number.isFinite(s.chapter1HP)?clamp(s.chapter1HP,1,maxHP()):maxHP()}
  const targetKey=area(p)
  if(!opts.practice&&!practiceMode)save()
+ if(!melUnlocked(s)&&s.activeHero==='mel')s.activeHero='ash'
+ s.hero=activeHeroKey()
+ syncPartyUI()
  if(!world||world.key!==targetKey){
   await crossing(targetKey)
  }else{
+  if(world?.setHero)await world.setHero(s.hero)
   for(const d of world.doors){
    const open=!!(s.pos&&d.isHeroInside(s.pos.x,s.pos.z)||d.i===2&&s.pried)
    if(open!==d.isOpen)d.toggle()
@@ -445,13 +449,17 @@ async function start(data){
    $('loadbar').value=0
   }
   // Seamless in-place Hogback Road loading without page reload
-  if(!world||loadedHero!==data.hero||world.key!==key){
-   const {create}=await loadGraphics(key)
-   const next=await create(canvas,(data.activeHero==='mel'?'mel_playable':(data.mainHero||data.hero||'male')),(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
-   world?.unload(next.names);world=next
-   loadedHero=data.hero
+  if(!melUnlocked(data)&&data.activeHero==='mel'){
+   data.activeHero='ash';data.hero=data.mainHero||(data.hero==='mel_playable'?'male':(data.hero||'male'))
   }
-  s=data;if(!s.mainHero)s.mainHero=s.hero||'male';if(!s.mainName)s.mainName=s.name||'Ash';s.hero=activeHeroKey();playing=true;$('cover').hidden=true;$('hud').hidden=false;syncPartyUI()
+  const desiredHero=(data.activeHero==='mel'&&melUnlocked(data))?'mel_playable':(data.mainHero||(data.hero==='mel_playable'?'male':(data.hero||'male')))
+  if(!world||loadedHero!==desiredHero||world.key!==key){
+   const {create}=await loadGraphics(key)
+   const next=await create(canvas,desiredHero,(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
+   world?.unload(next.names);world=next
+   loadedHero=desiredHero
+  }
+  s=data;if(!s.mainHero||s.mainHero==='mel_playable')s.mainHero=(s.hero&&s.hero!=='mel_playable')?s.hero:'male';if(!s.mainName)s.mainName=s.name||'Ash';if(!melUnlocked(s)&&s.activeHero==='mel')s.activeHero='ash';s.hero=activeHeroKey();playing=true;$('cover').hidden=true;$('hud').hidden=false;syncPartyUI()
   $('hud').classList.toggle('raised',!!s.raised)
   restore(s);s.clues??=[];s.cleared??=[];wild=packs(s);roadFoes=makeRoadFoes(s);bhFoes=makeBHFoes(s)
   if(!s.visited?.includes("yard")&&s.step>=4)(s.visited??=[]).push("yard")
@@ -797,23 +805,33 @@ function compareStripHTML(sel,spare,itemMap){
 }
 
 
+function melUnlocked(saveData=s){
+ return !!(saveData&&inChapter(saveData)&&saveData.chapter1?.mel)
+}
 function activeHeroKey(){
  if(!s)return 'male'
- return s.activeHero==='mel'?'mel_playable':(s.mainHero||s.hero||'male')
+ return (s.activeHero==='mel'&&melUnlocked(s))?'mel_playable':(s.mainHero||(s.hero==='mel_playable'?'male':(s.hero||'male')))
 }
 function activeHeroName(){
  if(!s)return 'Ash'
- return s.activeHero==='mel'?'Mel':(s.mainName||s.name||'Ash')
+ return (s.activeHero==='mel'&&melUnlocked(s))?'Mel':(s.mainName||s.name||'Ash')
 }
 function syncPartyUI(){
  if(!s)return
- const isMel=s.activeHero==='mel'
+ const unlocked=melUnlocked(s)
+ if(!unlocked&&s.activeHero==='mel'){
+  s.activeHero='ash'
+  s.hero=activeHeroKey()
+ }
+ const isMel=unlocked&&s.activeHero==='mel'
  const who=$('who')
  if(who){
   who.innerHTML=(isMel?'<img class="hud-portrait" src="art/facemel.webp" alt="Mel">':'')+activeHeroName()
  }
  const btn=$('partySwitch')
  if(btn){
+  btn.hidden=!unlocked
+  btn.disabled=!unlocked
   btn.textContent=isMel?'Play Ash':'Play Mel'
   btn.classList.toggle('is-mel',isMel)
   btn.setAttribute('aria-label',isMel?'Switch active hero to Ash':'Switch active hero to Mel')
@@ -822,11 +840,15 @@ function syncPartyUI(){
 let partySwitching=false
 async function switchPartyHero(target){
  if(!s||!playing||partySwitching)return
+ const next=target||(s.activeHero==='mel'?'ash':'mel')
+ if(next==='mel'&&!melUnlocked(s)){
+  toast('Win Mel’s help at Pour Farm first!',2.5)
+  return
+ }
  partySwitching=true
  try{
-  if(!s.mainHero)s.mainHero=s.hero||'male'
+  if(!s.mainHero||s.mainHero==='mel_playable')s.mainHero=(s.hero&&s.hero!=='mel_playable')?s.hero:'male'
   if(!s.mainName)s.mainName=s.name||'Ash'
-  const next=target||(s.activeHero==='mel'?'ash':'mel')
   s.activeHero=next
   s.hero=activeHeroKey()
   syncPartyUI()
@@ -1068,16 +1090,18 @@ function journal(showGear=false){
  const atk=Math.round(WEAPON_STATS[hand].dmg*100*(1+(p.meleeBonus||0)))
  const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
  const hdr=document.createElement('header');hdr.className='dbag-hdr'
- const isMelNow=s.activeHero==='mel'
+ const canMel=melUnlocked(s)
+ const isMelNow=canMel&&s.activeHero==='mel'
  const activePortrait=isMelNow?'<img class="dbag-portrait" src="art/facemel.webp" alt="Mel">':'<span class="dbag-crest" aria-hidden="true">⚔</span>'
  const switchIcon=isMelNow?'':'<img src="art/facemel.webp" alt="">'
- const badges=['<button type="button" class="dbadge dbadge-btn'+(isMelNow?' is-mel':'')+'" id="bpPartySwitch" title="Switch active hero">'+switchIcon+(isMelNow?'Switch to Ash':'Switch to Mel')+'</button>']
+ const badges=[]
+ if(canMel)badges.push('<button type="button" class="dbadge dbadge-btn'+(isMelNow?' is-mel':'')+'" id="bpPartySwitch" title="Switch active hero">'+switchIcon+(isMelNow?'Switch to Ash':'Switch to Mel')+'</button>')
  if(s.chapter1?.charliJoined)badges.push('<span class="dbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
  hdr.innerHTML=
   '<div class="dbag-title">'+activePortrait+'<strong>'+activeHeroName()+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
   '<div class="dbag-right"><span class="dcoin" title="Copper">'+icon('coins')+'<b>'+totalCoins+'</b></span><button type="button" class="dclose" aria-label="Close bag">✕</button></div>'
  hdr.querySelector('.dclose').onclick=closeCard
- hdr.querySelector('#bpPartySwitch').onclick=()=>switchPartyHero()
+ const bpSw=hdr.querySelector('#bpPartySwitch');if(bpSw)bpSw.onclick=()=>switchPartyHero()
  box.append(hdr)
 
  // Main Two-Column Diablo Deck: Left = Tabbed Bag Grid, Right = Paper-Doll Cutout
@@ -1327,12 +1351,25 @@ function enter(n,loading=false){
  save()
  if(n===22){
   const fresh=migrate(s)
-  if(fresh){Object.assign(p,state(),s.pos);rig.yaw=-Math.PI/2;p.dir=Math.PI/2;save();if(world.key!=='farm'){crossing('farm')}}
-  $('hud').hidden=false;$('objective').textContent=task()
-  if(fresh||!s.chapter1.started){
-   s.chapter1.started=true;save()
-   card('Chapter 1 · The Bridge That Fell','Morning at the Pour Farm. Mel’s coop still needs its last board. Help her finish it before following the caravan trail.','Prologue complete. Your equipment, coins and quests are retained.',[['Continue',closeCard]])
+  const showCh1Intro=()=>{
+   if(fresh||!s.chapter1.started){
+    s.chapter1.started=true;save()
+    card('Chapter 1 · The Bridge That Fell','Morning at the Pour Farm. Mel’s coop still needs its last board. Help her finish it before following the caravan trail.','Prologue complete. Your equipment, coins and quests are retained.',[['Continue',closeCard]])
+   }
   }
+  syncPartyUI()
+  $('hud').hidden=false;$('objective').textContent=task()
+  if(fresh){
+   Object.assign(p,state(),s.pos);rig.yaw=-Math.PI/2;p.dir=Math.PI/2;save()
+   if(world&&world.key!=='farm'){
+    crossing('farm').then(()=>{
+     Object.assign(p,state(),s.pos);rig.yaw=-Math.PI/2;p.dir=Math.PI/2
+     showCh1Intro()
+    })
+    return
+   }
+  }
+  showCh1Intro()
   return
  }
  $('objective').textContent=goals[n]
@@ -1959,6 +1996,69 @@ function startTravisBrawl(){
  sound(140,.35,.08,75,'triangle')
  toast('Travis charges out! Watch his windup, evade, and strike back!',4)
 }
+function openFoxBaitCallIn(){
+ const c=s.chapter1
+ c.foxBaitMisses=c.foxBaitMisses||0
+ const showHint=s.level===0?c.foxBaitMisses>=1:c.foxBaitMisses>=2
+ const note=showHint?'Hint: A hungry fox follows its nose — ask Leslie for warm kitchen meat scraps to bait the open trail!':'The ginger fox is crouched deep inside the thorny eastern hedge watching the coop. How do you draw it out into the open yard?'
+ card('Lure the Fox Out','Draw the fox clear of the thorny hedge so it won’t just slip back at dark.',note,[['Step back',closeCard]])
+ const box=$('card');box.classList.add('callin')
+ const grid=document.createElement('div');grid.className='callin-grid'
+ const choices=[
+  {id:'rush',name:'Charge the bushes',role:'Wave your stick',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Mel',nudge:'“Hold on—rush those brambles and he’ll vanish into the woodlot, then come right back at dark. Draw him out into the open yard first!”'},
+  {id:'ed',name:'Call Ed',role:'Chop the hedge',img:'art/faceed.webp',who:'Ed',nudge:'“Tear down half my windbreak for one scrawny fox? Put something tasty on the trail and let his own nose do the work.”'},
+  {id:'leslie',name:'Call Leslie',role:'Kitchen meat scraps',img:'art/faceleslie.webp',ok:true},
+  {id:'bell',name:'Ring dinner bell',role:'Make a racket',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a5 5 0 0 1 5 5v4l2 2H5l2-2V9a5 5 0 0 1 5-5Zm-2 13a2 2 0 0 0 4 0" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Leslie',nudge:'“Ring that bell and you’ll wake the whole hollow—and spook my laying hens before the fox even pokes his nose out.”'},
+ ]
+ for(const a of choices){
+  const b=document.createElement('button');b.className='callin-btn'
+  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
+  b.onclick=()=>{
+   if(a.ok){
+    perform('Gather',()=>{
+     c.foxCreeping=true;c.foxCreepAt=Date.now();c.foxAtBait=false
+     nextChapter(3)
+     toast('Leslie’s meat scraps placed! Watch — the fox is creeping out of the hedge!',4)
+    })
+   }else{
+    c.foxBaitMisses=(c.foxBaitMisses||0)+1;save();sound(155,.25,.05,95)
+    card(a.who,a.nudge,c.foxBaitMisses>=2||s.level===0?'Hint: Ask Leslie for warm kitchen meat scraps to draw the fox out by its nose!':'Think about what draws a hungry fox out of cover.',[['Try another approach',openFoxBaitCallIn]])
+   }
+  }
+  grid.append(b)
+ }
+ box.insertBefore(grid,box.querySelector('button'))
+}
+function openFoxScareCallIn(){
+ const c=s.chapter1
+ c.foxScareMisses=c.foxScareMisses||0
+ const showHint=s.level===0?c.foxScareMisses>=1:c.foxScareMisses>=2
+ const note=showHint?'Hint: Call Mel to loose a warning arrow into the dirt beside the fox’s paws!':'The ginger fox is nose-deep in Leslie’s scraps right in the open yard. How do you send it packing for good without hurting it or spooking the hens?'
+ card('Drive the Fox Off','Choose how to send the fox clear of the Pour Farm pasture.',note,[['Step back',closeCard]])
+ const box=$('card');box.classList.add('callin')
+ const grid=document.createElement('div');grid.className='callin-grid'
+ const choices=[
+  {id:'stick',name:'Swing your stick',role:'Rush on foot',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M15 4h5v5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Mel',nudge:'“You’ll never catch a fox on foot with a stick—he’s twice as fast as you! Give me a clear lane and I’ll put a warning arrow in the dirt right by his paws.”'},
+  {id:'dirt',name:'Throw a dirt clod',role:'Toss from here',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="4" fill="#ffd993" opacity=".85"/><path d="M13 11l7-7m-4 0h4v4" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Ed',nudge:'“A clod of dirt’ll just make him grab the scraps and dart back into the hedge. Needs a sharper snap to send him clear of the pasture.”'},
+  {id:'mel',name:'Call Mel',role:'Warning Arrow',img:'art/facemel.webp',ok:true},
+ ]
+ for(const a of choices){
+  const b=document.createElement('button');b.className='callin-btn'
+  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
+  b.onclick=()=>{
+   if(a.ok){
+    c.foxScaredAt=Date.now();c.foxCreeping=false;c.foxAtBait=false
+    sound(580,.26,.07,920);nextChapter(4)
+    toast('Mel’s warning arrow thuds into the turf! The fox bolts across the pasture and Mel latches the coop!',4.5)
+   }else{
+    c.foxScareMisses=(c.foxScareMisses||0)+1;save();sound(155,.25,.05,95)
+    card(a.who,a.nudge,c.foxScareMisses>=2||s.level===0?'Hint: Call Mel to fire a warning arrow into the turf beside the fox!':'Check who has the reach to give the fox a real fright.',[['Try another approach',openFoxScareCallIn]])
+   }
+  }
+  grid.append(b)
+ }
+ box.insertBefore(grid,box.querySelector('button'))
+}
 function openWagonCallIn(){
  const c=s.chapter1
  c.wagonMisses=c.wagonMisses||0
@@ -2041,23 +2141,40 @@ function chapterAction(fromTalk=false){
  }
  if(!nearGoal)return (onRoad||inBH)?(toast('Follow the trail ahead or open Map to see your bearings.'),true):false
  if(!onRoad&&!inBH&&stage===0&&!c.foxDone){
-  return card('Mel','Dad’s been threatening to finish this coop for me. I think the hens are more worried than I am.','Beat 1 of 3 · Repair the loose coop slats first.',[['Repair slats',()=>perform('Repair',()=>nextChapter(1))],['Not yet',closeCard]]),true
+  return card('Mel','“A fox slipped right under that loose bottom slat last night. Help me nail it tight before it comes back for the laying hens.”','Step 1 of 4 · Repair the loose coop slats.',[['Repair slats',()=>perform('Repair',()=>nextChapter(1))],['Not yet',closeCard]]),true
  }
  if(!onRoad&&!inBH&&stage===1&&!c.foxDone){
-  return card('Tracks beside the coop','Three little prints lead out of the hen run. The middle trail has a ginger feather caught in the mud.','Which trail belongs to the hen-house thief?',[['Follow the feather trail',()=>nextChapter(2)],['Follow the cow tracks',()=>toast('Those wide hoof prints lead to the pasture. Look for the small clawed prints with feathers.')],['Leave',closeCard]]),true
+  c.trackMisses=c.trackMisses||0
+  const showHint=s.level===0?c.trackMisses>=1:c.trackMisses>=2
+  const note=showHint?'Hint: Look for the small clawed prints with ginger fur and a hen feather heading east into the bushes!':'Three sets of tracks cross the mud beside the hen run. Which trail belongs to the hen-house thief?'
+  const wrong=(who,line)=>{c.trackMisses=(c.trackMisses||0)+1;save();sound(155,.22,.05,95);card(who,line,c.trackMisses>=2||s.level===0?'Hint: Follow the small clawed prints with ginger fur and a hen feather!':'Look closely at the clues in the mud.',[['Check tracks again',()=>chapterAction()]])}
+  return card('Tracks beside the coop','In the soft mud by the hen run: wide cloven hoofprints heading to the pasture, heavy boot prints toward the barn, and small clawed prints with ginger fur and a hen feather leading east into the thorny hedge.',note,[
+   ['Small clawed prints & ginger fur',()=>nextChapter(2)],
+   ['Wide cloven hoofprints',()=>wrong('Ed','“Those wide hoofprints are just the milk cows heading out to pasture. Look for something smaller—with claws.”')],
+   ['Heavy boot prints',()=>wrong('Mel','“Those are Dad’s muddy barn boots! Check the tiny clawed prints with the ginger fur caught on the slat.”')],
+   ['Leave',closeCard]
+  ]),true
  }
  if(!onRoad&&!inBH&&stage===2&&!c.foxDone){
-  return card('The fox trail','Small clawed prints run straight from the eastern bushes toward the coop.','Beat 2 of 3 · Place the bait bundle on the trail, then step back behind the fence.',[['Place bait',()=>perform('Gather',()=>{c.foxCreeping=false;c.foxAtBait=false;nextChapter(3);toast('Bait placed! Step back behind the fence cover so the fox comes out.',4)})],['Wait',closeCard]]),true
+  openFoxBaitCallIn();return true
  }
  if(!onRoad&&!inBH&&stage===3&&!c.foxDone){
-  if(!c.foxCreeping){toast('Step back behind the fence cover so the fox dares come out.',3);return true}
-  if(!c.foxAtBait){toast('Hold still — watch the fox creep up the trail toward the bait.',3);return true}
-  c.foxScaredAt=Date.now();c.foxCreeping=false;c.foxAtBait=false
-  sound(320,.25,.08,680);nextChapter(4)
-  toast('You rush the trail and chase the fox clear of the pasture! Mel shuts the coop gate.',4.5);return true
+  if(!c.foxCreeping){c.foxCreeping=true;c.foxCreepAt=Date.now();save()}
+  if(!c.foxAtBait){toast('Hold steady — the fox is creeping out of the bushes toward Leslie’s scraps…',2.8);return true}
+  openFoxScareCallIn();return true
  }
  if(!onRoad&&!inBH&&stage===4){
-  return card('Mel','“You’re useless with that stick past arm’s length. Good thing I’m coming with my bow.”','Mel joins your party with her Ranger’s Bow Call-In skill. Leslie packs a warm pie.',[['Welcome Mel',()=>{s.pie=true;nextChapter(5);card('Mel','“I’ve got the coop shut up and Mum’s pie. Head south through the Militia Grounds stone gate—Hogback Road is open.”','Walk through the Militia Grounds South Gate to enter Hogback Road.',[['Ride to the south gate',()=>{Object.assign(p,state(),{x:21,z:208});s.pos={x:p.x,z:p.z};save();closeCard()}],['Walk the road',closeCard]])}],['Wait',closeCard]]),true
+  return card('Mel','“You’re useless with that stick past arm’s length. Good thing I’m coming with my bow.”','Mel joins your party! You can now switch to Play Mel anytime, and use her Ranger’s Bow Call-In skill. Leslie packs a warm pie.',[['Welcome Mel',()=>{
+   s.pie=true;nextChapter(5);syncPartyUI()
+   toast('Mel joined your party — tap Play Mel to switch!',4)
+   card('Mel','“I’ve got the coop latched and Mum’s pie packed. Head south through the Militia Grounds stone gate—Hogback Road is open.”','Walk through the Militia Grounds South Gate to enter Hogback Road.',[
+    ['Ride to the south gate',()=>{
+     closeCard();Object.assign(p,state(),{x:21,z:208});s.pos={x:p.x,z:p.z};save()
+     if(world&&world.key!=='yard')crossing('yard')
+    }],
+    ['Walk the road',closeCard]
+   ])
+  }],['Wait',closeCard]]),true
  }
  if(!onRoad&&!inBH&&stage===5){
   if(!advance(s,6))return true
@@ -2125,24 +2242,32 @@ function chapterUpdate(dt){
  clock+=dt;cooldown-=dt;if((toastTime-=dt)<=0)$('feedback').textContent=''
  if(held&&s.chapter1.active!=='mel')attack()
  const onRoad=hogback(s),inBH=brokenHills(s),roadOrBH=onRoad||inBH,c=s.chapter1
+ refresh(s,p)
  if(inBH)patrol(bhFoes,p,dt,clock)
  else if(onRoad)patrol(roadFoes,p,dt,clock)
- else{wander(dt,p);refresh(s,p);patrol(wild,p,dt,clock)}
+ else{wander(dt,p);patrol(wild,p,dt,clock)}
  p.weaponId=s.gear.hand||'stick';p.armed=s.gear.hand==='cudgel';p.boots=s.gear.feet==='boots';p.apron=s.gear.chest==='apron';p.jerkin=s.gear.chest==='jerkin'
  p.shield=s.gear.offhand==='grandyShield'?.70:s.gear.offhand==='militiaBuckler'?.65:0
  p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.gear.offhand==='militiaBuckler'?.04:0)+(s.secrets?.includes('watchman')?.10:0)
  const pending=p.swing&&!p.hit
  battle(dt,p,direction(),foes(),s.stats,s.level,impact)
  updateAttackTell(foes())
- if(!roadOrBH&&pending&&p.hit){const a=smash(s,p);if(a){world.burst(a);save();toast(a.reward)}}
- if(!roadOrBH&&c.stage===3&&!c.foxDone){
-  if(!c.foxCreeping&&(dist(p,foxBaitSpot)>5.2||dist(p,foxCoverSpot)<2.6)){
-   c.foxCreeping=true;c.foxCreepAt=Date.now();save()
-   sound(520,.18,.03,620);toast('Stay behind the fence… the fox is creeping toward the bait!',3.5)
+ if(pending&&p.hit){
+  const a=smash(s,p)
+  if(a){
+   world.burst?.(a);sound(185,.2,.14,32,'sawtooth');shake=.16
+   particles.push({x:a.x,z:a.z,t:.94,word:a.reward,col:'#ffde80'})
+   save();toast(a.reward)
   }
-  if(c.foxCreeping&&!c.foxAtBait&&Date.now()-(c.foxCreepAt||0)>=2400){
+ }
+ if(!roadOrBH&&c.stage===3&&!c.foxDone){
+  if(!c.foxCreeping){
+   c.foxCreeping=true;c.foxCreepAt=Date.now();save()
+   sound(520,.18,.03,620)
+  }
+  if(c.foxCreeping&&!c.foxAtBait&&Date.now()-(c.foxCreepAt||0)>=1600){
    c.foxAtBait=true;save()
-   sound(680,.2,.04,880);toast('The fox is at the bait! Move in and tap Scare fox!',4)
+   sound(680,.2,.04,880);toast('The fox is at Leslie’s scraps! Tap Drive off fox!',4)
   }
  }
  if(onRoad&&c.travisBrawl&&!c.travisFight1){
@@ -2355,6 +2480,10 @@ function checkGates(dt){
  perimeterState.hogbackOpen=roadUnlocked()||key==='hogback'
  perimeterState.brokenHillsOpen=brokenHillsUnlocked()||key==='brokenhills'
  if(gateCooldown>0||p.perform)return
+ if(key==='yard'&&!perimeterState.hogbackOpen&&Math.abs(p.x-21)<4.4&&p.z>213.6&&Date.now()-(window.__gateNoteAt||0)>3500){
+  window.__gateNoteAt=Date.now()
+  toast(s.step===21?'Tap Depart at the south gate to begin Chapter 1 at Pour Farm.':'Hogback Road opens after you help Mel finish her chicken coop at Pour Farm.',3.5)
+ }
  if(key==='yard'&&perimeterState.hogbackOpen&&Math.abs(p.x-21)<4.2&&p.z>215.15){
   if(inChapter(s)){
    if(s.chapter1.stage===5)advance(s,6)
@@ -2412,5 +2541,5 @@ function frame(now){
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();playing=false;home();window.__showErrorToast?.('Graphics paused. Reload this page to resume from your last objective.')})
 home();requestAnimationFrame(frame)
 // Test/debug access for automated phone-size verification (read-only helpers).
-window.__7k={get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},get practiceMode(){return practiceMode},get dollPreviewActive(){return dollPreviewActive},get dollYaw(){return dollYaw},setDollYaw:(y)=>{dollYaw=y},jumpToScene,returnToMainSave,equipFromBag,unequipSlot,rig,move,free,zones,exploredPercent,revealAround,perimeterState,SECRETS,openSecret,nearbySecret,openMap,showGear:()=>$('pack').click(),attack,guard,crossing,save}
+window.__7k={melUnlocked,caches,smash,get s(){return s},get p(){return p},get world(){return world},get playing(){return playing},get foes(){return foes()},get practiceMode(){return practiceMode},get dollPreviewActive(){return dollPreviewActive},get dollYaw(){return dollYaw},setDollYaw:(y)=>{dollYaw=y},jumpToScene,returnToMainSave,equipFromBag,unequipSlot,rig,move,free,zones,exploredPercent,revealAround,perimeterState,SECRETS,openSecret,nearbySecret,openMap,showGear:()=>$('pack').click(),attack,guard,crossing,save}
 if((params.get('region')==='hogback'&&saved?.chapter1?.stage>=6&&!lightMode)||(params.get('region')==='chapter1'&&saved?.chapter1))start(structuredClone(saved))

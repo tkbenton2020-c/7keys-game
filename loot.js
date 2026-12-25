@@ -3,12 +3,24 @@ export const caches=[]
 function register(o,wall){
  const cache={x:o.x,z:o.z,id:caches.length,wall:wall||obstacle(o.x,o.z,1.3,1)}
  o.cache=cache;caches.push(cache)
+ return cache
 }
 for(const o of modelList)if(o.name==='barrel_crate_cluster')register(o,blocks.find(b=>b.x===o.x&&b.z===o.z))
 for(const [x,z] of [[3,158],[-3,145],[-9,129],[-17,100],[23,74],[30,37],[-3,2],[64,73],[115,33],[105,-61],[-93,-94],[57,-115],[115,-124],[125,-149],[-99,-149],[-106,-171],[-116,8],[44,-19],[36,-105],[-32,-140],[-47,-77]]){
  if(!free(x,z,1))continue
  const o={name:'barrel_crate_cluster',x,z,w:1.85,yaw:x*.37}
  register(o,obstacle(x,z,1.68,1.5));modelList.push(o)
+}
+// Mobile 37: deterministic breakable caches for Hogback Road & Broken Hills
+for(const [x,z,w] of [
+ [-5.2,272,1.4],[1.8,275.5,1.1],[-4.6,277.2,.95],[-5.5,313,.9],
+ [-1.8,351.8,.9],[-3.4,358.8,1.1],[6.2,403.5,1.0],[7.5,428,1.0],
+ [6.8,532,1.1],[-9.2,531,1.2],[-7.8,546,1.3]
+]){
+ caches.push({x,z,id:caches.length,wall:obstacle(x,z,w,w)})
+}
+export function findCache(x,z){
+ return caches.find(a=>Math.abs(a.x-x)<.25&&Math.abs(a.z-z)<.25)||null
 }
 const refillMs=10*60*1000
 export function refresh(s,p,now=Date.now()){
@@ -30,11 +42,13 @@ export function restore(s){
  refresh(s,s.pos)
 }
 export function nearby(p){
- return caches.filter(a=>a.wall.enabled&&dist(a,p)<2.85).sort((a,b)=>dist(a,p)-dist(b,p))[0]
+ return caches.filter(a=>a.wall.enabled&&dist(a,p)<3.05).sort((a,b)=>dist(a,p)-dist(b,p))[0]
 }
 export function smash(s,p){
  const a=nearby(p)
- if(!a||Math.cos(Math.atan2(a.x-p.x,a.z-p.z)-p.dir)<.25)return
+ if(!a)return
+ const d=dist(a,p)
+ if(d>1.85&&Math.cos(Math.atan2(a.x-p.x,a.z-p.z)-p.dir)<.1)return
  a.wall.enabled=false
  s.refills[a.id]=Date.now()+refillMs
  if(!s.broken.includes(a.id))s.broken.push(a.id)

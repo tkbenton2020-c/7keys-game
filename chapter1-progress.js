@@ -8,8 +8,8 @@ export const farmSpawn={x:-29.5,z:-40.5}
 export const stops1=[
  {x:-26.5,z:-42.2,label:'Repair coop',task:'Help Mel repair the chicken coop slats'},
  {x:-23.5,z:-41.8,label:'Inspect tracks',task:'Inspect the tracks beside the hen run'},
- {x:-22.5,z:-42.5,label:'Place bait',task:'Place the bait on the fox trail'},
- {x:-28.5,z:-47.5,label:'Take cover',task:'Step back behind the fence and wait for the fox'},
+ {x:-22.5,z:-42.5,label:'Lure fox',task:'Find a way to draw the fox out of the eastern hedge'},
+ {x:-22.5,z:-42.5,label:'Drive off fox',task:'The fox is at the bait — send it packing without spooking the hens'},
  {x:-27.2,z:-43.5,label:'Talk to Mel',task:'Talk to Mel after chasing off the fox'},
  {x:21,z:213.5,label:'Enter road',task:'Walk through the south gate onto Hogback Road'},
  {x:-2,z:274,label:'Inspect trail',task:'Follow the overturned caravan crates and goblin tracks'},
@@ -38,8 +38,8 @@ export const chapterGoal=s=>{
  if(c.zone==='farm'&&c.stage>=6&&c.stage<13)return {x:21,z:213.5,label:'Return to road',task:'Walk through the south gate back onto Hogback Road'}
  if(c.zone==='farm'&&c.stage>=13)return {x:21,z:213.5,label:'Return to road',task:'Head south through Hogback Road toward Broken Hills'}
  if(c.zone==='hogback'&&c.stage>=13)return {x:12,z:438,label:'Broken Hills',task:'Walk through the south gate into Broken Hills'}
- if(c.stage===3&&c.foxAtBait)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Scare fox!',task:'The fox is at the bait — scare it off!'}
- if(c.stage===3&&c.foxCreeping)return {x:foxCoverSpot.x,z:foxCoverSpot.z,label:'Watch trail',task:'Hold behind the fence as the fox creeps in…'}
+ if(c.stage===3&&c.foxAtBait)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Drive off fox',task:'The fox is at the bait — choose how to drive it off!'}
+ if(c.stage===3&&c.foxCreeping)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Watch fox',task:'Hold steady — the fox is creeping out to the bait…'}
  if(c.stage===7&&!c.travisFight1){
   if(c.travisBrawl)return {x:3.2,z:310.8,label:'Brawl',task:'Dodge Travis’s windup and counter-strike!'}
   return {x:2.4,z:309.2,label:'Inspect birch',task:'See who is “hiding” behind the skinny birch'}
