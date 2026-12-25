@@ -313,7 +313,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
 
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
  let activeHeroKey=hero
- let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78)
+ let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
@@ -324,16 +324,19 @@ export async function createRoad(canvas,hero,progress,key,previous){
   let entry=heroCache.get(nextKey)
   if(!entry){
    if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
-   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78)
+   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78,true)
    const g=createHeroGear(a)
    a.stick=heroWeapon.group
+   scene.add(a.g)
    entry={actor:a,gear:g}
    heroCache.set(nextKey,entry)
   }
+  if(!entry.actor.g.parent)scene.add(entry.actor.g)
   if(typeof mel!=='undefined')mel.g.visible=(nextKey!=='mel_playable')
-  if(lead===entry.actor)return
-  lead.g.visible=false
-  lead=entry.actor;heroGear=entry.gear
+  if(lead!==entry.actor){
+   lead.g.visible=false
+   lead=entry.actor;heroGear=entry.gear
+  }
   lead.g.visible=true
  }
  createSecretProp(scene,-22,332,height(-22,332),{yaw:Math.PI*.5})

@@ -33,11 +33,11 @@ export function wander(dt,p){
 }
 export function packs(s){
  const base=[[-12,128],[24,54],[-20,-26],[-68,-74],[12,-107],[62,-74],[95,53],[-84,12],[-98,-145],[113,-118],[104,-36],[20,192],[31,-148]].map(([x,z],id)=>{
-  const wolf=id%3!==2,max=Math.round((wolf?60:81)*[.75,1,1.25,1.55][s.level])
+  const wolf=id%3!==2,max=Math.round((wolf?105:120)*[.7,1,1.35,1.75][s.level])
   return {...state(),wolf,id,x,z,home:{x,z},max,hp:s.cleared.includes(id)?0:max,side:1}
  })
  // Timberfang Alpha guarding Pour Farm's Smuggler's Sea-Cove secret area
- const aMax=Math.round(115*[.75,1,1.25,1.55][s.level])
+ const aMax=Math.round(210*[.7,1,1.35,1.75][s.level])
  base.push({...state(),wolf:true,alpha:true,id:13,x:-110,z:-95,home:{x:-110,z:-95},max:aMax,hp:s.cleared.includes(13)?0:aMax,side:1})
  return base
 }

@@ -102,8 +102,8 @@ function goal(){
 }
 const hasRing=id=>s.gear.ring1===id||s.gear.ring2===id
 const maxHP=()=>100+(s.gear.head==='cap'?5:0)+(s.gear.legs==='pants'?4:0)+(s.gear.neck==='locket'?8:0)+(hasRing('copperRing')?4:0)+(hasRing('tollRing')?8:0)+(s.gear.chest==='jerkin'?10:0)+(s.gear.pin==='watch'?12:0)+(s.gear.offhand==='grandyShield'?6:0)+12*(s.stats[3]-1)
-const foeHP=()=>Math.round(72*[.7,1,1.4,1.8][s.level])
-const foeDamage=()=>Math.round(18*[.7,1,1.3,1.6][s.level]*(1-.008*s.stats[4]))
+const foeHP=()=>Math.round(120*[.7,1,1.35,1.75][s.level])
+const foeDamage=()=>Math.round(32*[.65,1,1.35,1.75][s.level]*(1-.008*s.stats[4]))
 const difficulty=()=>['Squire','Knight','Warrior','Hero'][s.level]
 try{saved=JSON.parse(localStorage.getItem(saveKey));if(!saved||!Number.isInteger(saved.step)||saved.step<0||saved.step>22||saved.stats?.length!==6)saved=null}catch{}
 // Import the old standalone prologue only if no current game exists.
@@ -1592,7 +1592,7 @@ function action(fromTalk=false){
   return
  }
  if(n===1){p.guard=.65;sound(570);enter(2);return}
- if(n===2){if(roll(p,direction()))enter(3);return}
+ if(n===2){if(roll(p,direction(),s.level))enter(3);return}
  if(n===19&&s.unearthed)return perform('Open',()=>enter(20))
  if([7,11,19].includes(n))return challenge(n)
 
@@ -1620,7 +1620,7 @@ function action(fromTalk=false){
 function talkTarget(){
  if(brokenHills(s)){
   const c=s.chapter1
-  if(c.stage>=15&&dist(p,{x:-11,z:562})<5.8)return {name:'Charli',charliBeat:true}
+  if(dist(p,{x:-6.8,z:594})<6.4)return {name:'Charli',charliBeat:true}
   return {name:'Mel',companion:true}
  }
  if(hogback(s)){
@@ -1643,13 +1643,14 @@ function talkAction(){
  if(t.charliBeat){
   const c=s.chapter1
   if(c.stage===16){chapterAction(true);return}
-  if(c.stage===15)return card('Charli','“Grokthar’s down—good riddance! My timber ledgers are still locked in that stolen raid chest east of the campfire. Grab ’em!”',task())
-  return card('Charli','“Keep that Ring of Keys close. Sawmill Creek’s sluice padlock won’t open itself—and if you run into that big turd Travis again, tell him I’m telling Grams!”','Charli is in your party · Ring of Keys unlocked')
+  if(c.stage<15)return card('Charli','“Grokthar’s goblins broke right into my schoolhouse and hauled off the valley’s supply and transport records! Clear his raid camp up the north road and bring those books back here.”',task())
+  if(c.stage===15)return card('Charli','“Grokthar’s down—good riddance! My school supply & transport records are still locked in that stolen raid chest east of his campfire. Bring ’em back here to the schoolhouse!”',task())
+  return card('Charli','“My school records room is open and the Key Ledger is started. Keep my Ring of Keys close—Sawmill Creek’s sluice padlock won’t open itself, and if you run into that big turd Travis again, tell him I’m telling Grams!”','Charli is in your party · Key Ledger started · Ring of Keys unlocked')
  }
  if(t.roadBeat){chapterAction();return}
  if(t.companion){
   const c=s.chapter1
-  const line=brokenHills(s)?(c.stage===13?'“See that brass bell hanging off the watchtower? One good arrow snaps the rope before they can ring for reinforcements.”':c.stage===14?'“Watch Grokthar’s heavy overhead smash—dodge or hold Block when he rears back!”':'“Charli’s waiting by the camp road. Let’s get those timber ledgers back to her.”'):(c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Chock that rear wheel first! If I shoot the snag rope before it’s braced, the whole wagon goes over the rim.”':c.stage===9?'“Rear wheel’s chocked—call me in and I’ll sever that snag rope.”':'“Stay sharp on the road south. Broken Hills is just through the gate.”')
+  const line=brokenHills(s)?(c.stage===13?'“See that brass bell hanging off the watchtower? One good arrow snaps the rope before they can ring for reinforcements.”':c.stage===14?'“Watch Grokthar’s heavy overhead smash—dodge or hold Block when he rears back!”':'“Charli’s waiting down at her schoolhouse on the road to Sawmill Creek. Let’s get those stolen records back to her.”'):(c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Chock that rear wheel first! If I shoot the snag rope before it’s braced, the whole wagon goes over the rim.”':c.stage===9?'“Rear wheel’s chocked—call me in and I’ll sever that snag rope.”':'“Stay sharp on the road south. Broken Hills is just through the gate.”')
   return card('Mel',line,task())
  }
  if(t.story){action(true);return}
@@ -1680,7 +1681,7 @@ function clearDodgeBlock(doTap){
  const wasGuard=dbGuarding
  dbGuarding=false;dbPointer=null;dbHoldEnd=0
  if(wasGuard){dodgeBlock.classList.remove('guarding');p.guard=Math.min(p.guard,.15);p.guardCool=.65;return}
- if(doTap&&!paused()&&roll(p,direction())){dodgeBlock.disabled=true;sound(275,.18,.05,60)}
+ if(doTap&&!paused()&&roll(p,direction(),s.level)){dodgeBlock.disabled=true;sound(275,.18,.05,60)}
 }
 dodgeBlock.onpointerdown=e=>{
  if(paused()||p.perform||dbPointer!==null)return
@@ -1688,7 +1689,7 @@ dodgeBlock.onpointerdown=e=>{
  try{dodgeBlock.setPointerCapture(dbPointer)}catch{}
  dbTimer=setTimeout(()=>{
   if(dbPointer===null||paused())return
-  if(guard(p,true)){
+  if(guard(p,true,s.level)){
    dbGuarding=true;dbHoldEnd=performance.now()+2000
    dodgeBlock.classList.add('guarding')
    sound(520,.14,.05,820,'triangle')
@@ -1699,14 +1700,14 @@ dodgeBlock.onpointerdown=e=>{
 dodgeBlock.onpointerup=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(true)}
 dodgeBlock.onpointercancel=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(false)}
 dodgeBlock.onlostpointercapture=e=>{if(e.pointerId===dbPointer)clearDodgeBlock(false)}
-dodgeBlock.onclick=e=>{if(e.detail===0&&!paused()&&roll(p,direction()))sound(275,.18,.05,60)}
+dodgeBlock.onclick=e=>{if(e.detail===0&&!paused()&&roll(p,direction(),s.level))sound(275,.18,.05,60)}
 window.addEventListener('keydown',e=>{
  if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA'))return
  keysDown.add(e.code)
  if(e.repeat||paused())return
  if(e.code==='Space'||e.code==='KeyJ'){e.preventDefault();attack()}
- else if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK'){if(roll(p,direction()))sound(275,.18,.05,60)}
- else if(e.code==='KeyQ'||e.code==='KeyL'){if(guard(p)){sound(520,.14,.05,820,'triangle');particles.push({x:p.x,z:p.z,word:'Guard',col:'#a8e6ff',t:.45})}}
+ else if(e.code==='ShiftLeft'||e.code==='ShiftRight'||e.code==='KeyK'){if(roll(p,direction(),s.level))sound(275,.18,.05,60)}
+ else if(e.code==='KeyQ'||e.code==='KeyL'){if(guard(p,false,s.level)){sound(520,.14,.05,820,'triangle');particles.push({x:p.x,z:p.z,word:'Guard',col:'#a8e6ff',t:.45})}}
  else if(e.code==='KeyE'){action()}
  else if(e.code==='KeyT'){talkAction()}
  else if(e.code==='Escape'){pause()}
@@ -1872,7 +1873,7 @@ function update(dt){
  const label=worldReady?verb():door?door.isOpen?'Close':'Open':worldOpt?worldOpt.i===0?'Inspect':quests[worldOpt.key].verb:evidenceNear()?'Inspect':inside()?.i===1&&s.step>=4?'Bells':inside()?'Search':'Use'
  if(primary.textContent!==label)primary.textContent=label
  primary.classList.toggle('gold',!!(worldReady||door||worldOpt||inside()||evidenceNear()))
- if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
+ if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true,s.level)
  else if(dbGuarding)clearDodgeBlock(false)
  $('actions').classList.toggle('duel',combat)
  talkButton.classList.toggle('gold',!!talkTarget())
@@ -1955,16 +1956,16 @@ const sideCache={x:22.0,z:334.2}
 function makeRoadFoes(s){
  if(!s?.chapter1)return []
  const list=[
-  {x:-3.2,z:348,wolf:false,base:68},
-  {x:10.5,z:405,wolf:false,base:68},
-  {x:19.5,z:336,wolf:true,base:60},
-  {x:-17,z:332,wolf:true,alpha:true,base:115}
+  {x:-3.2,z:348,wolf:false,base:115},
+  {x:10.5,z:405,wolf:false,base:115},
+  {x:19.5,z:336,wolf:true,base:105},
+  {x:-17,z:332,wolf:true,alpha:true,base:210}
  ].map((q,id)=>{
-  const max=Math.round(q.base*[.75,1,1.25,1.55][s.level])
+  const max=Math.round(q.base*[.7,1,1.35,1.75][s.level])
   return {...state(),...q,id,max,hp:(s.chapter1.scouts||[]).includes(id)?0:max,home:{x:q.x,z:q.z},side:id%2?-1:1}
  })
  if(s.chapter1.travisBrawl&&!s.chapter1.travisFight1){
-  const max=Math.round(90*[.8,1,1.15,1.3][s.level])
+  const max=Math.round(185*[.7,1,1.35,1.75][s.level])
   list.push({...state(),x:3.2,z:310.8,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:3.2,z:310.8},side:1})
  }
  return list
@@ -1972,13 +1973,13 @@ function makeRoadFoes(s){
 function makeBHFoes(s){
  if(!s?.chapter1)return []
  const c=s.chapter1
- const mult=[.75,1,1.22,1.5][s.level]
+ const mult=[.7,1,1.35,1.75][s.level]
  const list=[
-  {x:-6.5,z:536,wolf:false,isGrokthar:false,brute:false,id:0,base:65},
-  {x:7.5,z:538,wolf:false,isGrokthar:false,brute:false,id:1,base:65},
-  {x:-3.0,z:526,wolf:false,isGrokthar:false,brute:true,id:2,base:140},
-  {x:19.0,z:534,wolf:false,isGrokthar:false,brute:true,id:3,base:140},
-  {x:0,z:546,wolf:false,isGrokthar:true,brute:false,id:100,base:240,phase:1}
+  {x:-6.5,z:536,wolf:false,isGrokthar:false,brute:false,id:0,base:120},
+  {x:7.5,z:538,wolf:false,isGrokthar:false,brute:false,id:1,base:120},
+  {x:-3.0,z:526,wolf:false,isGrokthar:false,brute:true,id:2,base:250},
+  {x:19.0,z:534,wolf:false,isGrokthar:false,brute:true,id:3,base:250},
+  {x:0,z:546,wolf:false,isGrokthar:true,brute:false,id:100,base:440,phase:1}
  ].map(q=>{
   const max=Math.round(q.base*mult)
   const dead=(c.bhFoes||[]).includes(q.id)||(q.isGrokthar&&(c.groktharDefeated||c.stage>=15))||(!q.brute&&q.id<2&&(c.groktharDefeated||c.stage>=15))
@@ -1990,7 +1991,7 @@ function startTravisBrawl(){
  const c=s.chapter1
  c.travisBrawl=true;save();closeCard()
  roadFoes=roadFoes.filter(o=>!o.isTravis)
- const max=Math.round(74*[.8,1,1.15,1.3][s.level])
+ const max=Math.round(185*[.7,1,1.35,1.75][s.level])
  roadFoes.push({...state(),x:3.2,z:310.8,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:3.2,z:310.8},side:1})
  p.dir=Math.atan2(3.2-p.x,310.8-p.z)
  sound(140,.35,.08,75,'triangle')
@@ -2224,11 +2225,11 @@ function chapterAction(fromTalk=false){
   return perform('Open',()=>{
    s.cacheCoins=(s.cacheCoins||0)+15
    nextChapter(16)
-   card('Charli’s Stolen School Ledgers','Inside the stolen raid chest you find Charli’s bound schoolroom & supply ledgers, plus 15 copper.','Return the ledgers to Charli waiting by the camp road.',[['Continue',closeCard]])
+   card('Charli’s Stolen School Records','Inside Grokthar’s raid chest you recover the supply and transport records stolen from Charli’s school—proof the Hushed diverted timber meant for Broken Bridge—plus 15 copper.','Return the records to Charli at her schoolhouse down the road toward Sawmill Creek.',[['Continue',closeCard]])
   }),true
  }
  if(inBH&&stage===16){
-  return card('Charli','“You beat Grokthar and got my school ledgers back? I’ve got a whole schoolhouse of kids waiting on those books—and wait ’til I tell Grams and Grandy down at the Big Sawmill! Grams already has her hands full with the garden, chickens, cooking, and cleaning while Grandy pulls all the heavy timber labor. And if that big turd Travis gave you trouble on Hogback, I’ll pull his arm hair myself! Take my Ring of Keys; it’ll open the old Tollhouse vault here and Sawmill Creek’s sluice house padlock.”','Charli (Schoolteacher) joins your party! Earned: Charli’s Ring of Keys (opens locked vaults, gates & padlocks).',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
+  return card('Charli','“You beat Grokthar and brought back my school’s supply and transport records? Come inside—I’m opening the records room and starting our Key Ledger right now. Wait ’til I tell Grams and Grandy down at the Big Sawmill: the Hushed diverted their bridge timber! Take my Ring of Keys; I’ll lend my parents a hand on the sluice-house padlock, and it’ll open the old Tollhouse vault too.”','Charli opens the School Records Room, starts the Key Ledger, and joins your roster! Earned: Charli’s Ring of Keys.',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
  }
  if(inBH&&stage===17){
   return card('Sawmill Creek Gate','Beyond this stone arch lies Sawmill Creek. A troll dam has stopped Grandy’s waterwheel and choked the mill race with rocks—and the spare gears are locked inside the sluice house.','Chapter 1 Part 1 Complete · Charli’s Ring of Keys is ready for Sawmill Creek!',[['Record the crossing',()=>nextChapter(18)]]),true
@@ -2272,7 +2273,7 @@ function chapterUpdate(dt){
  }
  if(onRoad&&c.travisBrawl&&!c.travisFight1){
   const tr=roadFoes.find(o=>o.isTravis)
-  if(tr&&tr.hp<=Math.round(tr.max*.35)){
+  if(tr&&tr.hp<=Math.round(tr.max*.25)){
    roadFoes=roadFoes.filter(o=>!o.isTravis)
    c.travisBrawl=false;c.travisFight1=true;c.travisFellAt=Date.now();advance(s,8);save()
    freeze=.12;shake=.32;sound(180,.35,.12,62,'triangle')
@@ -2281,9 +2282,9 @@ function chapterUpdate(dt){
  }
  if(inBH&&c.stage===14&&!c.groktharDefeated){
   const gr=bhFoes.find(o=>o.isGrokthar)
-  if(gr&&gr.hp>0&&gr.hp<=gr.max*.5&&gr.phase!==2){
+  if(gr&&gr.hp>0&&gr.hp<=gr.max*.55&&gr.phase!==2){
    gr.phase=2
-   const fMax=Math.round(58*[.75,1,1.22,1.5][s.level])
+   const fMax=Math.round(95*[.7,1,1.35,1.75][s.level])
    bhFoes.push({...state(),x:gr.x-4.2,z:gr.z-2,id:4,wolf:false,isGrokthar:false,brute:false,max:fMax,hp:fMax,wake:true,home:{x:gr.x-4,z:gr.z},side:-1})
    bhFoes.push({...state(),x:gr.x+4.2,z:gr.z-2,id:5,wolf:false,isGrokthar:false,brute:false,max:fMax,hp:fMax,wake:true,home:{x:gr.x+4,z:gr.z},side:1})
    particles.push({x:gr.x,z:gr.z,t:1.1,word:"Grokthar's Fury!",col:'#ff6a33'})
@@ -2317,7 +2318,7 @@ function chapterUpdate(dt){
  {const sec=nearbySecret(),camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
  primary.textContent=sec?'Open secret':camp?'Search camp':wr?verb():door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
  primary.classList.toggle('gold',!!(sec||camp||wr||door||wo))}
- if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true)
+ if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true,s.level)
  else if(dbGuarding)clearDodgeBlock(false)
  strikeButton.textContent=c.active==='mel'?'Bow':'Attack'
  $('actions').classList.toggle('duel',combat)
@@ -2333,7 +2334,7 @@ function chapterOverlay(dt){
  const g=goal(),pos=world.projection(g,2.1)
  if(pos[2]&&dist(p,g)<11)label(pos[0],pos[1],verb())
  if(hogback(s)&&!s.chapter1.secret&&dist(p,sideCache)<12){let [x,y,ok]=world.projection(sideCache,1.8);if(ok)label(x,y,'Hidden camp','#b7eab8')}
- if(brokenHills(s)&&s.chapter1.stage>=15&&dist(p,{x:-11,z:562})<14){let [x,y,ok]=world.projection({x:-11,z:562},2.2);if(ok)label(x,y,'Charli','#ffe49e',15)}
+ if(brokenHills(s)&&dist(p,{x:-6.8,z:594})<16){let [x,y,ok]=world.projection({x:-6.8,z:594},s.chapter1.stage===16?2.85:2.25);if(ok)label(x,y,'Charli · Schoolhouse','#ffe49e',15)}
  for(const o of foes()){
   if(dist(p,o)>26)continue
   let [x,y,ok]=world.projection(o,o.isGrokthar?2.65:o.isTravis?2.85:1.95);if(!ok)continue

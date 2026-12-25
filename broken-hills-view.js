@@ -155,6 +155,55 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const flag=new T.Mesh(new T.PlaneGeometry(1.3,1.8),clothM);flag.position.set(.7,3.1,0);bannerPole.add(flag)
  at(bannerPole,-4.2,547.5);scene.add(bannerPole);addWall(-4.2,547.5,.45)
 
+ // === 3. Charli's Schoolhouse & Records Room (separate stop on the route to Sawmill Creek, z: 586..603) ===
+ {
+  const sx=-12.5, sz=594, sy=height(sx,sz)
+  const school=new T.Group()
+  const wallM=new T.MeshStandardMaterial({color:0xd8c3a0,roughness:.92})
+  const timberM=new T.MeshStandardMaterial({color:0x593a23,roughness:.88})
+  const roofM=new T.MeshStandardMaterial({color:0x5b3b2c,roughness:.85})
+  const stoneM=new T.MeshStandardMaterial({color:0x7e776d,roughness:.95})
+  const winM=new T.MeshStandardMaterial({color:0xffd88c,emissive:0xffa942,emissiveIntensity:.55,roughness:.4})
+  const brassM=new T.MeshStandardMaterial({color:0xd8a63c,roughness:.35,metalness:.65})
+  // Stone foundation & main schoolroom walls
+  const found=new T.Mesh(new T.BoxGeometry(7.2,.6,9.2),stoneM);found.position.set(0,.3,0);school.add(found)
+  const body=new T.Mesh(new T.BoxGeometry(6.8,3.3,8.6),wallM);body.position.set(0,2.2,0);school.add(body)
+  // Timber corner posts & trim
+  for(const [px,pz] of [[-3.38,-4.28],[3.38,-4.28],[-3.38,4.28],[3.38,4.28]]){
+   const post=new T.Mesh(new T.BoxGeometry(.26,3.4,.26),timberM);post.position.set(px,2.2,pz);school.add(post)
+  }
+  // Pitched gabled roof
+  const roofL=new T.Mesh(new T.BoxGeometry(4.4,.22,9.4),roofM);roofL.position.set(-1.8,4.75,0);roofL.rotation.z=.52;school.add(roofL)
+  const roofR=new T.Mesh(new T.BoxGeometry(4.4,.22,9.4),roofM);roofR.position.set(1.8,4.75,0);roofR.rotation.z=-.52;school.add(roofR)
+  // Schoolhouse belfry bell-tower & brass schoolbell
+  const belfry=new T.Mesh(new T.BoxGeometry(1.5,1.4,1.5),timberM);belfry.position.set(1.2,6.0,0);school.add(belfry)
+  const cap=new T.Mesh(new T.ConeGeometry(1.3,1.0,4),roofM);cap.position.set(1.2,7.15,0);cap.rotation.y=Math.PI/4;school.add(cap)
+  const sbell=new T.Mesh(new T.ConeGeometry(.24,.36,8),brassM);sbell.position.set(1.2,5.85,0);school.add(sbell)
+  // East-facing front porch, steps & Records Room doorway facing the Sawmill Creek road
+  const porch=new T.Mesh(new T.BoxGeometry(2.0,.28,4.6),timberM);porch.position.set(4.3,.45,0);school.add(porch)
+  const step=new T.Mesh(new T.BoxGeometry(.7,.18,2.4),timberM);step.position.set(5.45,.16,0);school.add(step)
+  const door=new T.Mesh(new T.BoxGeometry(.18,2.3,1.35),timberM);door.position.set(3.42,1.72,0);school.add(door)
+  const signBoard=new T.Mesh(new T.BoxGeometry(.14,.46,2.5),timberM);signBoard.position.set(3.52,3.25,0);school.add(signBoard)
+  // Warm glowing schoolhouse windows (east front & north/south sides)
+  for(const wz of [-2.4,2.4]){
+   const wf=new T.Mesh(new T.BoxGeometry(.12,1.1,1.1),winM);wf.position.set(3.42,2.15,wz);school.add(wf)
+  }
+  for(const wx of [-1.4,1.4]){
+   const wn=new T.Mesh(new T.BoxGeometry(1.1,1.1,.12),winM);wn.position.set(wx,2.15,-4.32);school.add(wn)
+   const ws=new T.Mesh(new T.BoxGeometry(1.1,1.1,.12),winM);ws.position.set(wx,2.15,4.32);school.add(ws)
+  }
+  school.position.set(sx,sy,sz)
+  scene.add(school)
+  addWall(sx,sz,4.2,4.8)
+  staticShadowItems.push({x:sx,z:sz,sx:9.5,sz:11.5})
+  // Schoolyard sign & fence framing the roadside pull-off
+  prop('wooden_signpost',-3.6,588.5,1.25,.5,.35)
+  addInst('timber_fence',-10.5,586.8,3.1,0,.45)
+  addInst('timber_fence',-14.0,586.8,3.1,0,.45)
+  addInst('timber_fence',-10.5,601.2,3.1,0,.45)
+  addInst('timber_fence',-14.0,601.2,3.1,0,.45)
+ }
+
  // Road signs
  prop('wooden_signpost',3.8,482,1.2,-.3,.35)
  prop('wooden_signpost',8.0,611,1.2,.25,.35)
@@ -167,7 +216,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   const x=rnd()*72-36,z=475+rnd()*140
   if(pathDistance(x,z,bhPath)<4.6)continue
   if(Math.hypot(x,z-544)<19.5)continue // keep raid camp arena clear
-  if(Math.hypot(x-towerX,z-towerZ)<6||Math.hypot(x+11,z-562)<5.5)continue
+  if(Math.hypot(x-towerX,z-towerZ)<6||Math.hypot(x+11,z-594)<11.5)continue
   const kind=rnd()<.42?'mossy_boulder':rnd()<.68?'q_pine_1':rnd()<.82?'q_oak_3':rnd()<.92?'shrub_02':'fern_02'
   const w=kind==='q_pine_1'||kind==='q_oak_3'?4.8+rnd()*3.8:kind==='mossy_boulder'?1.8+rnd()*2.2:.85+rnd()*.9
   addInst(kind,x,z,w,rnd()*6.28,kind==='mossy_boulder'?w*.48:kind==='q_pine_1'||kind==='q_oak_3'?.7:0)
@@ -182,7 +231,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
 
  // Actors: Hero, Mel (with hunting_bow), Grokthar (real 3D boss!), Charli (real 3D!), 2 Goblin Raiders
  let activeHeroKey=hero
- let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78)
+ let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
@@ -193,16 +242,19 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   let entry=heroCache.get(nextKey)
   if(!entry){
    if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
-   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78)
+   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78,true)
    const g=createHeroGear(a)
    a.stick=heroWeapon.group
+   scene.add(a.g)
    entry={actor:a,gear:g}
    heroCache.set(nextKey,entry)
   }
+  if(!entry.actor.g.parent)scene.add(entry.actor.g)
   if(typeof mel!=='undefined')mel.g.visible=(nextKey!=='mel_playable')
-  if(lead===entry.actor)return
-  lead.g.visible=false
-  lead=entry.actor;heroGear=entry.gear
+  if(lead!==entry.actor){
+   lead.g.visible=false
+   lead=entry.actor;heroGear=entry.gear
+  }
   lead.g.visible=true
  }
  createSecretProp(scene,24,534,height(24,534),{yaw:-Math.PI*.5,locked:true})
@@ -361,11 +413,11 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
    raiders[i].g.rotation.z=rf.wind>0?Math.sin(time*22)*.14:0
   }
 
-  // Charli appears at the cleared camp road once Grokthar is defeated (stage >= 15)
-  charli.g.visible=!!(c.groktharDefeated||c.stage>=15)&&Math.hypot(p.x+11,p.z-562)<42
+  // Charli waits at her Schoolhouse (-6.8, 594), a separate stop on the route to Sawmill Creek
+  charli.g.visible=Math.hypot(p.x-(-6.8),p.z-594)<44
   if(charli.g.visible){
-   at(charli.g,-11,562)
-   charli.g.rotation.y=Math.atan2(p.x-(-11),p.z-562)
+   at(charli.g,-6.8,594)
+   charli.g.rotation.y=Math.atan2(p.x-(-6.8),p.z-594)
   }
 
   // Ledger chest glow marker
@@ -407,7 +459,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
   pushShadow(p.x,p.z,1.9,2.8)
   pushShadow(melPos.x,melPos.z,1.8,2.6)
   if(grokthar.g.visible)pushShadow(grokthar.g.position.x,grokthar.g.position.z,3.1,4.4)
-  if(charli.g.visible)pushShadow(-11,562,1.8,2.6)
+  if(charli.g.visible)pushShadow(-6.8,594,1.8,2.6)
   for(const r of raiders)if(r.g.visible)pushShadow(r.g.position.x,r.g.position.z,1.8,2.6)
   for(const st of staticShadowItems){
    const dx=st.x-p.x,dz=st.z-p.z

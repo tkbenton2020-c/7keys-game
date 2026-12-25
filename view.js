@@ -84,8 +84,8 @@ function meadow(yard){
  meadowCache.set(ck,t)
  return t
 }
-export function actor(source,h){
- const g=new T.Group(),m=clone(source.scene);m.updateMatrixWorld(true);const box=new T.Box3().setFromObject(m,true)
+export function actor(source,h,noCull=false){
+ const g=new T.Group(),m=clone(source.scene);if(noCull)m.traverse(o=>{if(o.isMesh)o.frustumCulled=false});m.updateMatrixWorld(true);const box=new T.Box3().setFromObject(m,true)
  const sz=box.getSize(vector()),c=box.getCenter(vector())
  const unit=h/sz.y
  g.add(m);m.scale.multiplyScalar(unit);m.position.sub(vector(c.x,box.min.y,c.z).multiplyScalar(unit))
@@ -530,15 +530,15 @@ export async function create(canvas,hero,progress,key='yard',previous){
  }
  const propShadowMesh=new T.InstancedMesh(shadowGeo,shadowMat,Math.max(1,propShadows.length))
  propShadowMesh.count=0;propShadowMesh.frustumCulled=false;propShadowMesh.renderOrder=2;scene.add(propShadowMesh)
- function addActor(data,h,weapon=false){
-  let a=actor(data,h);a.shade=shadow();scene.add(a.g)
+ function addActor(data,h,weapon=false,noCull=false){
+  let a=actor(data,h,noCull);a.shade=shadow();scene.add(a.g)
   if(weapon){
    a.stick=new T.Mesh(new T.CylinderGeometry(.027,.046,1.14,9),new T.MeshStandardMaterial({color:0xb07137}));scene.add(a.stick)
   }
   return a
  }
  let activeHeroKey=hero
- let lead=addActor(await asset(hero),hero==='mel_playable'?1.82:1.94,false)
+ let lead=addActor(await asset(hero),hero==='mel_playable'?1.82:1.94,false,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
@@ -548,15 +548,17 @@ export async function create(canvas,hero,progress,key='yard',previous){
   activeHeroKey=nextKey
   let entry=heroCache.get(nextKey)
   if(!entry){
-   const a=addActor(await asset(nextKey),nextKey==='mel_playable'?1.82:1.94,false)
+   const a=addActor(await asset(nextKey),nextKey==='mel_playable'?1.82:1.94,false,true)
    const g=createHeroGear(a)
    a.stick=heroWeapon.group
    entry={actor:a,gear:g}
    heroCache.set(nextKey,entry)
   }
-  if(lead===entry.actor)return
-  lead.g.visible=false;lead.shade.visible=false
-  lead=entry.actor;heroGear=entry.gear
+  if(!entry.actor.g.parent)scene.add(entry.actor.g)
+  if(lead!==entry.actor){
+   lead.g.visible=false;lead.shade.visible=false
+   lead=entry.actor;heroGear=entry.gear
+  }
   lead.g.visible=true;lead.shade.visible=true
  }
  const gob=await asset('goblin_scavenger')
