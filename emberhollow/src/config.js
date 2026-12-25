@@ -1,7 +1,7 @@
-// Emberhollow v2 — Core Configuration, Regions, Family Cast, Gear & Bounties
+// Emberhollow v3 — Core Configuration, Regions, Family Cast, Gear & Bounties
 // Spacious 260m x 300m Golden-Hour Valley
 
-export const VERSION = '20261225f-eh2';
+export const VERSION = '20261225g-eh3';
 export const SAVE_KEY = 'emberhollow_save_v2';
 
 export const WORLD_BOUNDS = { minX: -124, maxX: 124, minZ: -146, maxZ: 134 };
@@ -101,12 +101,13 @@ export const BOUNTIES = [
   { id: 'b_boss',    title: 'Fall of Warden Skarn',  desc: 'Defeat Warden Skarn atop Cinder Keep Ruins',    targetType: 'boss',   need: 1, gold: 140, shards: 2 },
 ];
 
-// Spacious village layout — zero cramming, every NPC stands by their own landmark
+// Spacious village layout — every NPC has a natural, role-specific animated stance (ZERO A-poses)
 export const NPCS = [
   {
     id: 'ed',
     name: 'Ed',
     role: 'Master Blacksmith',
+    stance: 'smith',
     portrait: '../art/faceed.webp',
     model: '../models/eddie.glb',
     x: -13.2, z: 73.8, rotY: 0.95, height: 1.84,
@@ -117,6 +118,7 @@ export const NPCS = [
     id: 'leslie',
     name: 'Leslie',
     role: 'Apothecary & Healer',
+    stance: 'warm',
     portrait: '../art/faceleslie.webp',
     model: '../models/leslie.glb',
     x: -16.8, z: 83.2, rotY: 1.15, height: 1.68,
@@ -127,6 +129,7 @@ export const NPCS = [
     id: 'mel',
     name: 'Mel',
     role: 'Ranger & Scoutmaster',
+    stance: 'scout',
     portrait: '../art/facemel.webp',
     model: '../models/mel_villager.glb',
     x: 11.5, z: 71.0, rotY: -0.65, height: 1.72,
@@ -137,6 +140,7 @@ export const NPCS = [
     id: 'charli',
     name: 'Charli',
     role: 'Outpost Quartermaster',
+    stance: 'warm',
     portrait: '../art/facecharli.webp',
     model: '../models/charli.glb',
     x: 17.5, z: 84.0, rotY: -1.15, height: 1.70,
@@ -147,6 +151,7 @@ export const NPCS = [
     id: 'travis',
     name: 'Travis',
     role: 'Arena Sparring Master',
+    stance: 'brawler',
     portrait: './art/facetravis.webp',
     model: '../models/travis_ogre.glb',
     x: 48.0, z: 72.0, rotY: -1.45, height: 2.08,
@@ -157,6 +162,7 @@ export const NPCS = [
     id: 'aaron',
     name: 'Aaron',
     role: 'Beacon Watchman',
+    stance: 'relaxed',
     portrait: '../art/faceaaron.webp',
     model: '../models/aaron.glb',
     x: -3.2, z: 81.8, rotY: 0.45, height: 1.82,
@@ -166,21 +172,23 @@ export const NPCS = [
 ];
 
 // Enemies spaced naturally across the 260m x 300m valley
+// Wolves use true 51-bone quadruped rig (fox.glb scaled & tinted as Timberfang Wolves)
+// Warden Skarn uses rigged 24-bone warlord skeleton with volcanic armor, crown & flaming greatsword
 export const ENEMY_SPAWNS = [
-  // Pinecrest Creek & Woods (East)
-  { id: 'wolf_1',     type: 'wolf',   name: 'Timberfang Scout',  region: 'pines',  model: '../models/timberfang_wolf.glb', x: 46,  z: 36,  hp: 58,  dmg: 11, speed: 4.5, range: 2.3, height: 1.28, gold: 14, shardChance: 0.30 },
-  { id: 'wolf_2',     type: 'wolf',   name: 'Timberfang Runner', region: 'pines',  model: '../models/timberfang_wolf.glb', x: 58,  z: 24,  hp: 64,  dmg: 12, speed: 4.7, range: 2.3, height: 1.32, gold: 15, shardChance: 0.35 },
-  { id: 'wolf_3',     type: 'wolf',   name: 'Timberfang Howler', region: 'pines',  model: '../models/timberfang_wolf.glb', x: 68,  z: 4,   hp: 68,  dmg: 13, speed: 4.5, range: 2.4, height: 1.36, gold: 17, shardChance: 0.40 },
-  { id: 'alpha_fang', type: 'wolf',   name: 'Alpha Fang',        region: 'pines',  model: '../models/timberfang_wolf.glb', x: 76,  z: 14,  hp: 140, dmg: 17, speed: 4.9, range: 2.7, height: 1.62, gold: 42, shardChance: 1.0,  isBoss: true },
+  // Pinecrest Creek & Woods (East) — True Four-Legged Timberfang Wolves
+  { id: 'wolf_1',     type: 'wolf',   name: 'Timberfang Scout',  region: 'pines',  model: '../models/fox.glb', isWolfVariant: true, x: 46,  z: 36,  hp: 58,  dmg: 11, speed: 4.5, range: 2.3, height: 1.08, gold: 14, shardChance: 0.30 },
+  { id: 'wolf_2',     type: 'wolf',   name: 'Timberfang Runner', region: 'pines',  model: '../models/fox.glb', isWolfVariant: true, x: 58,  z: 24,  hp: 64,  dmg: 12, speed: 4.7, range: 2.3, height: 1.12, gold: 15, shardChance: 0.35 },
+  { id: 'wolf_3',     type: 'wolf',   name: 'Timberfang Howler', region: 'pines',  model: '../models/fox.glb', isWolfVariant: true, x: 68,  z: 4,   hp: 68,  dmg: 13, speed: 4.5, range: 2.4, height: 1.16, gold: 17, shardChance: 0.40 },
+  { id: 'alpha_fang', type: 'wolf',   name: 'Alpha Fang',        region: 'pines',  model: '../models/fox.glb', isWolfVariant: true, x: 76,  z: 14,  hp: 140, dmg: 17, speed: 4.9, range: 2.7, height: 1.40, gold: 42, shardChance: 1.0,  isBoss: true },
 
   // Ironcrag Quarry & Raider Camp (Northwest)
-  { id: 'raider_1',       type: 'raider', name: 'Ironjaw Scout',    region: 'quarry', model: '../models/goblin_scavenger.glb', x: -38, z: 4,   hp: 74,  dmg: 14, speed: 4.1, range: 2.3, height: 1.56, gold: 17, shardChance: 0.30 },
-  { id: 'raider_2',       type: 'raider', name: 'Ironjaw Cutthroat',region: 'quarry', model: '../models/goblin_scavenger.glb', x: -52, z: -16, hp: 82,  dmg: 15, speed: 4.2, range: 2.4, height: 1.62, gold: 19, shardChance: 0.35 },
-  { id: 'raider_3',       type: 'raider', name: 'Ironjaw Raider',   region: 'quarry', model: '../models/goblin_scavenger.glb', x: -64, z: -28, hp: 86,  dmg: 16, speed: 4.2, range: 2.4, height: 1.65, gold: 20, shardChance: 0.40 },
-  { id: 'raider_captain', type: 'raider', name: 'Raider Captain',   region: 'quarry', model: '../models/goblin_spearman.glb',  x: -72, z: -40, hp: 190, dmg: 21, speed: 4.3, range: 2.9, height: 2.02, gold: 56, shardChance: 1.0,  isBoss: true },
+  { id: 'raider_1',       type: 'raider', name: 'Ironjaw Scout',     region: 'quarry', model: '../models/goblin_scavenger.glb', stance: 'raider', x: -38, z: 4,   hp: 74,  dmg: 14, speed: 4.1, range: 2.3, height: 1.56, gold: 17, shardChance: 0.30 },
+  { id: 'raider_2',       type: 'raider', name: 'Ironjaw Cutthroat', region: 'quarry', model: '../models/goblin_scavenger.glb', stance: 'raider', x: -52, z: -16, hp: 82,  dmg: 15, speed: 4.2, range: 2.4, height: 1.62, gold: 19, shardChance: 0.35 },
+  { id: 'raider_3',       type: 'raider', name: 'Ironjaw Raider',    region: 'quarry', model: '../models/goblin_scavenger.glb', stance: 'raider', x: -64, z: -28, hp: 86,  dmg: 16, speed: 4.2, range: 2.4, height: 1.65, gold: 20, shardChance: 0.40 },
+  { id: 'raider_captain', type: 'raider', name: 'Raider Captain',    region: 'quarry', model: '../models/goblin_spearman.glb',  stance: 'raider', x: -72, z: -40, hp: 190, dmg: 21, speed: 4.3, range: 2.9, height: 2.02, gold: 56, shardChance: 1.0,  isBoss: true },
 
   // Cinder Keep Ruins (Far North Summit)
-  { id: 'keep_guard_1', type: 'raider', name: 'Cinder Guard',  region: 'keep', model: '../models/goblin_scavenger.glb', x: -8, z: -76, hp: 105, dmg: 18, speed: 4.1, range: 2.5, height: 1.74, gold: 25, shardChance: 0.45 },
-  { id: 'keep_guard_2', type: 'raider', name: 'Cinder Guard',  region: 'keep', model: '../models/goblin_scavenger.glb', x: 8,  z: -76, hp: 105, dmg: 18, speed: 4.1, range: 2.5, height: 1.74, gold: 25, shardChance: 0.45 },
-  { id: 'warden_skarn', type: 'boss',   name: 'Warden Skarn',  region: 'keep', model: '../models/grokthar.glb',         x: 0,  z: -115, hp: 310, dmg: 25, speed: 3.9, range: 3.4, height: 2.75, gold: 100, shardChance: 1.0, isBoss: true, portrait: '../art/facegrokthar.webp' },
+  { id: 'keep_guard_1', type: 'raider', name: 'Cinder Guard',  region: 'keep', model: '../models/goblin_scavenger.glb', stance: 'raider', x: -8, z: -76, hp: 105, dmg: 18, speed: 4.1, range: 2.5, height: 1.74, gold: 25, shardChance: 0.45 },
+  { id: 'keep_guard_2', type: 'raider', name: 'Cinder Guard',  region: 'keep', model: '../models/goblin_scavenger.glb', stance: 'raider', x: 8,  z: -76, hp: 105, dmg: 18, speed: 4.1, range: 2.5, height: 1.74, gold: 25, shardChance: 0.45 },
+  { id: 'warden_skarn', type: 'boss',   name: 'Warden Skarn',  region: 'keep', model: '../models/goblin_spearman.glb',  stance: 'boss',   isWardenBoss: true, x: 0, z: -115, hp: 310, dmg: 25, speed: 3.9, range: 3.4, height: 2.85, gold: 100, shardChance: 1.0, isBoss: true, portrait: '../art/facegrokthar.webp' },
 ];

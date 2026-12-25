@@ -337,86 +337,288 @@ function createWaterTexture() {
   return tex;
 }
 
-// High-res 2048x2048 multi-biome procedural terrain splatmap (260m x 300m)
-function createTerrainTexture() {
-  const size = 2048;
+// Crisp overlapping cedar/oak wood-shingle texture for Ed's Forge roof
+function createShingleTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3b281c';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(4211);
+  const rows = 12;
+  const rowH = 512 / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = (r % 2) * -28;
+    const y = r * rowH;
+    while (x < 512) {
+      const w = 44 + Math.floor(rand() * 24);
+      const tone = Math.floor((rand() - 0.5) * 28);
+      ctx.fillStyle = `rgb(${84 + tone}, ${56 + Math.floor(tone * 0.7)}, ${38 + Math.floor(tone * 0.5)})`;
+      ctx.fillRect(x + 2, y + 2, w - 3, rowH - 4);
+      // Wood grain streaks
+      ctx.fillStyle = 'rgba(24,14,8,0.22)';
+      for (let g = 0; g < 4; g++) {
+        ctx.fillRect(x + 4 + rand() * (w - 8), y + 3, 1.5, rowH - 6);
+      }
+      // Crisp lower overlap shadow line
+      ctx.fillStyle = 'rgba(14,8,4,0.62)';
+      ctx.fillRect(x, y + rowH - 4, w, 4);
+      x += w;
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Weathered stitched hide/canvas texture for Ironcrag Quarry A-frame Raider War Tents
+function createHideCanvasTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#7e6349';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(9917);
+  // Subtle canvas weave
+  for (let i = 0; i < 512; i += 4) {
+    ctx.fillStyle = i % 8 === 0 ? 'rgba(255,235,205,0.06)' : 'rgba(28,18,10,0.07)';
+    ctx.fillRect(i, 0, 2, 512);
+    ctx.fillRect(0, i, 512, 2);
+  }
+  // Organic weather stains & patched leather panels
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(62,42,26,0.16)' : 'rgba(168,138,102,0.14)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * 512, rand() * 512, 16 + rand() * 44, 12 + rand() * 34, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Stitched seams & dark crimson raider stripe along lower hem
+  ctx.fillStyle = 'rgba(116, 36, 26, 0.78)';
+  ctx.fillRect(0, 412, 512, 46);
+  ctx.fillStyle = 'rgba(34, 20, 12, 0.65)';
+  ctx.fillRect(0, 408, 512, 5);
+  ctx.fillRect(0, 458, 512, 5);
+  ctx.strokeStyle = 'rgba(32, 20, 12, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([8, 6]);
+  for (const sx of [128, 256, 384]) {
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, 512); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 4 Crisp Seamless 512x512 Tiled Terrain Detail Textures (ZERO blurry polka-dot blobs!)
+function createGrassDetailTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#4e6b35';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(2101);
+  // Subtle mossy loam variation
+  for (let i = 0; i < 320; i++) {
+    const x = rand() * 512, y = rand() * 512, r = 10 + rand() * 26;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(94, 122, 50, 0.22)' : 'rgba(42, 66, 28, 0.24)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // Thousands of crisp individual grass blade strokes
+  for (let i = 0; i < 6500; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    const len = 5 + rand() * 11;
+    const ang = -Math.PI * 0.5 + (rand() - 0.5) * 0.9;
+    const pick = rand();
+    ctx.strokeStyle = pick < 0.35 ? 'rgba(118, 148, 62, 0.55)' : (pick < 0.72 ? 'rgba(58, 86, 36, 0.58)' : 'rgba(156, 168, 78, 0.38)');
+    ctx.lineWidth = 1.1 + rand() * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createDirtDetailTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#8b6d49';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(2202);
+  // Layered packed earth patches
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(162, 132, 92, 0.22)' : 'rgba(88, 64, 40, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(rand() * 512, rand() * 512, 8 + rand() * 24, 5 + rand() * 14, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Fine granular grit & embedded trail pebbles
+  for (let i = 0; i < 5200; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    const r = 0.8 + rand() * 2.4;
+    ctx.fillStyle = rand() > 0.48 ? 'rgba(196, 168, 126, 0.42)' : 'rgba(56, 38, 22, 0.46)';
+    ctx.fillRect(x, y, r, r);
+  }
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(148, 134, 114, 0.65)' : 'rgba(78, 66, 54, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2.5 + rand() * 4.5, 1.8 + rand() * 3.0, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createCobbleDetailTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  // Dark recessed mortar bed
+  ctx.fillStyle = '#473e34';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(2303);
+  const rows = 8;
+  const rowH = 512 / rows;
+  for (let r = 0; r < rows; r++) {
+    const cols = 6 + (r % 2);
+    const colW = 512 / cols;
+    const xOff = (r % 2) * (colW * 0.48);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * colW + xOff;
+      const y = r * rowH;
+      const pad = 4;
+      const w = colW - pad * 2;
+      const h = rowH - pad * 2;
+      const v = Math.floor((rand() - 0.5) * 34);
+      const warm = Math.floor((rand() - 0.5) * 14);
+      // Stone body
+      ctx.fillStyle = `rgb(${148 + v + warm}, ${136 + v}, ${118 + v - warm})`;
+      ctx.beginPath();
+      ctx.roundRect(x + pad, y + pad, w, h, 7);
+      ctx.fill();
+      // Top-left sunlit bevel highlight
+      ctx.strokeStyle = 'rgba(232, 220, 196, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + pad + 6, y + pad + h - 4);
+      ctx.lineTo(x + pad + 4, y + pad + 6);
+      ctx.lineTo(x + pad + w - 6, y + pad + 4);
+      ctx.stroke();
+      // Surface grain speckles
+      for (let s = 0; s < 14; s++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,245,225,0.14)' : 'rgba(42,34,26,0.18)';
+        ctx.fillRect(x + pad + 4 + rand() * (w - 8), y + pad + 4 + rand() * (h - 8), 2.5, 2.5);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function createRockDetailTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#7c6a56';
+  ctx.fillRect(0, 0, 512, 512);
+  const rand = mulberry32(2404);
+  // Angular fractured stone strata & quarry shale slabs
+  for (let i = 0; i < 180; i++) {
+    const cx = rand() * 512, cy = rand() * 512;
+    const rx = 14 + rand() * 38, ry = 10 + rand() * 24;
+    const v = Math.floor((rand() - 0.5) * 44);
+    ctx.fillStyle = `rgb(${126 + v}, ${110 + v}, ${92 + v})`;
+    ctx.beginPath();
+    const sides = 5 + Math.floor(rand() * 3);
+    for (let s = 0; s < sides; s++) {
+      const a = (s / sides) * Math.PI * 2 + (rand() - 0.5) * 0.4;
+      const px = cx + Math.cos(a) * rx * (0.75 + rand() * 0.35);
+      const py = cy + Math.sin(a) * ry * (0.75 + rand() * 0.35);
+      if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 26, 20, 0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+  // Sharp dark rock crevices & grit
+  for (let i = 0; i < 3600; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(215, 198, 174, 0.24)' : 'rgba(26, 20, 16, 0.34)';
+    ctx.fillRect(rand() * 512, rand() * 512, 1.8 + rand() * 2.2, 1.8 + rand() * 2.2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// Low-frequency 512x512 RGBA biome weight map:
+// R = Village Cobblestone Plaza, G = Dirt Roads / Sparring Ring / Creek Banks, B = Quarry Shale & Cinder Keep Rock
+function createBiomeWeightTexture() {
+  const size = 512;
   const c = document.createElement('canvas');
   c.width = size; c.height = size;
   const ctx = c.getContext('2d');
   const toU = (wx) => ((wx + 130) / 260) * size;
   const toV = (wz) => ((wz + 155) / 300) * size;
 
-  // Base warm golden-hour valley grass
-  ctx.fillStyle = '#4e6c38';
+  ctx.fillStyle = 'rgb(0, 0, 0)'; // default = 100% Woodland Grass
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // B channel: Ironcrag Quarry rocky ridge (Northwest)
+  const qGrad = ctx.createRadialGradient(toU(-62), toV(-26), 14, toU(-62), toV(-26), 115);
+  qGrad.addColorStop(0, 'rgb(0, 0, 245)');
+  qGrad.addColorStop(0.65, 'rgb(0, 0, 175)');
+  qGrad.addColorStop(1, 'rgb(0, 0, 0)');
+  ctx.fillStyle = qGrad;
   ctx.fillRect(0, 0, size, size);
 
-  const rand = mulberry32(1337);
-  // Organic grass mottling
-  for (let i = 0; i < 1600; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 14 + rand() * 48;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(98, 126, 56, 0.16)' : 'rgba(46, 74, 34, 0.16)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Pinecrest Woods deep mossy loam (East)
-  const woodsGrad = ctx.createRadialGradient(toU(68), toV(16), 40, toU(68), toV(16), 420);
-  woodsGrad.addColorStop(0, 'rgba(42, 68, 32, 0.72)');
-  woodsGrad.addColorStop(0.65, 'rgba(54, 78, 38, 0.45)');
-  woodsGrad.addColorStop(1, 'rgba(54, 78, 38, 0)');
-  ctx.fillStyle = woodsGrad;
+  // B channel: Cinder Keep Summit volcanic courtyard (North)
+  const kGrad = ctx.createRadialGradient(toU(0), toV(-116), 14, toU(0), toV(-116), 74);
+  kGrad.addColorStop(0, 'rgb(0, 0, 255)');
+  kGrad.addColorStop(0.75, 'rgb(0, 0, 220)');
+  kGrad.addColorStop(1, 'rgb(0, 0, 0)');
+  ctx.fillStyle = kGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Ironcrag Quarry ochre/rust slate (Northwest)
-  const quarryGrad = ctx.createRadialGradient(toU(-62), toV(-26), 40, toU(-62), toV(-26), 430);
-  quarryGrad.addColorStop(0, 'rgba(138, 106, 74, 0.88)');
-  quarryGrad.addColorStop(0.6, 'rgba(122, 94, 66, 0.58)');
-  quarryGrad.addColorStop(1, 'rgba(122, 94, 66, 0)');
-  ctx.fillStyle = quarryGrad;
+  // R channel: Emberhollow Village cobbled central plaza
+  const pGrad = ctx.createRadialGradient(toU(0), toV(84), 8, toU(0), toV(84), 56);
+  pGrad.addColorStop(0, 'rgb(245, 0, 0)');
+  pGrad.addColorStop(0.68, 'rgb(185, 0, 0)');
+  pGrad.addColorStop(1, 'rgb(0, 0, 0)');
+  ctx.fillStyle = pGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Cinder Keep Summit stone courtyard (North)
-  const keepGrad = ctx.createRadialGradient(toU(0), toV(-116), 30, toU(0), toV(-116), 270);
-  keepGrad.addColorStop(0, 'rgba(96, 88, 84, 0.94)');
-  keepGrad.addColorStop(0.75, 'rgba(84, 78, 74, 0.80)');
-  keepGrad.addColorStop(1, 'rgba(84, 78, 74, 0)');
-  ctx.fillStyle = keepGrad;
+  // G channel: Travis's Sparring Ring dirt circle at (34, 71)
+  const sGrad = ctx.createRadialGradient(toU(34), toV(71), 6, toU(34), toV(71), 20);
+  sGrad.addColorStop(0, 'rgb(0, 240, 0)');
+  sGrad.addColorStop(1, 'rgb(0, 0, 0)');
+  ctx.fillStyle = sGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Emberhollow Village cobbled central plaza around Beacon & Well
-  const plazaGrad = ctx.createRadialGradient(toU(0), toV(85), 15, toU(0), toV(85), 220);
-  plazaGrad.addColorStop(0, 'rgba(146, 128, 104, 0.85)');
-  plazaGrad.addColorStop(0.65, 'rgba(132, 114, 88, 0.55)');
-  plazaGrad.addColorStop(1, 'rgba(132, 114, 88, 0)');
-  ctx.fillStyle = plazaGrad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Individual subtle cobblestones in Village Plaza & Keep Courtyard
-  for (let i = 0; i < 650; i++) {
-    const a = rand() * Math.PI * 2;
-    const dist = Math.sqrt(rand()) * 170;
-    const cx = toU(0) + Math.cos(a) * dist;
-    const cy = toV(85) + Math.sin(a) * dist;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(176, 162, 140, 0.36)' : 'rgba(96, 84, 70, 0.32)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 4 + rand() * 5, 3 + rand() * 4, rand() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Travis's Sparring Ring dirt circle at (34, 71)
-  ctx.fillStyle = 'rgba(148, 116, 78, 0.85)';
-  ctx.beginPath();
-  ctx.arc(toU(34), toV(71), 64, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Pinecrest Creek sandy/pebbled riverbanks
+  // G channel: Pinecrest Creek sandy/pebbled banks
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(154, 134, 98, 0.85)';
-  ctx.lineWidth = 105;
+  ctx.strokeStyle = 'rgb(0, 210, 0)';
+  ctx.lineWidth = 24;
   ctx.beginPath();
   for (let wx = -130; wx <= 130; wx += 4) {
     const u = toU(wx);
@@ -424,12 +626,8 @@ function createTerrainTexture() {
     if (wx === -130) ctx.moveTo(u, v); else ctx.lineTo(u, v);
   }
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(84, 96, 82, 0.78)';
-  ctx.lineWidth = 54;
-  ctx.stroke();
-  ctx.restore();
 
-  // Frontier dirt roads with darker wheel ruts
+  // G channel: Frontier dirt roads & trails
   const roads = [
     [[0, 96], [0, 84], [0, 62], [0, 44], [0, 22], [0, -10], [0, -56], [0, -112]],
     [[-16, 94], [-15, 76], [0, 80], [16, 94]],
@@ -437,32 +635,88 @@ function createTerrainTexture() {
     [[12, 71], [38, 58], [42, 46], [56, 26], [76, 12]],
     [[0, 20], [-26, 8], [-48, -14], [-62, -26], [-76, -44]],
   ];
-  ctx.save();
-  ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgb(0, 235, 0)';
+  ctx.lineWidth = 9.5;
   for (const pts of roads) {
-    ctx.strokeStyle = 'rgba(142, 114, 78, 0.82)';
-    ctx.lineWidth = 34;
     ctx.beginPath();
     pts.forEach(([x, z], i) => i === 0 ? ctx.moveTo(toU(x), toV(z)) : ctx.lineTo(toU(x), toV(z)));
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(116, 89, 58, 0.45)';
-    ctx.lineWidth = 14;
     ctx.stroke();
   }
   ctx.restore();
 
-  // Fine organic turf/soil speckle across entire map
-  for (let i = 0; i < 4200; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 240, 195, 0.07)' : 'rgba(24, 18, 12, 0.08)';
-    ctx.fillRect(rand() * size, rand() * size, 2 + rand() * 3, 2 + rand() * 3);
-  }
-
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   return tex;
+}
+
+// Multi-biome high-frequency tiled PBR terrain material (1 draw call, full Three.js lighting + shadows)
+function createTerrainMaterial() {
+  const biomeMap = createBiomeWeightTexture();
+  const grassTex = createGrassDetailTex();
+  const dirtTex = createDirtDetailTex();
+  const cobbleTex = createCobbleDetailTex();
+  const rockTex = createRockDetailTex();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: biomeMap,
+    roughness: 0.90,
+    metalness: 0.03,
+    envMapIntensity: 0.52,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrassTex = { value: grassTex };
+    shader.uniforms.uDirtTex = { value: dirtTex };
+    shader.uniforms.uCobbleTex = { value: cobbleTex };
+    shader.uniforms.uRockTex = { value: rockTex };
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_pars_fragment>',
+      `#include <map_pars_fragment>
+      uniform sampler2D uGrassTex;
+      uniform sampler2D uDirtTex;
+      uniform sampler2D uCobbleTex;
+      uniform sampler2D uRockTex;
+      `
+    );
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec4 bW = texture2D( map, vMapUv );
+        vec2 tileUv = vMapUv * vec2(52.0, 60.0);
+        float macro = 0.92 + 0.16 * sin(vMapUv.x * 37.0 + sin(vMapUv.y * 29.0)) * cos(vMapUv.y * 41.0);
+
+        vec3 cGrass  = texture2D( uGrassTex,  tileUv ).rgb * macro;
+        vec3 cDirt   = texture2D( uDirtTex,   tileUv * 1.15 ).rgb * (0.95 + 0.10 * macro);
+        vec3 cCobble = texture2D( uCobbleTex, tileUv * 1.28 ).rgb;
+        vec3 cRock   = texture2D( uRockTex,   tileUv * 0.95 ).rgb;
+
+        float wCob = bW.r;
+        float wDir = bW.g * (1.0 - wCob * 0.62);
+        float wRck = bW.b;
+        float wGrs = max(0.0, 1.0 - (wCob + wDir + wRck));
+        float invT = 1.0 / max(0.001, wGrs + wCob + wDir + wRck);
+
+        vec3 splatCol = (cGrass * wGrs + cCobble * wCob + cDirt * wDir + cRock * wRck) * invT;
+
+        // Scorched volcanic stone on Cinder Keep summit (north: vMapUv.y < 0.27)
+        float cinderMask = smoothstep(0.30, 0.17, vMapUv.y) * smoothstep(0.24, 0.38, vMapUv.x) * smoothstep(0.76, 0.62, vMapUv.x);
+        splatCol = mix(splatCol, cRock * vec3(0.56, 0.50, 0.48), cinderMask * 0.85);
+
+        // Rich mossy woodland shade in Pinecrest Woods (east)
+        float pineMask = smoothstep(0.56, 0.72, vMapUv.x) * smoothstep(0.30, 0.46, vMapUv.y) * smoothstep(0.76, 0.60, vMapUv.y);
+        splatCol *= mix(vec3(1.0), vec3(0.84, 0.92, 0.78), pineMask * 0.62);
+
+        diffuseColor *= vec4( splatCol, 1.0 );
+      #endif`
+    );
+  };
+
+  return mat;
 }
 
 // Create warm Golden-Hour Sunset Sky Dome + PMREM IBL Environment
@@ -688,12 +942,7 @@ export class World {
       pos.setY(i, getTerrainHeight(pos.getX(i), pos.getZ(i)));
     }
     tGeo.computeVertexNormals();
-    const terrainMat = new THREE.MeshStandardMaterial({
-      map: createTerrainTexture(),
-      roughness: 0.92,
-      metalness: 0.02,
-      envMapIntensity: 0.45,
-    });
+    const terrainMat = createTerrainMaterial();
     const terrain = new THREE.Mesh(tGeo, terrainMat);
     terrain.receiveShadow = true;
     this.scene.add(terrain);
@@ -734,7 +983,6 @@ export class World {
       '../models/mossy_boulder.glb',
       '../models/mossy_rock_cluster.glb',
       '../models/lantern_post.glb',
-      '../models/prop_tent.glb',
       '../models/campfire_stones.glb',
       '../models/supply_cart.glb',
       '../models/wooden_signpost.glb',
@@ -744,7 +992,7 @@ export class World {
       '../models/tree_stump_logs.glb',
       '../models/timber_fence.glb',
       '../models/fern_02.glb',
-      '../models/q_watchtower.glb',
+      '../models/wine_barrel_01.glb',
       '../models/q_hay.glb',
       '../models/fox.glb',
       '../models/chicken.glb',
@@ -755,10 +1003,12 @@ export class World {
 
     const masonryTex = createMasonryTexture();
     const timberTex = createTimberTexture();
+    const shingleTex = createShingleTexture();
+    const hideTex = createHideCanvasTexture();
 
     // 5. Build Handcrafted Hero Centerpieces & Bridges
     this.buildGreatBeacon(0, 84, masonryTex);
-    this.buildEdBlacksmithForge(-17.8, 72.5, masonryTex, timberTex);
+    this.buildEdBlacksmithForge(-17.8, 72.5, masonryTex, timberTex, shingleTex);
     for (const b of BRIDGES) {
       this.buildTimberBridge(b, timberTex, masonryTex);
     }
@@ -773,7 +1023,7 @@ export class World {
     const barrels = this.modelCache.get('../models/barrel_crate_cluster.glb');
     const logs = this.modelCache.get('../models/tree_stump_logs.glb');
     const hay = this.modelCache.get('../models/q_hay.glb');
-    const watchtower = this.modelCache.get('../models/q_watchtower.glb');
+    const wineBarrel = this.modelCache.get('../models/wine_barrel_01.glb');
     const campfireGltf = this.modelCache.get('../models/campfire_stones.glb');
 
     // Leslie's Apothecary Cottage (Southwest Terrace)
@@ -793,8 +1043,11 @@ export class World {
     // Crossroads Signpost north of Main Bridge
     this.placeSingleGLB(signpost, 4.8, 18.0, 2.7, 0.35, { castShadow: true, collideR: 0.45, cullDist: 85 });
 
-    // Ironcrag Quarry Watchtower & Raider Campfire
-    this.placeSingleGLB(watchtower, -36.0, 18.0, 8.2, 0.65, { castShadow: true, collideR: 2.2, cullDist: 70 });
+    // Ironcrag Quarry Raider Camp — Handcrafted Pitched A-Frame War Tents + Real .glb Props (ZERO flat box canopies!)
+    this.buildRaiderWarTents(hideTex, timberTex);
+    this.placeSingleGLB(signpost, -38.0, 12.0, 2.7, 0.85, { castShadow: true, collideR: 0.45, cullDist: 85 });
+    this.placeSingleGLB(wineBarrel, -54.5, -26.5, 1.15, 0.4, { castShadow: true, collideR: 0.7, cullDist: 90 });
+    this.placeSingleGLB(barrels, -60.5, -31.0, 1.45, 0.8, { castShadow: true, collideR: 1.0, cullDist: 90 });
     this.placeSingleGLB(campfireGltf, -57.5, -23.5, 0.72, 0, { castShadow: false, collideR: 1.25, cullDist: 95 });
     this.buildCampfireFlames(-57.5, -23.5);
     this.placeSingleGLB(cart, -50.5, -19.0, 2.1, 1.1, { castShadow: true, collideR: 1.6, cullDist: 90 });
@@ -893,7 +1146,7 @@ export class World {
   }
 
   // Handcrafted Mortared-Stone Blacksmith Hearth, Awning & Iron Horn Anvil for Ed
-  buildEdBlacksmithForge(x, z, masonryTex, timberTex) {
+  buildEdBlacksmithForge(x, z, masonryTex, timberTex, shingleTex) {
     const g = new THREE.Group();
     const y = getHeight(x, z);
     g.position.set(x, y, z);
@@ -902,7 +1155,7 @@ export class World {
     const stoneMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0xb5aaa0, roughness: 0.9, metalness: 0.05 });
     const darkStone = new THREE.MeshStandardMaterial({ color: 0x26211e, roughness: 0.95 });
     const timberMat = new THREE.MeshStandardMaterial({ map: timberTex, color: 0x8b623f, roughness: 0.86 });
-    const roofMat = new THREE.MeshStandardMaterial({ map: timberTex, color: 0x523928, roughness: 0.88 });
+    const roofMat = new THREE.MeshStandardMaterial({ map: shingleTex || timberTex, color: 0xb8967a, roughness: 0.86 });
     const ironMat = new THREE.MeshStandardMaterial({ color: 0x2e3136, roughness: 0.36, metalness: 0.86 });
 
     // Mortared stone hearth base & back chimney
@@ -1065,7 +1318,6 @@ export class World {
     const boulderGltf = this.modelCache.get('../models/mossy_boulder.glb');
     const rockClusterGltf = this.modelCache.get('../models/mossy_rock_cluster.glb');
     const lanternGltf = this.modelCache.get('../models/lantern_post.glb');
-    const tentGltf = this.modelCache.get('../models/prop_tent.glb');
     const fenceGltf = this.modelCache.get('../models/timber_fence.glb');
     const fernGltf = this.modelCache.get('../models/fern_02.glb');
 
@@ -1129,19 +1381,7 @@ export class World {
     ];
     this.buildInstancedGLB(rockClusterGltf, rockClusters, 3.8, false);
 
-    // 5. Real .glb Raider Tents in Ironcrag Quarry Camp
-    const tents = [
-      { x: -64, z: -16, s: 1.15, rotY: 0.85,  collideR: 2.1 },
-      { x: -66, z: -31, s: 1.22, rotY: 1.65,  collideR: 2.2 },
-      { x: -50, z: -32, s: 1.10, rotY: -0.95, collideR: 2.0 },
-      { x: -72, z: -38, s: 1.18, rotY: 0.45,  collideR: 2.1 },
-    ];
-    if (tentGltf && tentGltf.scene) {
-      tentGltf.scene.traverse((o) => {
-        if (o.isMesh && o.material && o.material.color) o.material.color.setHex(0x8e7660);
-      });
-    }
-    this.buildInstancedGLB(tentGltf, tents, 3.4, true);
+    // 5. (Raider War Tents built via handcrafted pitched A-frame hide tents in buildRaiderWarTents)
 
     // 6. Lantern Posts along Village Plaza, Bridges & Crossroads (with warm glowing bulbs)
     const lanterns = [
@@ -1189,7 +1429,79 @@ export class World {
     this.buildInstancedGLB(fernGltf, ferns, 1.05, false);
   }
 
-  // Cinder Keep Summit Ruins: Stone Columns, Ruined Lintels & 6 Roaring Iron Braziers
+  // Handcrafted Pitched A-Frame Hide Raider War Tents in Ironcrag Quarry (merged into 2 draw calls)
+  buildRaiderWarTents(hideTex, timberTex) {
+    const campGroup = new THREE.Group();
+    const hideMat = new THREE.MeshStandardMaterial({ map: hideTex, color: 0xc2aa8e, roughness: 0.88, side: THREE.DoubleSide });
+    const darkInterior = new THREE.MeshStandardMaterial({ color: 0x1c1510, roughness: 0.96, side: THREE.DoubleSide });
+    const poleMat = new THREE.MeshStandardMaterial({ map: timberTex, color: 0x6b4b2e, roughness: 0.86 });
+
+    const placements = [
+      { x: -64, z: -16, s: 1.08, rotY: 0.85 },
+      { x: -66, z: -31, s: 1.16, rotY: 1.65 },
+      { x: -50, z: -32, s: 1.04, rotY: -0.95 },
+      { x: -72, z: -38, s: 1.12, rotY: 0.45 },
+    ];
+
+    for (const p of placements) {
+      const t = new THREE.Group();
+      const y = getHeight(p.x, p.z);
+      t.position.set(p.x, y - 0.08, p.z);
+      t.rotation.y = p.rotY;
+      t.scale.setScalar(p.s);
+
+      // Left & Right pitched canvas/hide roof slopes (A-frame)
+      const slopeGeo = new THREE.PlaneGeometry(3.8, 3.05);
+      const leftSlope = new THREE.Mesh(slopeGeo, hideMat);
+      leftSlope.position.set(-1.02, 1.32, 0);
+      leftSlope.rotation.set(0, Math.PI * 0.5, -0.72);
+      leftSlope.castShadow = true; leftSlope.receiveShadow = true;
+
+      const rightSlope = new THREE.Mesh(slopeGeo, hideMat);
+      rightSlope.position.set(1.02, 1.32, 0);
+      rightSlope.rotation.set(0, -Math.PI * 0.5, 0.72);
+      rightSlope.castShadow = true; rightSlope.receiveShadow = true;
+
+      // Back triangular canvas flap
+      const backShape = new THREE.Shape();
+      backShape.moveTo(-2.0, 0);
+      backShape.lineTo(2.0, 0);
+      backShape.lineTo(0, 2.55);
+      backShape.closePath();
+      const backFlap = new THREE.Mesh(new THREE.ShapeGeometry(backShape), hideMat);
+      backFlap.position.set(0, 0, -1.85);
+      backFlap.castShadow = true;
+
+      // Dark interior shadow backing so tent opening has depth
+      const innerShadow = new THREE.Mesh(new THREE.ShapeGeometry(backShape), darkInterior);
+      innerShadow.scale.set(0.92, 0.92, 1);
+      innerShadow.position.set(0, 0.02, -0.35);
+
+      // Timber ridge pole & crossed front/back A-frame poles
+      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.35, 6), poleMat);
+      ridge.rotation.x = Math.PI * 0.5;
+      ridge.position.set(0, 2.52, 0);
+      t.add(leftSlope, rightSlope, backFlap, innerShadow, ridge);
+
+      for (const fz of [-1.88, 1.88]) {
+        for (const s of [-1, 1]) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 3.35, 6), poleMat);
+          pole.position.set(s * 0.95, 1.45, fz);
+          pole.rotation.z = s * 0.64;
+          pole.castShadow = true;
+          t.add(pole);
+        }
+      }
+
+      campGroup.add(t);
+      this.colliders.push({ x: p.x, z: p.z, r: 2.15 * p.s });
+    }
+
+    compressStaticGroup(campGroup);
+    this.scene.add(campGroup);
+  }
+
+    // Cinder Keep Summit Ruins: Stone Columns, Ruined Lintels & 6 Roaring Iron Braziers
   buildCinderKeepRuins(masonryTex) {
     const keepGroup = new THREE.Group();
     const stoneMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0x8e8680, roughness: 0.90, metalness: 0.06 });

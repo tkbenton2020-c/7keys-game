@@ -121,22 +121,35 @@ class EmberhollowGame {
         const h = this.entities.hero;
         const handPos = new THREE.Vector3();
         if (h?.rightHandBone) h.rightHandBone.getWorldPosition(handPos);
+        const measureArmDown = (rig) => {
+          if (!rig || !rig.bones.leftArm || !rig.bones.leftForeArm) return null;
+          const a = new THREE.Vector3(), b = new THREE.Vector3();
+          rig.bones.leftArm.getWorldPosition(a);
+          rig.bones.leftForeArm.getWorldPosition(b);
+          const d = b.sub(a).normalize();
+          return +(-d.y).toFixed(3); // ~0.95 relaxed down, ~0.75 combat guard, <0.65 A-pose
+        };
         const npcs = this.entities.npcs
           .filter(n => n.root.visible)
           .map(n => ({
             id: n.id,
-            clip: n.anim?.getActiveKey() || 'none',
-            time: n.anim?.mixer?.time || 0,
-            weight: n.anim?.getActiveAction()?.getEffectiveWeight?.() || 0,
+            poseActive: Boolean(n.poseRig),
+            armDownY: measureArmDown(n.poseRig),
+            clip: n.poseRig ? ('pose:' + n.stance) : (n.anim?.getActiveKey() || 'none'),
+            time: n.poseRig ? this.elapsed : (n.anim?.mixer?.time || 0),
+            weight: n.poseRig ? 1 : (n.anim?.getActiveAction()?.getEffectiveWeight?.() || 0),
           }));
         const enemies = this.entities.enemies
           .filter(e => e.alive && e.root.visible)
           .map(e => ({
             id: e.id,
-            hasRig: Boolean(e.anim),
-            clip: e.anim?.getActiveKey() || 'static_boss',
-            time: e.anim?.mixer?.time || 0,
-            weight: e.anim?.getActiveAction()?.getEffectiveWeight?.() || 0,
+            hasRig: Boolean(e.anim || e.poseRig),
+            isWolfVariant: Boolean(e.isWolfVariant),
+            poseActive: Boolean(e.poseRig),
+            armDownY: measureArmDown(e.poseRig),
+            clip: e.isWolfVariant ? (e.anim?.getActiveKey() || 'none') : (e.poseRig ? ('pose:' + e.state) : (e.anim?.getActiveKey() || 'none')),
+            time: e.isWolfVariant ? (e.anim?.mixer?.time || 0) : (e.poseRig ? this.elapsed : (e.anim?.mixer?.time || 0)),
+            weight: e.isWolfVariant ? (e.anim?.getActiveAction()?.getEffectiveWeight?.() || 0) : (e.poseRig ? 1 : 0),
           }));
         return {
           hero: {
@@ -858,27 +871,25 @@ class EmberhollowGame {
         if (e.teleRing.visible) {
           e.teleRing.scale.setScalar(1 + Math.sin(this.elapsed * 20) * 0.06);
         }
-        e.group.rotation.x = -0.26;
         if (e.stateTimer <= 0) {
           e.state = 'strike';
-          e.stateTimer = 0.24;
+          e.stateTimer = 0.28;
           e.teleRing.visible = false;
-          e.group.rotation.x = 0.34;
+          if (e.isWolfVariant && e.anim) {
+            e.anim.play('attack', { oneShot: true, forceRestart: true, duration: 0.65, fade: 0.06 });
+          }
           this.resolveEnemyStrike(e, diff);
         }
       } else if (e.state === 'strike') {
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) {
           e.state = 'chase';
-          e.group.rotation.x = 0;
           e.attackCooldown = e.isBoss ? 1.15 : 1.35;
         }
       } else {
         e.teleRing.visible = false;
-        e.group.rotation.x = 0;
         const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
         if (dist < aggroR && homeDist < leashR) {
-          e.state = 'chase';
           const dirX = (h.x - e.x) / Math.max(0.01, dist);
           const dirZ = (h.z - e.z) / Math.max(0.01, dist);
           e.rotY = Math.atan2(dirX, dirZ);
@@ -886,14 +897,21 @@ class EmberhollowGame {
           if (dist <= e.range && e.attackCooldown <= 0) {
             e.state = 'windup';
             e.stateTimer = e.isBoss ? 0.68 : 0.56;
-            if (e.anim) e.anim.play('idle', { fade: 0.08 });
+            if (e.isWolfVariant && e.anim) {
+              e.anim.play('idle_2_headlow', { fade: 0.08 });
+            }
             if (e.id === 'warden_skarn') this.entities.flashModel(e.model, 0xff5a18);
           } else if (dist > e.range * 0.85) {
+            e.state = 'chase';
             const next = this.world.resolveCollisions(e.x + dirX * e.speed * dt, e.z + dirZ * e.speed * dt);
             e.x = next.x; e.z = next.z;
             if (e.anim) e.anim.play('run', { fade: 0.10 });
+          } else {
+            e.state = 'idle';
+            if (e.isWolfVariant && e.anim) e.anim.play('idle', { fade: 0.10 });
           }
         } else if (homeDist > 1.5) {
+          e.state = 'return';
           const dirX = (e.homeX - e.x) / homeDist;
           const dirZ = (e.homeZ - e.z) / homeDist;
           e.rotY = Math.atan2(dirX, dirZ);
@@ -902,18 +920,11 @@ class EmberhollowGame {
           if (e.anim) e.anim.play('walk', { fade: 0.10 });
         } else {
           e.state = 'idle';
-          if (e.anim) e.anim.play('idle', { fade: 0.12 });
+          if (e.isWolfVariant && e.anim) e.anim.play('idle', { fade: 0.12 });
         }
       }
 
-      if (e.anim) {
-        e.anim.mixer.update(dt);
-      } else {
-        // Living heavy breathing & aura animation for static boss Warden Skarn
-        const breath = 1 + Math.sin(this.elapsed * 3.1 + e.phase) * 0.025;
-        e.group.scale.set(1, breath, 1);
-        if (e.bossAura) e.bossAura.rotation.z = this.elapsed * 1.8;
-      }
+      this.entities.updateEnemyPose(e, dt, this.elapsed);
 
       e.root.position.set(e.x, getHeight(e.x, e.z), e.z);
       e.root.rotation.y = e.rotY;

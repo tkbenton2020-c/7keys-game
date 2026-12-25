@@ -1,8 +1,18 @@
-// Emberhollow v2 — Zero-T-Pose Animated Hero, Family Cast NPCs, Enemies & Combat FX
+// Emberhollow v3 — Animated Hero (Proper Sword Grip), Natural Bone-Posed NPCs & Bosses, Quadruped Wolves
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
 import { getHeight } from './world.js';
 import { NPCS, ENEMY_SPAWNS, WEAPON_TIERS } from './config.js';
+
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _vCur = new THREE.Vector3();
+const _vTgt = new THREE.Vector3();
+const _qParent = new THREE.Quaternion();
+const _qParentInv = new THREE.Quaternion();
+const _qDelta = new THREE.Quaternion();
+const _qTmp = new THREE.Quaternion();
+const _eTmp = new THREE.Euler();
 
 function createSlashTrailTexture() {
   const c = document.createElement('canvas');
@@ -42,22 +52,16 @@ function stripRootMotion(clip) {
   return c;
 }
 
-function createAnimController(model, clips, sharedMeshyIdleClip = null) {
+function createAnimController(model, clips) {
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
 
   for (const raw of (clips || [])) {
     const clean = stripRootMotion(raw);
     const key = clean.name.toLowerCase();
+    // Skip broken 1-frame 0.00-0.05s Meshy A-pose "Idle" clips so they never overwrite natural poses
+    if (key === 'idle' && clean.duration < 0.08) continue;
     actions[key] = mixer.clipAction(clean);
-  }
-
-  // Bind eddie.glb's native Idle onto matching 24-joint Meshy rigs missing Idle (aaron, travis, wolf, scavenger)
-  if (!actions.idle && sharedMeshyIdleClip) {
-    const hasMeshySpine = Boolean(model.getObjectByName('Hips') && model.getObjectByName('RightArm'));
-    if (hasMeshySpine) {
-      actions.idle = mixer.clipAction(stripRootMotion(sharedMeshyIdleClip));
-    }
   }
 
   if (!actions.walk) {
@@ -65,8 +69,16 @@ function createAnimController(model, clips, sharedMeshyIdleClip = null) {
     if (walkEntry) actions.walk = walkEntry[1];
   }
   if (!actions.run) {
-    const runEntry = Object.entries(actions).find(([k]) => /run/i.test(k));
+    const runEntry = Object.entries(actions).find(([k]) => /run|gallop/i.test(k));
     if (runEntry) actions.run = runEntry[1];
+  }
+  if (!actions.attack) {
+    const atkEntry = Object.entries(actions).find(([k]) => /attack/i.test(k));
+    if (atkEntry) actions.attack = atkEntry[1];
+  }
+  if (!actions.idle) {
+    const idleEntry = Object.entries(actions).find(([k]) => /^idle/i.test(k));
+    if (idleEntry) actions.idle = idleEntry[1];
   }
 
   let current = null;
@@ -104,13 +116,362 @@ function createAnimController(model, clips, sharedMeshyIdleClip = null) {
     currentKey = k;
   }
 
+  function stopAll() {
+    if (current) {
+      current.stop();
+      current = null;
+      currentKey = '';
+    }
+  }
+
   return {
     mixer,
     actions,
     play,
+    stopAll,
     getActiveKey: () => currentKey,
     getActiveAction: () => current,
   };
+}
+
+// =========================================================================
+// EXACT QUATERNION BONE-AIMING POSE SYSTEM FOR 24-BONE MESHY HUMANOIDS
+// Guarantees ZERO A-poses or T-poses across all family NPCs, Raiders & Bosses
+// =========================================================================
+function initMeshyPoseRig(group, model, stance = 'relaxed') {
+  const leftArm = model.getObjectByName('LeftArm');
+  const leftForeArm = model.getObjectByName('LeftForeArm');
+  const leftHand = model.getObjectByName('LeftHand');
+  const rightArm = model.getObjectByName('RightArm');
+  const rightForeArm = model.getObjectByName('RightForeArm');
+  const rightHand = model.getObjectByName('RightHand');
+  if (!leftArm || !leftForeArm || !rightArm || !rightForeArm) return null;
+
+  const bones = {
+    hips: model.getObjectByName('Hips'),
+    spine: model.getObjectByName('Spine'),
+    spine01: model.getObjectByName('Spine01'),
+    spine02: model.getObjectByName('Spine02'),
+    neck: model.getObjectByName('neck'),
+    head: model.getObjectByName('Head'),
+    leftShoulder: model.getObjectByName('LeftShoulder'),
+    leftArm,
+    leftForeArm,
+    leftHand,
+    rightShoulder: model.getObjectByName('RightShoulder'),
+    rightArm,
+    rightForeArm,
+    rightHand,
+  };
+
+  group.updateMatrixWorld(true);
+  const restQuats = {};
+  for (const [k, b] of Object.entries(bones)) {
+    if (b) restQuats[k] = b.quaternion.clone();
+  }
+
+  // Determine exact left/right X sign in character-root (group) space
+  const invGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const lPos = new THREE.Vector3();
+  const rPos = new THREE.Vector3();
+  leftArm.getWorldPosition(lPos).applyMatrix4(invGroup);
+  rightArm.getWorldPosition(rPos).applyMatrix4(invGroup);
+  const leftSign = lPos.x >= rPos.x ? 1 : -1;
+
+  return { group, model, bones, restQuats, leftSign, stance };
+}
+
+function aimBoneToward(bone, childBone, group, targetCharDir) {
+  if (!bone || !childBone || !bone.parent) return;
+  bone.updateMatrixWorld(true);
+  bone.getWorldPosition(_vA);
+  childBone.getWorldPosition(_vB);
+  _vCur.subVectors(_vB, _vA);
+  if (_vCur.lengthSq() < 1e-8) return;
+  _vCur.normalize();
+
+  _vTgt.copy(targetCharDir).normalize().transformDirection(group.matrixWorld).normalize();
+  _qDelta.setFromUnitVectors(_vCur, _vTgt);
+
+  bone.parent.getWorldQuaternion(_qParent);
+  _qParentInv.copy(_qParent).invert();
+
+  // q_new_local = q_parent^-1 * qDelta * q_parent * q_local
+  _qTmp.copy(_qParentInv).multiply(_qDelta).multiply(_qParent).multiply(bone.quaternion);
+  bone.quaternion.copy(_qTmp).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+function applyMeshyPose(rig, mode, elapsed, phase, stateTimer = 0) {
+  if (!rig) return;
+  const { group, model, bones, restQuats, leftSign, stance } = rig;
+  const L = leftSign;
+  const R = -leftSign;
+
+  // 1. Reset to clean bind pose so A-pose keyframes never accumulate
+  for (const [k, b] of Object.entries(bones)) {
+    if (b && restQuats[k]) b.quaternion.copy(restQuats[k]);
+  }
+
+  const breath = Math.sin(elapsed * 2.1 + phase);
+  const sway = Math.sin(elapsed * 1.15 + phase * 1.3);
+
+  // 2. Spine breathing, posture crouch & head life
+  if (bones.spine01) {
+    const leanFwd = (stance === 'boss' || stance === 'raider') ? 0.14 : (stance === 'brawler' ? 0.08 : 0.02);
+    const windupPitch = mode === 'windup' ? -0.18 : (mode === 'strike' ? 0.28 : 0);
+    _eTmp.set(leanFwd + windupPitch + breath * 0.025, sway * 0.03, 0);
+    _qTmp.setFromEuler(_eTmp);
+    bones.spine01.quaternion.multiply(_qTmp);
+  }
+  if (bones.spine02) {
+    _eTmp.set(breath * 0.022, Math.sin(elapsed * 0.9 + phase) * 0.025, 0);
+    _qTmp.setFromEuler(_eTmp);
+    bones.spine02.quaternion.multiply(_qTmp);
+  }
+  if (bones.head) {
+    const headYaw = Math.sin(elapsed * 0.75 + phase) * 0.10;
+    const headPitch = -0.02 + Math.sin(elapsed * 1.5 + phase) * 0.03;
+    _eTmp.set(headPitch, headYaw, 0);
+    _qTmp.setFromEuler(_eTmp);
+    bones.head.quaternion.multiply(_qTmp);
+  }
+
+  model.updateMatrixWorld(true);
+
+  // 3. Role & combat-mode specific arm targets in character-local space (+Y up, +Z forward, L/R horizontal)
+  let lUpper, lFore, rUpper, rFore;
+
+  if (mode === 'windup') {
+    // Menacing overhead weapon windup!
+    if (stance === 'boss') {
+      lUpper = _vA.set(L * 0.42, -0.45, 0.78).clone();
+      lFore  = _vA.set(L * 0.18,  0.15, 0.95).clone();
+      rUpper = _vA.set(R * 0.35,  0.72, 0.58).clone();
+      rFore  = _vA.set(R * 0.15,  0.94, 0.26).clone();
+    } else if (stance === 'raider') {
+      lUpper = _vA.set(L * 0.35, -0.65, 0.66).clone();
+      lFore  = _vA.set(L * 0.12, -0.25, 0.95).clone();
+      rUpper = _vA.set(R * 0.42,  0.55, 0.72).clone();
+      rFore  = _vA.set(R * 0.20,  0.88, 0.42).clone();
+    } else {
+      // Brawler windup
+      lUpper = _vA.set(L * 0.30, -0.50, 0.80).clone();
+      lFore  = _vA.set(L * 0.05,  0.20, 0.96).clone();
+      rUpper = _vA.set(R * 0.48, -0.30, 0.82).clone();
+      rFore  = _vA.set(R * 0.35,  0.35, 0.86).clone();
+    }
+  } else if (mode === 'strike') {
+    // Powerful downward / forward slash follow-through!
+    lUpper = _vA.set(L * 0.35, -0.78, 0.50).clone();
+    lFore  = _vA.set(L * 0.20, -0.55, 0.80).clone();
+    rUpper = _vA.set(R * 0.15, -0.58, 0.80).clone();
+    rFore  = _vA.set(L * 0.28, -0.52, 0.81).clone();
+  } else {
+    // Natural, relaxed or combat-ready IDLE stances — ZERO A-poses!
+    if (stance === 'smith') {
+      // Ed: Left arm comfortably down at side; right arm bent forward holding his blacksmith hammer with gentle forging tap
+      const tap = Math.sin(elapsed * 3.4 + phase) * 0.14;
+      lUpper = new THREE.Vector3(L * 0.15, -0.97, 0.14);
+      lFore  = new THREE.Vector3(L * 0.06, -0.82, 0.56);
+      rUpper = new THREE.Vector3(R * 0.18, -0.88, 0.44);
+      rFore  = new THREE.Vector3(R * 0.06, -0.18 + tap, 0.97);
+    } else if (stance === 'warm') {
+      // Leslie & Charli: Relaxed arms down at sides, forearms gently folded forward
+      const gest = Math.sin(elapsed * 1.7 + phase) * 0.06;
+      lUpper = new THREE.Vector3(L * 0.12, -0.98, 0.12);
+      lFore  = new THREE.Vector3(R * 0.14, -0.76 + gest, 0.62);
+      rUpper = new THREE.Vector3(R * 0.12, -0.98, 0.12);
+      rFore  = new THREE.Vector3(L * 0.14, -0.76 - gest, 0.62);
+    } else if (stance === 'scout') {
+      // Mel: Alert relaxed ranger stance, right hand resting near belt/hip
+      lUpper = new THREE.Vector3(L * 0.14, -0.98, 0.10);
+      lFore  = new THREE.Vector3(L * 0.08, -0.88, 0.46);
+      rUpper = new THREE.Vector3(R * 0.24, -0.94, 0.18);
+      rFore  = new THREE.Vector3(L * 0.18, -0.74, 0.64);
+    } else if (stance === 'brawler') {
+      // Travis: Confident arena fighter ready guard
+      const bob = breath * 0.08;
+      lUpper = new THREE.Vector3(L * 0.24, -0.78, 0.58);
+      lFore  = new THREE.Vector3(R * 0.08,  0.22 + bob, 0.96);
+      rUpper = new THREE.Vector3(R * 0.24, -0.82, 0.52);
+      rFore  = new THREE.Vector3(L * 0.12,  0.14 - bob, 0.98);
+    } else if (stance === 'raider') {
+      // Goblin Raiders: Hunched combat stance, weapon held forward-ready
+      const bob = breath * 0.07;
+      lUpper = new THREE.Vector3(L * 0.26, -0.82, 0.50);
+      lFore  = new THREE.Vector3(L * 0.08, -0.35 + bob, 0.92);
+      rUpper = new THREE.Vector3(R * 0.28, -0.78, 0.55);
+      rFore  = new THREE.Vector3(R * 0.10, -0.15 + bob, 0.98);
+    } else if (stance === 'boss') {
+      // Warden Skarn: Menacing heavy warlord combat guard with flaming greatsword raised ready
+      const heave = breath * 0.08;
+      lUpper = new THREE.Vector3(L * 0.30, -0.74, 0.58);
+      lFore  = new THREE.Vector3(L * 0.05, -0.22 + heave, 0.96);
+      rUpper = new THREE.Vector3(R * 0.32, -0.68, 0.65);
+      rFore  = new THREE.Vector3(R * 0.12,  0.24 + heave, 0.96);
+    } else {
+      // Aaron / default relaxed standing watch — arms comfortably down by sides
+      lUpper = new THREE.Vector3(L * 0.13, -0.98, 0.08);
+      lFore  = new THREE.Vector3(L * 0.08, -0.92, 0.38);
+      rUpper = new THREE.Vector3(R * 0.13, -0.98, 0.08);
+      rFore  = new THREE.Vector3(R * 0.08, -0.92, 0.38);
+    }
+  }
+
+  aimBoneToward(bones.leftArm, bones.leftForeArm, group, lUpper);
+  if (bones.leftHand) aimBoneToward(bones.leftForeArm, bones.leftHand, group, lFore);
+  aimBoneToward(bones.rightArm, bones.rightForeArm, group, rUpper);
+  if (bones.rightHand) aimBoneToward(bones.rightForeArm, bones.rightHand, group, rFore);
+}
+
+// =========================================================================
+// HANDCRAFTED 3D WEAPON & BOSS PROPS ATTACHED TO BONE SOCKETS
+// =========================================================================
+function buildBlacksmithHammer(invSc) {
+  const g = new THREE.Group();
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022 * invSc, 0.026 * invSc, 0.42 * invSc, 8),
+    new THREE.MeshStandardMaterial({ color: 0x5e3c20, roughness: 0.85 })
+  );
+  handle.position.y = 0.16 * invSc;
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09 * invSc, 0.11 * invSc, 0.22 * invSc),
+    new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.35, metalness: 0.86 })
+  );
+  head.position.y = 0.35 * invSc;
+  g.add(handle, head);
+  g.rotation.x = Math.PI * 0.45;
+  return g;
+}
+
+function buildRaiderCleaver(invSc, isCaptain = false) {
+  const g = new THREE.Group();
+  const len = isCaptain ? 1.15 : 0.72;
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.022 * invSc, 0.024 * invSc, 0.26 * invSc, 7),
+    new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.85 })
+  );
+  handle.position.y = 0.08 * invSc;
+  const guard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14 * invSc, 0.03 * invSc, 0.05 * invSc),
+    new THREE.MeshStandardMaterial({ color: 0x32343a, roughness: 0.4, metalness: 0.82 })
+  );
+  guard.position.y = 0.20 * invSc;
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.095 * invSc, len * invSc, 0.022 * invSc),
+    new THREE.MeshStandardMaterial({ color: 0x8e96a0, roughness: 0.32, metalness: 0.85 })
+  );
+  blade.position.y = (0.20 + len * 0.5) * invSc;
+  g.add(handle, guard, blade);
+  g.rotation.x = Math.PI * 0.42;
+  return g;
+}
+
+function buildCinderGreatsword(invSc) {
+  const g = new THREE.Group();
+  const grip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036 * invSc, 0.04 * invSc, 0.42 * invSc, 8),
+    new THREE.MeshStandardMaterial({ color: 0x2c1b12, roughness: 0.85 })
+  );
+  grip.position.y = 0.12 * invSc;
+  const pommel = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.075 * invSc, 0),
+    new THREE.MeshStandardMaterial({ color: 0x402620, emissive: 0xff4508, emissiveIntensity: 0.8, metalness: 0.8, roughness: 0.3 })
+  );
+  pommel.position.y = -0.10 * invSc;
+  const guard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46 * invSc, 0.08 * invSc, 0.11 * invSc),
+    new THREE.MeshStandardMaterial({ color: 0x2a2426, metalness: 0.88, roughness: 0.3 })
+  );
+  guard.position.y = 0.34 * invSc;
+  const blade = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18 * invSc, 1.55 * invSc, 0.038 * invSc),
+    new THREE.MeshStandardMaterial({
+      color: 0x3b2c2a,
+      emissive: 0xff480a,
+      emissiveIntensity: 1.35,
+      metalness: 0.78,
+      roughness: 0.28,
+    })
+  );
+  blade.position.y = 1.14 * invSc;
+  const tip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.11 * invSc, 0.34 * invSc, 4),
+    new THREE.MeshStandardMaterial({
+      color: 0x523024,
+      emissive: 0xff6218,
+      emissiveIntensity: 1.6,
+      metalness: 0.75,
+      roughness: 0.25,
+    })
+  );
+  tip.rotation.y = Math.PI * 0.25;
+  tip.position.y = 2.08 * invSc;
+  g.add(grip, pommel, guard, blade, tip);
+  g.rotation.set(Math.PI * 0.48, 0, -0.25);
+  g.scale.setScalar(1.18);
+  return g;
+}
+
+function outfitWardenSkarn(model, invSc) {
+  // Scorched volcanic iron skin/armor tint with glowing ember accents
+  model.traverse((o) => {
+    if (o.isMesh && o.material) {
+      if (o.material.color) o.material.color.multiply(new THREE.Color(0x523e3c));
+      if (o.material.emissive) {
+        o.material.emissive.setHex(0x4a1204);
+        o.material.emissiveIntensity = 0.45;
+        o.userData.origEmissive = o.material.emissive.clone();
+      }
+      o.material.roughness = 0.55;
+      o.material.metalness = 0.45;
+    }
+  });
+
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: 0x262022,
+    emissive: 0x6a1804,
+    emissiveIntensity: 0.55,
+    metalness: 0.82,
+    roughness: 0.34,
+  });
+
+  // Horned Cinder Crown on Head
+  const head = model.getObjectByName('Head');
+  if (head) {
+    const crown = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.18 * invSc, 0.032 * invSc, 6, 12), armorMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = 0.20 * invSc;
+    crown.add(band);
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055 * invSc, 0.34 * invSc, 6), armorMat);
+      horn.position.set(s * 0.16 * invSc, 0.34 * invSc, 0.03 * invSc);
+      horn.rotation.z = -s * 0.42;
+      crown.add(horn);
+    }
+    head.add(crown);
+  }
+
+  // Spiked Obsidian Pauldrons on Left/Right Shoulders
+  for (const [bName, s] of [['LeftShoulder', 1], ['RightShoulder', -1]]) {
+    const sh = model.getObjectByName(bName);
+    if (!sh) continue;
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.18 * invSc, 8, 6), armorMat);
+    pad.scale.set(1.2, 0.75, 1.1);
+    pad.position.set(0, 0.08 * invSc, 0);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05 * invSc, 0.26 * invSc, 5), armorMat);
+    spike.position.set(0, 0.24 * invSc, 0);
+    spike.rotation.z = s * 0.25;
+    sh.add(pad, spike);
+  }
+
+  // Massive Flaming Cinder Greatsword in RightHand
+  const rHand = model.getObjectByName('RightHand');
+  if (rHand) {
+    rHand.add(buildCinderGreatsword(invSc));
+  }
 }
 
 export class EntityManager {
@@ -118,7 +479,6 @@ export class EntityManager {
     this.scene = scene;
     this.loader = loader;
     this.modelCache = new Map();
-    this.sharedMeshyIdleClip = null;
     this.hero = null;
     this.npcs = [];
     this.enemies = [];
@@ -135,7 +495,7 @@ export class EntityManager {
     return gltf;
   }
 
-  cloneCharacter(gltf, targetHeight, castShadow = true, sharedIdle = null) {
+  cloneCharacter(gltf, targetHeight, castShadow = true, opts = {}) {
     const group = new THREE.Group();
     if (!gltf || !gltf.scene) {
       const fb = new THREE.Mesh(
@@ -157,7 +517,12 @@ export class EntityManager {
     const sc = sz.y > 0.01 ? targetHeight / sz.y : 1;
 
     model.scale.setScalar(sc);
-    model.position.set(-ctr.x * sc, -box.min.y * sc, -ctr.z * sc);
+    if (opts.isWolfVariant) {
+      // Muscular timber-wolf build (wider shoulders/chest than slender fox)
+      model.scale.x *= 1.18;
+      model.scale.z *= 1.06;
+    }
+    model.position.set(-ctr.x * model.scale.x, -box.min.y * sc, -ctr.z * model.scale.z);
     model.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = castShadow;
@@ -166,30 +531,33 @@ export class EntityManager {
         if (o.material) {
           o.material = o.material.clone();
           o.material.envMapIntensity = 0.9;
+          if (opts.isWolfVariant && o.material.color) {
+            // Timberfang dark charcoal/slate-grey wolf pelt tint
+            const wolfTint = opts.isBoss ? 0x3b383d : 0x5c5854;
+            o.material.color.setHex(wolfTint);
+            o.material.roughness = 0.88;
+            if (opts.isBoss && o.material.emissive) {
+              o.material.emissive.setHex(0x281006);
+              o.material.emissiveIntensity = 0.35;
+            }
+          }
           o.userData.origEmissive = o.material.emissive ? o.material.emissive.clone() : new THREE.Color(0x000000);
         }
       }
     });
     group.add(model);
 
-    const hasBones = Boolean(
-      (gltf.animations && gltf.animations.length > 0) ||
-      (sharedIdle && model.getObjectByName('Hips'))
-    );
-    const anim = hasBones ? createAnimController(model, gltf.animations, sharedIdle) : null;
+    const anim = (gltf.animations && gltf.animations.length > 0)
+      ? createAnimController(model, gltf.animations)
+      : null;
     return { group, model, anim, scale: sc };
   }
 
   async initHero(startPos, weaponTier = 0) {
-    const [heroGltf, swordGltf, eddieGltf] = await Promise.all([
+    const [heroGltf, swordGltf] = await Promise.all([
       this.loadCached('../models/male.glb'),
       this.loadCached('../models/militia_longsword.glb'),
-      this.loadCached('../models/eddie.glb'),
     ]);
-
-    if (eddieGltf && eddieGltf.animations) {
-      this.sharedMeshyIdleClip = eddieGltf.animations.find(a => /^idle$/i.test(a.name)) || eddieGltf.animations[0] || null;
-    }
 
     const { group, model, anim, scale } = this.cloneCharacter(heroGltf, 1.84, false);
     const root = new THREE.Group();
@@ -201,6 +569,8 @@ export class EntityManager {
       model.getObjectByName('mixamorigRightHand') ||
       model.getObjectByName('RightHand');
 
+    // FIX 1: militia_longsword.glb has blade tip at min.y and hilt/crossguard/pommel at max.y!
+    // Flip 180° around Z so Ash grips the leather handle cleanly and the steel blade extends outward!
     let swordRoot = new THREE.Group();
     if (swordGltf && swordGltf.scene) {
       const sw = swordGltf.scene.clone(true);
@@ -213,7 +583,10 @@ export class EntityManager {
       const worldLen = 1.18;
       const swScale = (worldLen / Math.max(0.01, sSz.y)) / scale;
       sw.scale.setScalar(swScale);
-      sw.position.set(-sCtr.x * swScale, -(sBox.min.y + sSz.y * 0.16) * swScale, -sCtr.z * swScale);
+      sw.rotation.z = Math.PI;
+      // Leather handle sits at ~91% of sBox.y (between crossguard at ~82% and pommel at 100%)
+      const gripY = sBox.max.y - sSz.y * 0.095;
+      sw.position.set(sCtr.x * swScale, gripY * swScale, -sCtr.z * swScale);
       sw.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;
@@ -288,6 +661,7 @@ export class EntityManager {
     slashArc.rotation.x = -Math.PI / 2;
     slashArc.position.y = 1.15;
     root.add(slashArc);
+
     const heroShadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.58, 12),
       new THREE.MeshBasicMaterial({ color: 0x0e0a06, transparent: true, opacity: 0.40, depthWrite: false })
@@ -358,9 +732,16 @@ export class EntityManager {
     this.npcs = [];
 
     NPCS.forEach((cfg, idx) => {
-      const { group, model, anim } = this.cloneCharacter(gltfs[idx], cfg.height, false, this.sharedMeshyIdleClip);
+      const { group, model, anim, scale } = this.cloneCharacter(gltfs[idx], cfg.height, false);
       const root = new THREE.Group();
       root.add(group);
+
+      const poseRig = initMeshyPoseRig(group, model, cfg.stance || 'relaxed');
+
+      // Give Ed a real 3D Blacksmith Hammer in his RightHand!
+      if (cfg.id === 'ed' && poseRig && poseRig.bones.rightHand) {
+        poseRig.bones.rightHand.add(buildBlacksmithHammer(1 / scale));
+      }
 
       const marker = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.16, 0),
@@ -368,6 +749,7 @@ export class EntityManager {
       );
       marker.position.y = cfg.height + 0.55;
       root.add(marker);
+
       const shadowDisc = new THREE.Mesh(
         new THREE.CircleGeometry(0.55, 12),
         new THREE.MeshBasicMaterial({ color: 0x0e0a06, transparent: true, opacity: 0.36, depthWrite: false })
@@ -376,16 +758,13 @@ export class EntityManager {
       shadowDisc.position.y = 0.03;
       root.add(shadowDisc);
 
-
       const y = getHeight(cfg.x, cfg.z);
       root.position.set(cfg.x, y, cfg.z);
       root.rotation.y = cfg.rotY;
       this.scene.add(root);
 
-      if (anim) {
-        anim.play('idle', { fade: 0 });
-        anim.mixer.update(0.15 + idx * 0.43);
-      }
+      // Apply natural relaxed pose immediately so frame 0 has ZERO A-poses
+      if (poseRig) applyMeshyPose(poseRig, 'idle', 0.2, idx * 1.1);
 
       this.npcs.push({
         ...cfg,
@@ -393,6 +772,7 @@ export class EntityManager {
         group,
         model,
         anim,
+        poseRig,
         marker,
         baseY: y,
         phase: idx * 1.1,
@@ -408,16 +788,22 @@ export class EntityManager {
     for (let i = 0; i < ENEMY_SPAWNS.length; i++) {
       const cfg = ENEMY_SPAWNS[i];
       const gltf = this.modelCache.get(cfg.model);
-      const { group, model, anim } = this.cloneCharacter(gltf, cfg.height, false, this.sharedMeshyIdleClip);
+      const { group, model, anim, scale } = this.cloneCharacter(gltf, cfg.height, false, {
+        isWolfVariant: cfg.isWolfVariant,
+        isBoss: cfg.isBoss,
+      });
       const root = new THREE.Group();
       root.add(group);
 
-      let bossAura = null;
-      if (cfg.id === 'warden_skarn') {
-        // Warm subtle ember glow at his chest/core instead of a floating ring
-        const glowLight = new THREE.PointLight(0xff5a18, 3.6, 12, 1.8);
-        glowLight.position.set(0, 1.5, 0.6);
+      const poseRig = cfg.isWolfVariant ? null : initMeshyPoseRig(group, model, cfg.stance || 'raider');
+
+      if (cfg.isWardenBoss) {
+        outfitWardenSkarn(model, 1 / scale);
+        const glowLight = new THREE.PointLight(0xff5a18, 4.0, 14, 1.7);
+        glowLight.position.set(0, 1.7, 0.7);
         root.add(glowLight);
+      } else if (cfg.type === 'raider' && poseRig && poseRig.bones.rightHand) {
+        poseRig.bones.rightHand.add(buildRaiderCleaver(1 / scale, Boolean(cfg.isBoss)));
       }
 
       const teleRing = new THREE.Mesh(
@@ -428,14 +814,14 @@ export class EntityManager {
       teleRing.position.y = 0.08;
       teleRing.visible = false;
       root.add(teleRing);
+
       const shadowDisc = new THREE.Mesh(
-        new THREE.CircleGeometry(0.55, 12),
-        new THREE.MeshBasicMaterial({ color: 0x0e0a06, transparent: true, opacity: 0.36, depthWrite: false })
+        new THREE.CircleGeometry(cfg.isBoss ? 0.95 : 0.58, 12),
+        new THREE.MeshBasicMaterial({ color: 0x0e0a06, transparent: true, opacity: 0.38, depthWrite: false })
       );
       shadowDisc.rotation.x = -Math.PI / 2;
       shadowDisc.position.y = 0.03;
       root.add(shadowDisc);
-
 
       let hpBarGroup = null, hpBarFill = null;
       if (!cfg.isBoss) {
@@ -459,9 +845,11 @@ export class EntityManager {
       root.position.set(cfg.x, y, cfg.z);
       this.scene.add(root);
 
-      if (anim) {
+      if (cfg.isWolfVariant && anim) {
         anim.play('idle', { fade: 0 });
         anim.mixer.update(0.1 + i * 0.37);
+      } else if (poseRig) {
+        applyMeshyPose(poseRig, 'idle', 0.2, i * 0.9);
       }
 
       const maxHp = Math.round(cfg.hp * diffConfig.enemyHp);
@@ -471,7 +859,7 @@ export class EntityManager {
         group,
         model,
         anim,
-        bossAura,
+        poseRig,
         teleRing,
         hpBarGroup,
         hpBarFill,
@@ -495,15 +883,40 @@ export class EntityManager {
     }
   }
 
+  updateEnemyPose(e, dt, elapsed) {
+    if (e.isWolfVariant) {
+      // Quadruped wolf uses ONLY its native 51-bone quadruped animations (Idle, Walk, Gallop, Attack)
+      if (e.anim) e.anim.mixer.update(dt);
+      return;
+    }
+
+    if (e.poseRig) {
+      if (e.state === 'chase' && e.anim && e.anim.getActiveKey() === 'run') {
+        e.anim.mixer.update(dt);
+      } else if (e.state === 'return' && e.anim && e.anim.getActiveKey() === 'walk') {
+        e.anim.mixer.update(dt);
+      } else {
+        // Idle, Windup, or Strike -> clean bone-driven combat stance (ZERO A-pose!)
+        if (e.anim) e.anim.stopAll();
+        const mode = e.state === 'windup' ? 'windup' : (e.state === 'strike' ? 'strike' : 'idle');
+        applyMeshyPose(e.poseRig, mode, elapsed, e.phase, e.stateTimer);
+      }
+    } else if (e.anim) {
+      e.anim.mixer.update(dt);
+    }
+  }
+
   startTravisSpar(diffConfig) {
     const npc = this.npcs.find((n) => n.id === 'travis');
     if (!npc) return null;
     npc.root.visible = false;
 
     const gltf = this.modelCache.get(npc.model);
-    const { group, model, anim } = this.cloneCharacter(gltf, 2.08, false, this.sharedMeshyIdleClip);
+    const { group, model, anim } = this.cloneCharacter(gltf, 2.08, false);
     const root = new THREE.Group();
     root.add(group);
+
+    const poseRig = initMeshyPoseRig(group, model, 'brawler');
 
     const teleRing = new THREE.Mesh(
       new THREE.RingGeometry(1.9, 2.75, 24),
@@ -518,19 +931,17 @@ export class EntityManager {
     root.position.set(sx, getHeight(sx, sz), sz);
     this.scene.add(root);
 
-    if (anim) {
-      anim.play('idle', { fade: 0 });
-      anim.mixer.update(0.02);
-    }
+    if (poseRig) applyMeshyPose(poseRig, 'idle', 0.1, 0);
 
     const maxHp = Math.round(205 * diffConfig.enemyHp);
     this.sparringTravis = {
       id: 'travis_spar',
       type: 'spar',
+      stance: 'brawler',
       name: 'Travis — Arena Master',
       region: 'outpost',
       isBoss: true,
-      root, group, model, anim, teleRing,
+      root, group, model, anim, poseRig, teleRing,
       homeX: sx, homeZ: sz,
       x: sx, z: sz,
       rotY: -1.45,
@@ -586,7 +997,7 @@ export class EntityManager {
     model.traverse((o) => {
       if (o.isMesh && o.material && o.material.emissive && o.userData.origEmissive) {
         o.material.emissive.copy(o.userData.origEmissive);
-        o.material.emissiveIntensity = 0;
+        o.material.emissiveIntensity = o.userData.origEmissive.getHex() ? 0.45 : 0;
       }
     });
   }
@@ -615,12 +1026,8 @@ export class EntityManager {
         continue;
       }
       const dist = Math.hypot(heroX - n.x, heroZ - n.z);
-      n.root.visible = dist < 35;
+      n.root.visible = dist < 38;
       if (!n.root.visible) continue;
-
-      if (n.anim) n.anim.mixer.update(dt);
-      n.marker.position.y = n.height + 0.55 + Math.sin(elapsed * 2.6 + n.phase) * 0.09;
-      n.marker.rotation.y = elapsed * 1.6;
 
       if (dist < 6.5) {
         const targetRot = Math.atan2(heroX - n.x, heroZ - n.z);
@@ -629,6 +1036,15 @@ export class EntityManager {
         while (diff < -Math.PI) diff += Math.PI * 2;
         n.root.rotation.y += diff * Math.min(1, dt * 6);
       }
+
+      if (n.poseRig) {
+        applyMeshyPose(n.poseRig, 'idle', elapsed, n.phase);
+      } else if (n.anim) {
+        n.anim.mixer.update(dt);
+      }
+
+      n.marker.position.y = n.height + 0.55 + Math.sin(elapsed * 2.6 + n.phase) * 0.09;
+      n.marker.rotation.y = elapsed * 1.6;
     }
   }
 }
