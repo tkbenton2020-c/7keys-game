@@ -14,6 +14,7 @@ import {createHeroWeapon,createSecretProp} from './weapon3d.js'
 import {createHeroGear} from './gear3d.js'
 const baseCount=blocks.length
 import * as T from './vendor/three.module.js'
+import {mergeGeometries} from './vendor/addons/BufferGeometryUtils.js'
 import {GLTFLoader} from './vendor/addons/GLTFLoader.js'
 import {MeshoptDecoder} from './vendor/addons/meshopt_decoder.module.js'
 import {clone} from './vendor/addons/SkeletonUtils.js'
@@ -601,36 +602,224 @@ export async function create(canvas,hero,progress,key='yard',previous){
  part(target,new T.SphereGeometry(.28,12,9),0xd1a15c,0,1.91,0)
  for(let i=0;i<4;i++){let r=.51-i*.12;part(target,new T.CylinderGeometry(r,r,.085,24),i%2?0xc33823:0xffdf99,0,1.16,.15+i*.052).rotation.x=1.57}
  place(target,0,156);if(yard)scene.add(target)
- // Mobile 40: Ed's Blacksmith Forge & Anvil in the Training Yard (solid collider + flickering warm firelight)
- let forgeFlame=null,forgeLight=null
- if(yard){
-  const forge=new T.Group()
-  part(forge,new T.BoxGeometry(2.1,1.05,1.45),0x6b645c,0,.52,0)        // Stone hearth base
-  part(forge,new T.BoxGeometry(1.9,1.25,.42),0x5a544d,0,1.62,-.5)      // Stone chimney back
-  part(forge,new T.BoxGeometry(1.1,.95,.55),0x504a44,0,2.55,-.48)      // Chimney flue
-  const embers=part(forge,new T.BoxGeometry(1.25,.16,.78),0xd84414,0,1.08,.06)
-  embers.material.emissive=new T.Color(0xff5a18);embers.material.emissiveIntensity=1.2
-  forgeFlame=part(forge,new T.ConeGeometry(.28,.62,7),0xffb838,0,1.42,.06)
-  forgeFlame.material.emissive=new T.Color(0xff8c1a);forgeFlame.material.emissiveIntensity=1.4
-  // Iron anvil beside hearth
-  part(forge,new T.CylinderGeometry(.28,.34,.52,8),0x5c3d24,-1.45,.26,.35) // Timber stump
-  part(forge,new T.BoxGeometry(.68,.24,.32),0x3c4148,-1.45,.64,.35)       // Anvil body
-  part(forge,new T.ConeGeometry(.14,.34,6),0x484e56,-1.88,.66,.35).rotation.z=Math.PI/2
-  place(forge,6.2,162.2);scene.add(forge)
-  obstacle(6.2,162.2,2.6,1.9)
-  forgeLight=new T.PointLight(0xff8c36,3.4,13,1.5)
-  place(forgeLight,6.2,162.2,1.85);scene.add(forgeLight)
- }
- // Warm glowing wooden lantern posts along main Training Yard / Pour Farm paths
- const lanternSpots=yard?[[-7.5,152],[8.5,163],[-8.5,103],[18.5,208]]:[[-36,-42],[-44,-55],[-12,86],[-26,-34]]
- const postMat=new T.MeshStandardMaterial({color:0x5a3b22,roughness:.9})
- const glowMat=new T.MeshBasicMaterial({color:0xffe08a})
- for(const [lx,lz] of lanternSpots){
-  const lp=new T.Group()
-  const p1=new T.Mesh(new T.CylinderGeometry(.07,.09,2.5,6),postMat);p1.position.y=1.25;lp.add(p1)
-  const arm=new T.Mesh(new T.BoxGeometry(.55,.07,.07),postMat);arm.position.set(.24,2.42,0);lp.add(arm)
-  const bulb=new T.Mesh(new T.BoxGeometry(.22,.32,.22),glowMat);bulb.position.set(.46,2.22,0);lp.add(bulb)
-  place(lp,lx,lz);scene.add(lp)
+ // Mobile 40d: Ed's Stone-and-Timber Blacksmith Hearth + wrought-iron lanterns (static parts merged by material)
+ let forgeFlame=null,forgeSparks=null,forgeLight=null,forgeEmberMat=null
+ const forgeDummy=new T.Object3D()
+ const forgeFlameDefs=[
+  [0,0,.22,.86,0xffdf6a],[.17,.05,.15,.64,0xff8b24],[-.17,.06,.15,.60,0xff6b14],
+  [.07,-.13,.14,.56,0xff9e32],[-.09,-.12,.13,.50,0xff5910]
+ ]
+ {
+  // geometry bucket helper: collect transformed parts per material, merge to 1 mesh each
+  const buckets=new Map()
+  const put=(key,geo,x=0,y=0,z=0,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>{
+   const g=geo.index?geo.toNonIndexed():geo
+   for(const k of Object.keys(g.attributes))if(!['position','normal','uv'].includes(k))g.deleteAttribute(k)
+   if(!g.attributes.uv)g.setAttribute('uv',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2))
+   g.clearGroups()
+   const m=new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(sx,sy,sz))
+   g.applyMatrix4(m)
+   if(!buckets.has(key))buckets.set(key,[])
+   buckets.get(key).push(g)
+  }
+  const flush=(parent,mats)=>{
+   for(const [key,list] of buckets){
+    const mesh=new T.Mesh(mergeGeometries(list,false),mats[key])
+    parent.add(mesh)
+   }
+   buckets.clear()
+  }
+  // procedural textures
+  const stoneTex=texture(256,(g,n)=>{
+   g.fillStyle='#4a453e';g.fillRect(0,0,n,n)
+   const rows=7,rh=n/rows
+   for(let r=0;r<rows;r++){
+    const off=(r%2)*22
+    let x=-off-10,c=0
+    while(x<n+10){
+     const w=30+((r*37+c*53)%26),h=rh-5
+     const sh=112+((r*19+c*31)%40)
+     const warm=((r+c)%3===0)?8:0
+     g.fillStyle='rgb('+(sh+warm)+','+(sh-4)+','+(sh-12-warm)+')'
+     const y=r*rh+2.5
+     g.beginPath()
+     g.moveTo(x+4,y);g.lineTo(x+w-5,y+1);g.lineTo(x+w-1,y+h*.45);g.lineTo(x+w-4,y+h);g.lineTo(x+3,y+h-1);g.lineTo(x+1,y+h*.4)
+     g.closePath();g.fill()
+     g.fillStyle='rgba(255,244,220,.13)';g.fillRect(x+4,y+2,w*.5,2.2)
+     g.fillStyle='rgba(20,14,10,.22)';g.fillRect(x+3,y+h-3,w-6,2.2)
+     x+=w+4;c++
+    }
+   }
+   for(let i=0;i<900;i++){g.fillStyle=i%2?'rgba(255,255,255,.05)':'rgba(0,0,0,.08)';g.fillRect((i*73)%n,(i*131)%n,1.6,1.6)}
+  })
+  stoneTex.wrapS=stoneTex.wrapT=T.RepeatWrapping
+  const barkTex=texture(128,(g,n)=>{
+   g.fillStyle='#5a3b22';g.fillRect(0,0,n,n)
+   for(let i=0;i<26;i++){
+    const x=i*5+(i%3)
+    g.strokeStyle=i%2?'#3e2714':'#6e4a2c';g.lineWidth=1.4+(i%3)*.6
+    g.beginPath();g.moveTo(x,0)
+    for(let y=0;y<=n;y+=16)g.lineTo(x+Math.sin(y*.09+i)*2.2,y)
+    g.stroke()
+   }
+   g.fillStyle='rgba(20,12,6,.35)';for(let i=0;i<9;i++)g.fillRect((i*29)%n,(i*47)%n,3,9)
+  })
+  barkTex.wrapS=barkTex.wrapT=T.RepeatWrapping
+  const ringsTex=texture(128,(g,n)=>{
+   g.fillStyle='#b98a52';g.fillRect(0,0,n,n)
+   for(let r=n*.5;r>2;r-=5.5){
+    g.strokeStyle=(Math.round(r)%11===0)?'#8a5e30':'#a2753f';g.lineWidth=1.6
+    g.beginPath();g.ellipse(n*.5+2,n*.5-1,r,r*.92,.2,0,Math.PI*2);g.stroke()
+   }
+   g.strokeStyle='#5a3a1c';g.lineWidth=2;g.beginPath();g.moveTo(n*.5,n*.5);g.lineTo(n*.92,n*.2);g.stroke()
+   g.strokeStyle='#6b4526';g.lineWidth=7;g.beginPath();g.arc(n*.5,n*.5,n*.47,0,Math.PI*2);g.stroke()
+  })
+  const woodTex=texture(128,(g,n)=>{
+   g.fillStyle='#7a5230';g.fillRect(0,0,n,n)
+   for(let i=0;i<8;i++){g.fillStyle=i%2?'#6a4527':'#875c36';g.fillRect(i*16,0,15,n)}
+   g.fillStyle='rgba(40,22,10,.45)';for(let i=0;i<8;i++)g.fillRect(i*16+15,0,1.5,n)
+   g.strokeStyle='rgba(50,28,12,.35)';g.lineWidth=1
+   for(let i=0;i<14;i++){g.beginPath();g.moveTo(0,(i*9.3)%n);g.bezierCurveTo(n*.3,(i*9.3)%n+3,n*.7,(i*9.3)%n-3,n,(i*9.3)%n);g.stroke()}
+  })
+  woodTex.wrapS=woodTex.wrapT=T.RepeatWrapping
+  const ironTex=texture(128,(g,n)=>{
+   g.fillStyle='#3b3e43';g.fillRect(0,0,n,n)
+   for(let i=0;i<70;i++){
+    const x=(i*47)%n,y=(i*83)%n
+    g.fillStyle=i%2?'rgba(255,255,255,.07)':'rgba(0,0,0,.2)'
+    g.beginPath();g.ellipse(x,y,7,5,i*.7,0,Math.PI*2);g.fill()
+   }
+  })
+  ironTex.wrapS=ironTex.wrapT=T.RepeatWrapping
+
+  const stoneMat=new T.MeshStandardMaterial({map:stoneTex,roughness:.93,metalness:.03})
+  const sootStoneMat=new T.MeshStandardMaterial({map:stoneTex,color:0x9a918a,roughness:.95,metalness:.02})
+  const sootMat=new T.MeshStandardMaterial({map:stoneTex,color:0x2a2420,roughness:.98})
+  const ironMat=new T.MeshStandardMaterial({map:ironTex,color:0x7d828b,roughness:.5,metalness:.5})
+  const anvilMat=new T.MeshStandardMaterial({color:0x6d727b,roughness:.5,metalness:.35})
+  const barkMat=new T.MeshStandardMaterial({map:barkTex,roughness:.95})
+  const ringsMat=new T.MeshStandardMaterial({map:ringsTex,roughness:.85})
+  const woodMat=new T.MeshStandardMaterial({map:woodTex,roughness:.86})
+  const coalMat=new T.MeshStandardMaterial({color:0x1d1a18,roughness:.7,metalness:.15})
+  forgeEmberMat=new T.MeshStandardMaterial({color:0xff5a14,emissive:0xff3a06,emissiveIntensity:1.9,roughness:.6})
+
+  if(yard){
+   const forge=new T.Group()
+   // Hearth base: mortared fieldstone block with a proud stone lip course
+   put('stone',new T.BoxGeometry(2.1,1.0,1.45),0,.5,0)
+   put('stone',new T.BoxGeometry(2.22,.14,1.57),0,1.0,0)
+   // Front firebox recess: soot-black opening with wedge-stone arch
+   put('soot',new T.BoxGeometry(1.2,.62,.06),0,.58,.73)
+   const archShape=new T.Shape()
+   archShape.moveTo(-.6,0);archShape.lineTo(-.6,.2);archShape.absarc(0,.2,.6,Math.PI,0,true);archShape.lineTo(.6,0);archShape.closePath()
+   put('soot',new T.ShapeGeometry(archShape,10),0,.89,.731)
+   for(let i=0;i<=8;i++){
+    const t=Math.PI*i/8
+    put('stone',new T.BoxGeometry(.17,.2,.1),Math.cos(t)*.7,.89+Math.sin(t)*.43,.75,0,0,t-Math.PI/2)
+   }
+   // Arched fireback wall behind the coals (soot-darkened stone) with recessed soot panel
+   put('sootStone',new T.BoxGeometry(1.95,1.05,.4),0,1.58,-.5)
+   put('sootStone',new T.BoxGeometry(1.95,.62,.4),0,2.41,-.5)
+   // stepped stone shoulders narrowing the breast into the chimney flue
+   put('sootStone',new T.BoxGeometry(1.5,.26,.42),0,2.84,-.5)
+   put('stone',new T.BoxGeometry(2.02,.08,.46),0,2.12,-.5)
+   const sootPanel=new T.Shape()
+   sootPanel.moveTo(-.62,0);sootPanel.lineTo(-.62,.55);sootPanel.absarc(0,.55,.62,Math.PI,0,true);sootPanel.lineTo(.62,0);sootPanel.closePath()
+   put('soot',new T.ShapeGeometry(sootPanel,10),0,1.1,-.295)
+   // Timber posts + beam framing the hood (stone-and-timber)
+   for(const px of [-1.0,1.0])put('wood',new T.BoxGeometry(.14,1.55,.14),px,1.84,.5)
+   put('wood',new T.BoxGeometry(2.2,.15,.16),0,2.66,.5)
+   for(const px of [-1.0,1.0])put('wood',new T.BoxGeometry(.12,.12,.95),px,2.56,-.02)
+   // Dark hammered-iron chimney hood: sloped canopy from the timber beam back up to the flue
+   put('iron',new T.BoxGeometry(1.92,.05,1.02),0,2.5,.02,Math.PI*.2,0,0)
+   for(const sx of [-.95,.95])put('iron',new T.BoxGeometry(.04,.5,.98),sx,2.32,0)
+   put('iron',new T.BoxGeometry(1.96,.07,.07),0,2.2,.5)
+   // Tapered stone chimney flue with dark iron trim band and stone cap
+   put('sootStone',new T.CylinderGeometry(.34,.5,1.05,4),0,3.48,-.5,0,Math.PI/4,0,1.3,1,.85)
+   put('iron',new T.CylinderGeometry(.49,.51,.11,4),0,3.12,-.5,0,Math.PI/4,0,1.3,1,.85)
+   put('stone',new T.BoxGeometry(1.04,.12,.74),0,4.05,-.5)
+   put('soot',new T.BoxGeometry(.6,.03,.42),0,4.115,-.5)
+   // Glowing charcoal & ember bed: glowing coal lumps with dark sculpted coal chunks
+   put('ember',new T.CylinderGeometry(.5,.56,.08,10),0,1.1,.08,0,0,0,1.25,1,.78)
+   const lumps=[[-.34,.02,.1],[.3,.05,.12],[-.1,-.14,.1],[.12,.16,.09],[.38,-.1,.08],[-.4,-.12,.08],[0,.02,.12],[-.2,.16,.08],[.22,-.02,.1]]
+   lumps.forEach(([ex,ez,er],i)=>{
+    put(i%3===2?'coal':'ember',new T.DodecahedronGeometry(er,0),ex,1.15+(i%2)*.02,.08+ez,i*.7,i*1.1,i*.4,1.15,.75,1)
+   })
+   for(const [cx,cz,cr] of [[-.26,.1,.09],[.18,.12,.1],[.02,-.08,.085],[.34,0,.07],[-.08,.2,.07],[-.36,-.06,.07]])
+    put('coal',new T.DodecahedronGeometry(cr,0),cx,1.22,.08+cz,cx*5,cz*7,.3,1.2,.8,1)
+   put('coal',new T.CylinderGeometry(.035,.04,.7,5),-.05,1.25,0,Math.PI/2,0,.5)
+   put('coal',new T.CylinderGeometry(.03,.035,.6,5),.08,1.26,.12,Math.PI/2,0,-.9)
+   // Tree-stump anvil block (bark sides + wood-ring top) holding a sculpted horn anvil
+   const ax=-1.5,az=.42
+   put('bark',new T.CylinderGeometry(.33,.37,.62,12),ax,.31,az)
+   put('rings',new T.CylinderGeometry(.325,.325,.025,16),ax,.63,az)
+   put('bark',new T.CylinderGeometry(.07,.1,.16,6),ax-.3,.1,az+.2,0,0,1.2)
+   const ay=.645,k=1.35
+   const A=(key,geo,dx,dy,dz,rx=0,ry=0,rz=0)=>put(key,geo,ax+dx*k,ay+dy*k,az+dz*k,rx,ry,rz,k,k,k)
+   A('anvil',new T.BoxGeometry(.5,.07,.3),0,.035,0)
+   A('anvil',new T.BoxGeometry(.3,.05,.22),0,.09,0)
+   A('anvil',new T.BoxGeometry(.2,.14,.17),0,.18,0)
+   A('anvil',new T.BoxGeometry(.56,.15,.25),.02,.32,0)
+   A('anvil',new T.BoxGeometry(.12,.1,.2),.2,.29,0)
+   A('anvil',new T.ConeGeometry(.085,.36,8),-.42,.33,0,0,0,Math.PI/2)
+   A('anvil',new T.CylinderGeometry(.09,.1,.05,8),-.27,.33,0,0,0,Math.PI/2)
+   // Blacksmith hammer resting on the anvil face
+   A('wood',new T.CylinderGeometry(.022,.026,.5,6),.1,.42,.02,Math.PI/2,0,.35)
+   A('anvil',new T.BoxGeometry(.09,.1,.2),.02,.445,-.2,0,.35,0)
+   // Quench barrel: oak staves, iron hoops, dark water
+   const bx=-1.32,bz=-.62
+   put('wood',new T.CylinderGeometry(.27,.24,.66,12),bx,.33,bz)
+   put('iron',new T.CylinderGeometry(.282,.278,.05,12),bx,.14,bz)
+   put('iron',new T.CylinderGeometry(.276,.28,.05,12),bx,.54,bz)
+   put('soot',new T.CylinderGeometry(.245,.245,.02,12),bx,.655,bz)
+   flush(forge,{stone:stoneMat,sootStone:sootStoneMat,soot:sootMat,iron:ironMat,anvil:anvilMat,bark:barkMat,rings:ringsMat,wood:woodMat,coal:coalMat,ember:forgeEmberMat})
+   // Multi-tongue animated flames + rising sparks (2 draw calls)
+   forgeFlame=new T.InstancedMesh(new T.ConeGeometry(1,1,6),new T.MeshBasicMaterial({transparent:true,opacity:.92}),forgeFlameDefs.length)
+   forgeFlame.frustumCulled=false
+   forgeFlameDefs.forEach((d,i)=>forgeFlame.setColorAt(i,new T.Color(d[4])))
+   if(forgeFlame.instanceColor)forgeFlame.instanceColor.needsUpdate=true
+   forgeFlame.position.set(0,0,.08)
+   forge.add(forgeFlame)
+   forgeSparks=new T.InstancedMesh(new T.BoxGeometry(.045,.045,.045),new T.MeshBasicMaterial({color:0xffc852}),6)
+   forgeSparks.frustumCulled=false;forgeSparks.position.set(0,0,.08);forge.add(forgeSparks)
+   place(forge,6.2,162.2);scene.add(forge)
+   obstacle(6.2,162.2,2.6,1.9)
+   forgeLight=new T.PointLight(0xff8c36,3.4,13,1.5)
+   place(forgeLight,6.2,162.2,1.85);scene.add(forgeLight)
+  }
+
+  // Warm wrought-iron lanterns on timber posts along main Training Yard / Pour Farm paths (instanced, merged by material)
+  const lanternSpots=yard?[[-7.5,152],[8.5,163],[-8.5,103],[18.5,208]]:[[-36,-42],[-44,-55],[-12,86],[-26,-34]]
+  const postMat=new T.MeshStandardMaterial({map:woodTex,color:0xb08a66,roughness:.9})
+  const lantIronMat=new T.MeshStandardMaterial({map:ironTex,color:0x8a8e96,roughness:.5,metalness:.6})
+  const glowMat=new T.MeshBasicMaterial({color:0xffc766})
+  put('post',new T.CylinderGeometry(.065,.095,2.55,7),0,1.275,0)
+  put('stone',new T.CylinderGeometry(.15,.18,.16,7),0,.08,0)
+  put('post',new T.BoxGeometry(.62,.07,.07),.27,2.46,0)
+  put('post',new T.BoxGeometry(.05,.42,.05),.2,2.27,0,0,0,-Math.PI/4)
+  put('ironL',new T.BoxGeometry(.05,.05,.05),.5,2.42,0)
+  const hx=.5,top=2.36,bot=1.98
+  put('ironL',new T.TorusGeometry(.035,.01,4,8),hx,2.39,0)
+  put('ironL',new T.ConeGeometry(.25,.26,4),hx,top+.13,0,0,Math.PI/4,0)
+  put('ironL',new T.BoxGeometry(.31,.03,.31),hx,top+.005,0)
+  put('ironL',new T.BoxGeometry(.27,.025,.27),hx,top,0)
+  put('ironL',new T.CylinderGeometry(.02,.014,.06,5),hx,top+.28,0)
+  put('glow',new T.BoxGeometry(.19,.3,.19),hx,(top+bot)/2,0)
+  for(const cx of [-.108,.108])for(const cz of [-.108,.108])put('ironL',new T.BoxGeometry(.04,top-bot+.01,.04),hx+cx,(top+bot)/2,cz)
+  put('ironL',new T.BoxGeometry(.31,.045,.31),hx,bot,0)
+  put('ironL',new T.ConeGeometry(.19,.12,4),hx,bot-.08,0,Math.PI,Math.PI/4,0)
+  const lantMats={post:postMat,stone:stoneMat,ironL:lantIronMat,glow:glowMat}
+  const lantDummy=new T.Object3D()
+  for(const [key,list] of buckets){
+   const inst=new T.InstancedMesh(mergeGeometries(list,false),lantMats[key],lanternSpots.length)
+   lanternSpots.forEach(([px,pz],i)=>{
+    lantDummy.position.set(px,height(px,pz),pz);lantDummy.rotation.set(0,0,0);lantDummy.scale.set(1,1,1)
+    lantDummy.updateMatrix();inst.setMatrixAt(i,lantDummy.matrix)
+   })
+   inst.instanceMatrix.needsUpdate=true
+   scene.add(inst)
+  }
+  buckets.clear()
  }
  const torches=[]
  for(let i=0;i<18;i++){
@@ -866,6 +1055,26 @@ export async function create(canvas,hero,progress,key='yard',previous){
   const heat=(n===13?.4:1)*(p.perform&&[7,13].includes(n)?Math.min(1,(1-p.perform.t)*2):1)
   fire.intensity=burn?heat*(115+Math.sin(time*12)*19):0
   torches.forEach((m,i)=>{m.visible=burn;if(!burn)return;let t=(time*1.22+i*.378)%1;place(m,60+Math.sin(i*14)*2.8,-120+Math.cos(i),.5+3*t);m.scale.set(1-t,3*(1-t),1-t).multiplyScalar(heat)})
+  // Mobile 40d: Ed's forge multi-tongue flames, rising sparks, pulsing embers & flickering firelight
+  if(forgeFlame){
+   for(let i=0;i<forgeFlameDefs.length;i++){
+    const [ox,oz,r,h]=forgeFlameDefs[i],ph=i*1.3
+    const sx=r*(.88+.2*Math.sin(time*11.5+ph)),sy=h*(.84+.26*Math.cos(time*14.2+ph*1.4))
+    forgeDummy.position.set(ox,1.2+sy*.5,oz)
+    forgeDummy.rotation.set(0,time*2.1+ph,Math.sin(time*7+ph)*.08);forgeDummy.scale.set(sx,sy,sx)
+    forgeDummy.updateMatrix();forgeFlame.setMatrixAt(i,forgeDummy.matrix)
+   }
+   forgeFlame.instanceMatrix.needsUpdate=true
+   for(let i=0;i<6;i++){
+    const ph=i/6,u=(time*.7+ph)%1
+    forgeDummy.position.set(Math.sin(time*3+ph*9)*.22,1.35+u*1.35,-.12-u*.3+Math.cos(time*2.7+ph*7)*.12)
+    forgeDummy.rotation.set(0,time*4,0);forgeDummy.scale.setScalar(1-u*.75)
+    forgeDummy.updateMatrix();forgeSparks.setMatrixAt(i,forgeDummy.matrix)
+   }
+   forgeSparks.instanceMatrix.needsUpdate=true
+   forgeEmberMat.emissiveIntensity=1.75+Math.sin(time*9)*.3
+  }
+  if(forgeLight)forgeLight.intensity=3.3+Math.sin(time*13)*.45+Math.cos(time*19)*.25
   slash.visible=false
   // Mobile 21: ground helper ring ONLY on Squire difficulty!
   guide.material.color.set(s.track?0x299eff:0xffeb87)
