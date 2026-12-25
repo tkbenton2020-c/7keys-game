@@ -839,36 +839,18 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
  const updateBHPerimeter=await buildPerimeter(scene,'brokenhills')
 
  // Actors: Hero, Mel, Grokthar, Charli, 6 Goblin Raiders
- let activeHeroKey=hero
- let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78,true)
+ // Mobile 40: Ash is always the sole playable hero
+ let lead=actor(sources.male||sources[hero],1.78,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
- const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
- async function setHero(nextKey){
-  if(!nextKey)return
-  activeHeroKey=nextKey
-  let entry=heroCache.get(nextKey)
-  if(!entry){
-   if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
-   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78,true)
-   const g=createHeroGear(a)
-   a.stick=heroWeapon.group
-   scene.add(a.g)
-   entry={actor:a,gear:g}
-   heroCache.set(nextKey,entry)
-  }
-  if(!entry.actor.g.parent)scene.add(entry.actor.g)
-  if(typeof mel!=='undefined')mel.g.visible=(nextKey!=='mel_playable')
-  if(lead!==entry.actor){lead.g.visible=false;lead=entry.actor;heroGear=entry.gear}
-  lead.g.visible=true
- }
+ async function setHero(){lead.g.visible=true}
  createSecretProp(scene,24,534,height(24,534),{yaw:-Math.PI*.5,locked:true})
  const mel=actor(sources.mel_villager,1.72,false)
  const grokthar=actor(sources.grokthar,2.42,false)
  const charli=actor(sources.charli,1.72,false)
  charli.g.visible=false
- mel.g.visible=(activeHeroKey!=='mel_playable');scene.add(lead.g,mel.g,grokthar.g,charli.g)
+ mel.g.visible=false;scene.add(lead.g,grokthar.g,charli.g)
 
  const bow=sources.hunting_bow.scene.clone()
  bow.scale.setScalar(.92/Math.max(1e-3,sources.hunting_bow.size.x,sources.hunting_bow.size.y,sources.hunting_bow.size.z))
@@ -990,7 +972,7 @@ export async function createBrokenHills(canvas,hero,progress,key,previous){
    mel.g.rotation.y=Math.atan2(p.x-melPos.x,p.z-melPos.z)
    bow.position.set(.26,1.15,.22);bow.rotation.set(0,Math.PI/2,Math.PI/2)
   }
-  placeActor(mel,{x:melPos.x,z:melPos.z,vx:0,vz:0,dir:mel.g.rotation.y},dt)
+  /* Mobile 40: Mel stays at Pour Farm Scout Post */
 
   // Alarm bell rope & bell drop animation
   const bellCut=!!(c.bellCut||c.stage>=14)

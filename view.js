@@ -65,6 +65,34 @@ function meadow(yard){
   }
   g.fill()
  }
+ // Mobile 40: rutted wagon tracks + cobbled stone courtyard pads (Training Yard & Pour Farm) + wildflower speckles
+ g.lineWidth=1.15;g.strokeStyle='#7a5a3248'
+ for(let route of routes){
+  for(const off of [-.75,.75]){
+   g.beginPath();route.forEach(([x,z],i)=>i?g.lineTo(x+off,z+off*.5):g.moveTo(x+off,z+off*.5));g.stroke()
+  }
+ }
+ // Warm cobbled stone pad around Training Yard dummy & Ed's forge (0..9, 151..162) and Pour Farm yard (-43..-33, -55..-45)
+ const pads=yard?[{x:2.5,z:156,rx:9.5,rz:7.2}]:[{x:-38,z:-50,rx:8.5,rz:6.8}]
+ for(const pad of pads){
+  g.save();g.translate(pad.x,pad.z)
+  const grd=g.createRadialGradient(0,0,1.2,0,0,pad.rx)
+  grd.addColorStop(0,'#b69e76cc');grd.addColorStop(.72,'#9c856099');grd.addColorStop(1,'#81725400')
+  g.fillStyle=grd;g.beginPath();g.ellipse(0,0,pad.rx,pad.rz,0,0,Math.PI*2);g.fill()
+  for(let i=0;i<95;i++){
+   const ang=rand()*Math.PI*2,rad=Math.sqrt(rand())
+   const sx=Math.cos(ang)*rad*(pad.rx-1.1),sz=Math.sin(ang)*rad*(pad.rz-1.0)
+   g.fillStyle=i%3===0?'#8d806c99':i%3===1?'#a5978288':'#6e645677'
+   g.beginPath();g.ellipse(sx,sz,.45+rand()*.35,.32+rand()*.25,rand()*3,0,Math.PI*2);g.fill()
+  }
+  g.restore()
+ }
+ // Wildflower speckles in meadows
+ for(const [fc,cnt] of [['#fff3a844',520],['#f5c47a3a',360],['#c8d8ff34',240]]){
+  g.fillStyle=fc;g.beginPath()
+  for(let i=0;i<cnt;i++){const x=rand()*480-240,z=rand()*480-240,r=.22+rand()*.16;g.moveTo(x+r,z);g.arc(x,z,r,0,Math.PI*2)}
+  g.fill()
+ }
  if(!yard)paintFarmApproach(g)
  let shore=g.createLinearGradient(-144,0,-129,0);shore.addColorStop(0,'#ebce92');shore.addColorStop(1,'#e4ce9000');g.fillStyle=shore;g.fillRect(-240,-240,111,480)
  for(const b of modelList){
@@ -299,11 +327,11 @@ export async function create(canvas,hero,progress,key='yard',previous){
 
  const renderer=previous||new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
  const scene=new T.Scene(),tools=createTools(scene),camera=new T.PerspectiveCamera(47,1,.15,165)
- const hemi=new T.HemisphereLight(0xfff0d0,0x4f686a,0.92),sun=new T.DirectionalLight(0xffdda6,2.78)
- sun.position.set(-15,21,10);scene.add(sun,hemi)
- scene.background=new T.Color(0xffe0ab);scene.fog=new T.FogExp2(0xffe4bb,.020)
+ const hemi=new T.HemisphereLight(0xfff3d8,0x446057,1.02),sun=new T.DirectionalLight(0xffd796,2.95)
+ sun.position.set(-18,24,14);scene.add(sun,hemi)
+ scene.background=new T.Color(0xf7d8a3);scene.fog=new T.FogExp2(0xf5dbb0,.0175)
  const fire=new T.PointLight(0xff7425,0,15,1.4);place(fire,60,-120,2);scene.add(fire)
- const names=[...new Set([hero,...residents.map(a=>a.model),'timberfang_wolf','goblin_scavenger',...(!yard?['fox']:[]),...models.map(b=>b.name)])]
+ const names=[...new Set(['male',...residents.map(a=>a.model),'timberfang_wolf','goblin_scavenger',...(!yard?['fox']:[]),...models.map(b=>b.name)])]
  let done=0
  await Promise.all(names.map(async name=>{await asset(name);progress(++done,names.length)}))
  const start=yard?48:-240,end=yard?240:144
@@ -537,30 +565,12 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   return a
  }
- let activeHeroKey=hero
- let lead=addActor(await asset(hero),hero==='mel_playable'?1.82:1.94,false,true)
+ // Mobile 40: Ash is always the sole playable hero
+ let lead=addActor(await asset('male'),1.94,false,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
- const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
- async function setHero(nextKey){
-  if(!nextKey)return
-  activeHeroKey=nextKey
-  let entry=heroCache.get(nextKey)
-  if(!entry){
-   const a=addActor(await asset(nextKey),nextKey==='mel_playable'?1.82:1.94,false,true)
-   const g=createHeroGear(a)
-   a.stick=heroWeapon.group
-   entry={actor:a,gear:g}
-   heroCache.set(nextKey,entry)
-  }
-  if(!entry.actor.g.parent)scene.add(entry.actor.g)
-  if(lead!==entry.actor){
-   lead.g.visible=false;lead.shade.visible=false
-   lead=entry.actor;heroGear=entry.gear
-  }
-  lead.g.visible=true;lead.shade.visible=true
- }
+ async function setHero(){lead.g.visible=true;lead.shade.visible=true}
  const gob=await asset('goblin_scavenger')
  const wolfModel=await asset('timberfang_wolf')
  const foes=Array.from({length:3},()=>addActor(gob,1.3,true))
@@ -591,6 +601,37 @@ export async function create(canvas,hero,progress,key='yard',previous){
  part(target,new T.SphereGeometry(.28,12,9),0xd1a15c,0,1.91,0)
  for(let i=0;i<4;i++){let r=.51-i*.12;part(target,new T.CylinderGeometry(r,r,.085,24),i%2?0xc33823:0xffdf99,0,1.16,.15+i*.052).rotation.x=1.57}
  place(target,0,156);if(yard)scene.add(target)
+ // Mobile 40: Ed's Blacksmith Forge & Anvil in the Training Yard (solid collider + flickering warm firelight)
+ let forgeFlame=null,forgeLight=null
+ if(yard){
+  const forge=new T.Group()
+  part(forge,new T.BoxGeometry(2.1,1.05,1.45),0x6b645c,0,.52,0)        // Stone hearth base
+  part(forge,new T.BoxGeometry(1.9,1.25,.42),0x5a544d,0,1.62,-.5)      // Stone chimney back
+  part(forge,new T.BoxGeometry(1.1,.95,.55),0x504a44,0,2.55,-.48)      // Chimney flue
+  const embers=part(forge,new T.BoxGeometry(1.25,.16,.78),0xd84414,0,1.08,.06)
+  embers.material.emissive=new T.Color(0xff5a18);embers.material.emissiveIntensity=1.2
+  forgeFlame=part(forge,new T.ConeGeometry(.28,.62,7),0xffb838,0,1.42,.06)
+  forgeFlame.material.emissive=new T.Color(0xff8c1a);forgeFlame.material.emissiveIntensity=1.4
+  // Iron anvil beside hearth
+  part(forge,new T.CylinderGeometry(.28,.34,.52,8),0x5c3d24,-1.45,.26,.35) // Timber stump
+  part(forge,new T.BoxGeometry(.68,.24,.32),0x3c4148,-1.45,.64,.35)       // Anvil body
+  part(forge,new T.ConeGeometry(.14,.34,6),0x484e56,-1.88,.66,.35).rotation.z=Math.PI/2
+  place(forge,6.2,162.2);scene.add(forge)
+  obstacle(6.2,162.2,2.6,1.9)
+  forgeLight=new T.PointLight(0xff8c36,3.4,13,1.5)
+  place(forgeLight,6.2,162.2,1.85);scene.add(forgeLight)
+ }
+ // Warm glowing wooden lantern posts along main Training Yard / Pour Farm paths
+ const lanternSpots=yard?[[-7.5,152],[8.5,163],[-8.5,103],[18.5,208]]:[[-36,-42],[-44,-55],[-12,86],[-26,-34]]
+ const postMat=new T.MeshStandardMaterial({color:0x5a3b22,roughness:.9})
+ const glowMat=new T.MeshBasicMaterial({color:0xffe08a})
+ for(const [lx,lz] of lanternSpots){
+  const lp=new T.Group()
+  const p1=new T.Mesh(new T.CylinderGeometry(.07,.09,2.5,6),postMat);p1.position.y=1.25;lp.add(p1)
+  const arm=new T.Mesh(new T.BoxGeometry(.55,.07,.07),postMat);arm.position.set(.24,2.42,0);lp.add(arm)
+  const bulb=new T.Mesh(new T.BoxGeometry(.22,.32,.22),glowMat);bulb.position.set(.46,2.22,0);lp.add(bulb)
+  place(lp,lx,lz);scene.add(lp)
+ }
  const torches=[]
  for(let i=0;i<18;i++){
   let o=part(scene,new T.IcosahedronGeometry(.32,0),0xff8424,0,0,0);o.material.emissive.setHex(i%3?0xf44c0b:0xffba11);torches.push(o)
@@ -812,7 +853,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    pool.forEach((a,i)=>drawActor(a,group[i],dt,isSquire))
   }
   locals.forEach((a,i)=>{
-   if(residents[i].model==='mel_villager'&&activeHeroKey==='mel_playable'){a.g.visible=false;a.shade.visible=false;return}
+   if(residents[i].model==='mel_villager'&&false){a.g.visible=false;a.shade.visible=false;return}
    const f=residents[i],bird=f.model==='hawk_meshy',hen=f.model==='chicken'
    a.g.visible=dist(f,p)<15;a.shade.visible=a.g.visible&&!bird
    if(!a.g.visible)return

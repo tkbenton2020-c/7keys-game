@@ -249,7 +249,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const grass=groundTex,dirt=dirtTex
 
  // Expanded 84x216m terrain covering z: 234..450
- const terrain=new T.PlaneGeometry(84,216,32,64);terrain.rotateX(-Math.PI/2);terrain.translate(0,0,342)
+ const terrain=new T.PlaneGeometry(84,216,24,46);terrain.rotateX(-Math.PI/2);terrain.translate(0,0,342)
  const attr=terrain.attributes.position
  for(let i=0;i<attr.count;i++)attr.setY(i,height(attr.getX(i),attr.getZ(i)))
  terrain.computeVertexNormals()
@@ -383,7 +383,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  // Trees, boulders, shrubs & ferns along the 200m pass (instanced for minimal draw calls!)
  let seed=733
  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
- for(let i=0;i<260;i++){
+ for(let i=0;i<185;i++){
   const x=rnd()*66-33,z=245+rnd()*192
   if(pathDistance(x,z,mainPath)<4.4||pathDistance(x,z,branch)<3.2)continue
   if(Math.hypot(x-birchX,z-birchZ)<4.5||Math.hypot(x-cartX,z-cartZ)<7.5)continue
@@ -421,33 +421,12 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const updateRoadPerimeter=await buildPerimeter(scene,'hogback')
 
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
- let activeHeroKey=hero
- let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78,true)
+ // Mobile 40: Ash is always the sole playable hero
+ let lead=actor(sources.male||sources[hero],1.78,true)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
- const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
- async function setHero(nextKey){
-  if(!nextKey)return
-  activeHeroKey=nextKey
-  let entry=heroCache.get(nextKey)
-  if(!entry){
-   if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
-   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78,true)
-   const g=createHeroGear(a)
-   a.stick=heroWeapon.group
-   scene.add(a.g)
-   entry={actor:a,gear:g}
-   heroCache.set(nextKey,entry)
-  }
-  if(!entry.actor.g.parent)scene.add(entry.actor.g)
-  if(typeof mel!=='undefined')mel.g.visible=(nextKey!=='mel_playable')
-  if(lead!==entry.actor){
-   lead.g.visible=false
-   lead=entry.actor;heroGear=entry.gear
-  }
-  lead.g.visible=true
- }
+ async function setHero(){lead.g.visible=true}
  createSecretProp(scene,-22,332,height(-22,332),{yaw:Math.PI*.5})
  const mel=actor(sources.mel_villager,1.72,false)
  const guard=actor(sources[other],1.78,false)
@@ -464,7 +443,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
    sp.vx=Math.cos(ang)*spd;sp.vy=2.6+Math.random()*2.8;sp.vz=Math.sin(ang)*spd;sp.t=.58
   }
  }
- mel.g.visible=(activeHeroKey!=='mel_playable');scene.add(lead.g,mel.g,guard.g,ogre.g)
+ mel.g.visible=false;guard.g.visible=false;scene.add(lead.g,ogre.g)
 
  const bow=sources.hunting_bow.scene.clone()
  bow.scale.setScalar(.92/Math.max(1e-3,sources.hunting_bow.size.x,sources.hunting_bow.size.y,sources.hunting_bow.size.z))
@@ -549,7 +528,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
    mel.g.rotation.y=Math.atan2(p.x-melPos.x,p.z-melPos.z)
    bow.position.set(.26,1.15,.22);bow.rotation.set(0,Math.PI/2,Math.PI/2)
   }
-  placeActor(mel,{x:melPos.x,z:melPos.z,vx:0,vz:0,dir:mel.g.rotation.y},dt)
+  /* Mobile 40: Mel stays at Pour Farm Scout Post */
 
   // Visible wheel chock once braced (stage >= 9), snag rope snapped once shot (stage >= 10), wagon settles level!
   wedge.visible=!!(c.wagonBraced||c.stage>=9)
@@ -605,9 +584,9 @@ export async function createRoad(canvas,hero,progress,key,previous){
   }else if(c.travisFight1&&nearBirch){
    ogre.g.visible=true
    ogre.g.scale.setScalar(ogreBaseScale)
-   at(ogre.g,birchX+1.4,birchZ+1.2,.28)
-   ogre.g.rotation.set(Math.PI/2,0,.55)
-   stool.visible=true;at(stool,birchX+.6,birchZ+2.1,.28);stool.rotation.set(.4,.9,1.15)
+   at(ogre.g,birchX+1.2,birchZ+1.1,0)
+   ogre.g.rotation.set(0,Math.atan2(p.x-(birchX+1.2),p.z-(birchZ+1.1)),0)
+   stool.visible=false
   }else if(nearBirch){
    // Genuine crouched hiding stance tucked tightly behind the skinny white birch & low brush
    ogre.g.visible=true

@@ -1,30 +1,21 @@
 export const CHAPTER=22
 export const foxBaitSpot={x:-22.5,z:-42.5}
 export const foxCoverSpot={x:-28.5,z:-47.5}
+export const yardSpawn={x:0,z:160}
+export const farmSpawn={x:-36,z:-45}
 export const roadSpawn={x:0,z:247.5}
 export const brokenHillsSpawn={x:0,z:477.5}
-export const farmSpawn={x:-29.5,z:-40.5}
 
 export const stops1=[
- {x:-26.5,z:-42.2,label:'Repair coop',task:'Help Mel repair the chicken coop slats'},
- {x:-23.5,z:-41.8,label:'Inspect tracks',task:'Inspect the tracks beside the hen run'},
- {x:-22.5,z:-42.5,label:'Lure fox',task:'Find a way to draw the fox out of the eastern hedge'},
- {x:-22.5,z:-42.5,label:'Drive off fox',task:'The fox is at the bait — send it packing without spooking the hens'},
- {x:-27.2,z:-43.5,label:'Talk to Mel',task:'Talk to Mel after chasing off the fox'},
- {x:21,z:213.5,label:'Enter road',task:'Walk through the south gate onto Hogback Road'},
- {x:-2,z:274,label:'Inspect trail',task:'Follow the overturned caravan crates and goblin tracks'},
- {x:2.4,z:309.2,label:'Inspect birch',task:'Check who is “hiding” behind the skinny white birch'},
- {x:-6.5,z:356,label:'Inspect wagon',task:'Check the hanging caravan wagon on the ravine rim'},
- {x:-6.5,z:356,label:'Free rope',task:'Rear wheel is chocked — sever the high snag rope on the oak'},
- {x:-9.2,z:359.4,label:'Free warrior',task:'Untie the rescued caravan warrior'},
- {x:9,z:400,label:'Dig cache',task:'Recover the buried caravan cache by the split rock'},
- {x:12,z:438,label:'Broken Hills',task:'Walk through the south stone gate into Broken Hills'},
- {x:-2,z:506,label:'Inspect camp',task:'Scout Grokthar’s Goblin Raid Camp & the watchtower alarm bell'},
- {x:0,z:544,label:'Fight Grokthar',task:'Defeat Grokthar, Goblin Raider and clear the raid camp'},
- {x:10.5,z:556,label:'Take ledgers',task:'Recover the timber ledgers stolen from Charli’s Sawmill Gatehouse'},
- {x:-6.2,z:594,label:'Talk to Charli',task:'Return the stolen timber ledgers to Charli at her Sawmill Gatehouse'},
- {x:4,z:614,label:'Read gate',task:'Inspect the Sawmill Creek road gate south of the camp'},
- {x:4,z:614,label:'Sawmill gate',task:'Chapter 1 Part 1 complete · Explore all four zones freely'}
+ {x:4.5,z:161.2,zone:'yard',label:'Talk to Ed',task:'Talk to Ed at the Training Yard forge for your starter blade & shield'},
+ {x:3.0,z:158.0,zone:'yard',label:'Test gear',task:'Smash a practice crate or hit the dummy, then head north to Pour Farm'},
+ {x:-43.2,z:-48.2,zone:'farm',label:'Meet Mel & Leslie',task:'Walk through the North Gate to Pour Farm and talk to Leslie & Mel'},
+ {x:-19.0,z:-28.0,zone:'farm',label:'Clear raiders',task:'Defeat 2 raiders threatening Pour Farm'},
+ {x:21.0,z:213.5,zone:'yard',label:'Hogback Road',task:'Claim Mel’s bounty or head south through the Stone Gate onto Hogback Road'},
+ {x:3.2,z:310.8,zone:'hogback',label:'Spar Travis',task:'Fight up Hogback Road and spar with Travis at the birch overlook'},
+ {x:12.0,z:438.0,zone:'hogback',label:'Broken Hills',task:'Push through the South Stone Gate into Broken Hills'},
+ {x:0.0,z:544.0,zone:'brokenhills',label:'Defeat Grokthar',task:'Visit Charli at the Sawmill Gatehouse, then defeat Grokthar at his Raid Camp'},
+ {x:-7.55,z:595.45,zone:'brokenhills',label:'Valley Key',task:'Valley Key reclaimed! Explore freely, hunt bounties, or rematch bosses'}
 ]
 
 export const inChapter=s=>s?.step===CHAPTER
@@ -35,68 +26,89 @@ export const inRoadZone=s=>hogback(s)||brokenHills(s)
 export const chapterGoal=s=>{
  const c=s?.chapter1
  if(!c)return stops1[0]
- if(c.zone==='farm'&&c.stage>=6&&c.stage<13)return {x:21,z:213.5,label:'Return to road',task:'Walk through the south gate back onto Hogback Road'}
- if(c.zone==='farm'&&c.stage>=13)return {x:21,z:213.5,label:'Return to road',task:'Head south through Hogback Road toward Broken Hills'}
- if(c.zone==='hogback'&&c.stage>=13)return {x:12,z:438,label:'Broken Hills',task:'Walk through the south gate into Broken Hills'}
- if(c.stage===3&&c.foxAtBait)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Drive off fox',task:'The fox is at the bait — choose how to drive it off!'}
- if(c.stage===3&&c.foxCreeping)return {x:foxBaitSpot.x,z:foxBaitSpot.z,label:'Watch fox',task:'Hold steady — the fox is creeping out to the bait…'}
- if(c.stage===7&&!c.travisFight1){
-  if(c.travisBrawl)return {x:3.2,z:310.8,label:'Brawl',task:'Dodge Travis’s windup and counter-strike!'}
-  return {x:2.4,z:309.2,label:'Inspect birch',task:'See who is “hiding” behind the skinny birch'}
+ const st=Math.max(0,Math.min(stops1.length-1,c.stage??0))
+ if(st===2&&c.zone==='yard')return {x:-10,z:97,label:'Pour Farm Gate',task:'Walk through the North Gate to Pour Farm and meet Leslie & Mel'}
+ if(st===3){
+  const kills=(s.cleared||[]).filter(id=>id<13).length
+  return {x:-19,z:-28,label:'Clear raiders',task:'Defeat 2 raiders threatening Pour Farm ('+Math.min(2,kills)+'/2)'}
  }
- if(c.stage===9&&c.active==='mel')return {x:-6.5,z:356,label:'Mel: Bow Shot',task:'Loose Mel’s arrow to cut the high snag rope!'}
- if(c.stage===13&&c.active==='mel'&&c.bellAim)return {x:-2,z:506,label:'Mel: Bow Shot',task:'Loose Mel’s arrow to cut the watchtower alarm bell rope!'}
- return stops1[Math.min(stops1.length-1,c.stage??0)]
+ if(st===4&&c.zone==='farm')return {x:-10,z:94,label:'Head South',task:'Claim Mel’s bounty, then head south through the Training Yard to Hogback Road'}
+ if(st===5&&c.zone!=='hogback')return {x:21,z:213.5,label:'Hogback Road',task:'Pass through the South Stone Gate onto Hogback Road'}
+ if(st===5&&c.travisBrawl&&!c.travisFight1)return {x:3.2,z:310.8,label:'Spar Travis',task:'Dodge Travis’s heavy swing and counter-strike!'}
+ if(st===6&&c.zone!=='hogback')return {x:21,z:213.5,label:'Broken Hills',task:'Head south through Hogback Road into Broken Hills'}
+ if(st===7&&c.zone!=='brokenhills')return {x:12,z:438,label:'Broken Hills',task:'Enter Broken Hills to gear up with Charli and defeat Grokthar'}
+ return stops1[st]
 }
 
 export function migrate(s){
- if(!inChapter(s))return false
- if(!s.chapter1||!Number.isInteger(s.chapter1.stage)){
-  s.chapter1={stage:0,zone:'farm',mel:false,foxDone:false,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate'],bhSeen:['bhGate'],roadEntered:false,bhEntered:false,m25:true}
-  s.pos={...farmSpawn};s.track=null;return true
+ // Single-hero migration: Ash is always the sole playable hero
+ s.hero='male'
+ s.mainHero='male'
+ s.activeHero='ash'
+ if(!s.name||s.name==='Mel')s.name='Ash'
+ s.mainName=s.name
+ s.owned??=['stick']
+ s.bought??=[]
+ s.cleared??=[]
+ s.step=CHAPTER
+ const z=s.pos?.z??160
+ const curZone=z>=460?'brokenhills':z>=240?'hogback':z>=96?'yard':'farm'
+ if(!s.chapter1||!s.chapter1.m40){
+  const old=s.chapter1||{}
+  let stage=0
+  if(old.groktharDefeated||old.stage>=15)stage=8
+  else if(curZone==='brokenhills'||old.bhEntered||old.stage>=13)stage=7
+  else if(old.travisFight1||old.stage>=8)stage=6
+  else if(curZone==='hogback'||old.roadEntered||old.stage>=6)stage=5
+  else if(old.foxDone||old.stage>=5)stage=4
+  else if(curZone==='farm')stage=2
+  else stage=0
+  s.chapter1={
+   m40:true,
+   stage,
+   zone:curZone,
+   edKit:stage>=1||!!old.edKit,
+   travisFight1:stage>=6||!!old.travisFight1,
+   travisBrawl:false,
+   groktharDefeated:stage>=8||!!old.groktharDefeated,
+   valleyKey:stage>=8||!!old.valleyKey,
+   roadEntered:stage>=5||!!old.roadEntered,
+   bhEntered:stage>=7||!!old.bhEntered,
+   scouts:old.scouts||[],
+   bhFoes:old.bhFoes||[],
+   bounties:old.bounties||[],
+   seen:old.seen||['gate'],
+   bhSeen:old.bhSeen||['bhGate']
+  }
+  return true
  }
  const c=s.chapter1
- if(!c.m25){
-  if(c.stage>=5)c.foxDone=true
-  if(c.stage>=8&&c.wagonBraced)c.stage=Math.max(c.stage,9)
-  if(c.rescued&&c.stage<11)c.stage=11
-  c.m25=true
- }
- c.stage=Math.max(0,Math.min(stops1.length-1,c.stage))
- c.scouts??=[];c.bhFoes??=[];c.seen??=['gate'];c.bhSeen??=['bhGate']
- if(c.stage>=5)c.foxDone=true
- if(c.stage>=8&&c.travisFight1===undefined)c.travisFight1=true
- if(c.stage>=9&&c.wagonBraced===undefined)c.wagonBraced=true
- if(c.stage>=11)c.rescued=true
- if(s.pos?.z>=460)c.zone='brokenhills'
- else if(s.pos?.z>=240)c.zone='hogback'
- else c.zone='farm'
- c.atFarm=c.zone==='farm'&&c.stage>=6
+ c.stage=Math.max(0,Math.min(stops1.length-1,c.stage??0))
+ c.zone=curZone
+ c.scouts??=[];c.bhFoes??=[];c.bounties??=[];c.seen??=['gate'];c.bhSeen??=['bhGate']
+ if(c.stage>=1)c.edKit=true
+ if(c.stage>=6)c.travisFight1=true
+ if(c.stage>=8){c.groktharDefeated=true;c.valleyKey=true}
  return false
 }
 
 export function advance(s,next){
  const c=s.chapter1
- if(!c||next!==c.stage+1||next>=stops1.length)return false
- if(next===8&&!c.travisFight1)return false
- if(next===9&&!c.wagonBraced)return false
+ if(!c||next<=c.stage||next>=stops1.length)return false
  c.stage=next
- if(next===5){c.mel=true;c.foxDone=true}
- if(next===6){c.roadEntered=true;c.zone='hogback';c.atFarm=false;s.track=null}
- if(next===11){c.rescued=true}
- if(next===12){c.loot=true}
- if(next===13){c.bhEntered=true;c.zone='brokenhills';c.atFarm=false;s.track=null}
- if(next===15){c.groktharDefeated=true}
- if(next===16){c.ledgersRecovered=true}
- if(next===17){c.charliJoined=true;c.ringOfKeys=true}
+ if(next>=1)c.edKit=true
+ if(next>=5)c.roadEntered=true
+ if(next>=6)c.travisFight1=true
+ if(next>=7)c.bhEntered=true
+ if(next>=8){c.groktharDefeated=true;c.valleyKey=true}
  return true
 }
 
 export const roadStops=[
  {id:'gate',name:'Hogback North Gate',x:0,z:247.5},
  {id:'ambush',name:'Ambush Trail',x:-2,z:274},
- {id:'birch',name:'Skinny Birch Bend',x:2.4,z:309.2},
- {id:'cart',name:'Ravine Wagon Ledge',x:-6.5,z:356},
+ {id:'birch',name:'Travis’s Birch Overlook',x:2.4,z:309.2},
+ {id:'cart',name:'Ravine Rim Ledge',x:-6.5,z:356},
  {id:'cache',name:'Split Rock Cache',x:9,z:400},
  {id:'southgate',name:'Broken Hills Gate',x:12,z:436}
 ]

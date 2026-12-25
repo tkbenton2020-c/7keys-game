@@ -15,30 +15,30 @@ export const slots={
 }
 const starter={chest:'plain',feet:'shoes',hand:'stick',pin:'none'}
 export const equipment={
- cap:['Iron cap','+5 maximum health','',s=>s.step>=17],
- pants:['Traveler’s wool pants','+4 maximum health','',s=>s.step>=4],
- gloves:['Work gloves','+5% melee damage','',s=>s.step>=6],
- copperRing:['Copper farm ring','+4 maximum health','',s=>s.broken?.length>=3],
- band:['Iron militia band','+6% melee damage','',s=>s.trails?.yard?.done],
- tollRing:['Old Tollhouse Signet','+12% melee damage · +8 max HP','Unlock the Old Tollhouse Ruin Hollow',s=>s.secrets?.includes('tollhouse')],
- locket:['Sea glass locket','+8 maximum health','',s=>s.solved||s.secrets?.includes('seacove')],
- stick:['Aaron’s practice stick','Standard reach & damage'],
- cudgel:['Goblin cudgel','+45% weapon damage · Heavy stagger','Recover the scavenger’s cudgel',s=>s.step>=17],
- longsword:['Militia longsword','+85% weapon damage · Extended reach','Earned from Militia yard or Hogback rescue',s=>!!(s.longsword||s.chapter1?.rescued||(s.cacheCoins||0)>=12||s.step>=22)],
- tideBlade:['Smuggler’s Tide-Steel Shortblade','+105% weapon damage · Fast +20% crit','Hidden in Pour Farm’s Smuggler’s Sea-Cove',s=>s.secrets?.includes('seacove')],
+ cap:['Iron cap','+5 maximum health','Buy at Ed’s Armory',s=>false],
+ pants:['Traveler’s wool pants','+4 maximum health','Claim Mel’s Pour Farm Bounty',s=>!!s.chapter1?.bounties?.includes('farm')],
+ gloves:['Work gloves','+5% melee damage','Buy at Ed’s Armory',s=>false],
+ copperRing:['Copper farm ring','+4 maximum health','Smash 3 supply crates',s=>s.broken?.length>=3],
+ band:['Iron militia band','+6% melee damage','Claim Mel’s Hogback Bounty',s=>!!s.chapter1?.bounties?.includes('hogback')],
+ tollRing:['Old Tollhouse Signet','+12% melee damage · +8 max HP','Buy at Charli’s Gatehouse or find Tollhouse Vault',s=>!!s.secrets?.includes('tollhouse')],
+ locket:['Sea glass locket','+8 maximum health','Claim Mel’s Sea-Cove Alpha Bounty',s=>!!(s.chapter1?.bounties?.includes('alpha')||s.secrets?.includes('seacove'))],
+ stick:['Practice stick','Standard reach & damage'],
+ cudgel:['Ed’s Forged Cudgel','+45% weapon damage · Heavy stagger','Starter weapon from Ed at the Training Yard',s=>!!(s.chapter1?.edKit||s.chapter1?.stage>=1)],
+ longsword:['Militia longsword','+85% weapon damage · Extended reach','Buy at Ed’s Armory or beat Travis on Hogback Road',s=>!!(s.longsword||s.chapter1?.travisFight1)],
+ tideBlade:['Smuggler’s Tide-Steel Shortblade','+105% weapon damage · Fast +20% crit','Buy at Charli’s Gatehouse or find Sea-Cove',s=>!!s.secrets?.includes('seacove')],
  raiderCleaver:['Grokthar’s Raider Cleaver','+125% weapon damage · Brutal stagger','Defeat Grokthar in Broken Hills',s=>!!s.chapter1?.groktharDefeated],
  plain:['Plain clothes','No armor bonus'],
- apron:['Troll-hide work apron','15% less damage taken','Finish the harvest supper',s=>s.step>=6],
- jerkin:['Padded jerkin','25% less damage taken · +10 max HP','Hidden in Hogback’s Split-Rock Hollow',s=>s.secrets?.includes('splitrock')],
+ apron:['Troll-hide work apron','15% less damage taken','Buy at Ed’s Armory',s=>false],
+ jerkin:['Padded jerkin','25% less damage taken · +10 max HP','Buy at Charli’s Gatehouse or find Split-Rock Hollow',s=>!!s.secrets?.includes('splitrock')],
  shoes:['Worn shoes','Standard speed'],
- boots:['Trail boots','+10% walking speed','Pass Aaron’s trial',s=>s.step>=4],
+ boots:['Trail boots','+10% walking speed','Buy at Ed’s Armory',s=>false],
  none:['No badge','No health bonus'],
- watch:['Watch badge','+12 maximum health','Complete The Last Watch',s=>s.trails?.yard?.done],
- grandyShield:['Grandy’s Round Shield','70% block reduction · +6 max HP','Banded oak round shield with forged iron rim & boss'],
- militiaBuckler:['Militia Buckler','65% block reduction · +4% melee','Earned from Militia yard training',s=>s.step>=4||!!s.trails?.yard?.done],
- huntersBow:['Ashwood Shortbow','Left-hand bow grip · +10% crit','Available once Mel joins at Pour Farm',s=>!!(s.chapter1?.mel||s.step>=22)]
+ watch:['Watch badge','+12 maximum health','Complete The Last Watch',s=>!!s.trails?.yard?.done],
+ grandyShield:['Grandy’s Round Shield','70% block reduction · +6 max HP','Buy at Charli’s Gatehouse Vault',s=>false],
+ militiaBuckler:['Militia Buckler','65% block reduction · +4% melee','Starter shield from Ed at the Training Yard',s=>!!(s.chapter1?.edKit||s.chapter1?.stage>=1)],
+ huntersBow:['Ashwood Shortbow','Left-hand bow grip · +10% crit','Claim Mel’s Pour Farm Bounty',s=>!!s.chapter1?.bounties?.includes('farm')]
 }
-export const owned=(s,id)=>!!equipment[id]&&(!equipment[id][3]||equipment[id][3](s))
+export const owned=(s,id)=>!!equipment[id]&&(!equipment[id][3]||!!(s?.owned?.includes(id)||s?.bought?.includes(id))||equipment[id][3](s))
 export function options(s,slot){
  return slots[slot][1].filter(id=>owned(s,id)&&(!Object.values(s.gear).includes(id)||s.gear[slot]===id))
 }

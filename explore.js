@@ -162,8 +162,7 @@ async function loadState(data,opts={}){
  p={...state(),...pos,hp:inChapter(s)&&Number.isFinite(s.chapter1HP)?clamp(s.chapter1HP,1,maxHP()):maxHP()}
  const targetKey=area(p)
  if(!opts.practice&&!practiceMode)save()
- if(!melUnlocked(s)&&s.activeHero==='mel')s.activeHero='ash'
- s.hero=activeHeroKey()
+ s.hero='male';s.mainHero='male';s.activeHero='ash'
  syncPartyUI()
  if(!world||world.key!==targetKey){
   await crossing(targetKey)
@@ -183,48 +182,25 @@ async function loadState(data,opts={}){
 }
 function buildJumpPreset(id){
  const base={
-  name:s?.name||'Travis',hero:s?.hero||'male',mainHero:s?.mainHero||(s?.hero==='mel_playable'?'male':(s?.hero||'male')),mainName:s?.mainName||s?.name||'Ash',activeHero:s?.activeHero||(s?.hero==='mel_playable'?'mel':'ash'),level:s?.level??1,
+  name:s?.name||'Ash',hero:'male',mainHero:'male',mainName:s?.name||'Ash',activeHero:'ash',level:s?.level??1,
   stats:s?.stats?.length===6?[...s.stats]:[4,2,1,4,2,3],
-  raised:!!s?.raised,valley:2,
-  gear:{weapon:'stick'},owned:['stick'],
+  raised:!!s?.raised,valley:2,step:22,day:3,pried:true,cacheCoins:s?.cacheCoins??20,
+  gear:{hand:'cudgel',offhand:'militiaBuckler'},owned:['stick','cudgel','militiaBuckler'],bought:[],
   trails:{yard:{ids:[]},farm:{ids:[]}},clues:[],cleared:[]
  }
- if(id==='yard')return {...base,step:0,day:0,pos:{x:0,z:160},visited:['yard']}
- if(id==='explore-yard')return {...base,step:4,day:0,pos:{x:-10,z:106},visited:['yard']}
- if(id==='explore-farm')return {
-  ...base,step:22,day:3,pried:true,pos:{x:-10,z:86},visited:['yard','farm'],
-  chapter1:{stage:0,zone:'farm',mel:false,foxDone:false,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate'],bhSeen:['bhGate'],roadEntered:false,bhEntered:false,foxCreeping:false,foxAtBait:false,m25:true}
- }
- if(id==='explore-hogback')return {
-  ...base,step:22,day:3,pried:true,pie:true,pos:{x:0,z:247.5},visited:['yard','farm','hogback'],
-  chapter1:{stage:6,zone:'hogback',mel:true,foxDone:true,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate'],bhSeen:['bhGate'],roadEntered:true,bhEntered:false,travisFight1:false,travisBrawl:false,active:null,m25:true}
- }
- if(id==='explore-brokenhills')return {
-  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'apron'},owned:['stick','cudgel','longsword','grandyShield','boots','apron'],
-  pos:{x:0,z:477.5},visited:['yard','farm','hogback','brokenhills'],
-  chapter1:{stage:13,zone:'brokenhills',mel:true,foxDone:true,rescued:true,loot:true,secret:false,scouts:[0,1],bhFoes:[],seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate'],roadEntered:true,bhEntered:true,travisFight1:true,wagonBraced:true,active:null,m25:true}
- }
- if(id==='brokenhills-camp')return {
-  ...base,step:22,day:3,pried:true,pie:true,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'apron'},owned:['stick','cudgel','longsword','grandyShield','boots','apron'],
-  pos:{x:-2,z:506},visited:['yard','farm','hogback','brokenhills'],
-  chapter1:{stage:13,zone:'brokenhills',mel:true,foxDone:true,rescued:true,loot:true,secret:false,scouts:[0,1],bhFoes:[],seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate','overlook'],roadEntered:true,bhEntered:true,travisFight1:true,wagonBraced:true,active:null,m25:true}
- }
- if(id==='coop')return {
-  ...base,step:22,day:3,pried:true,pos:{x:-29.5,z:-40.5},visited:['yard','farm'],
-  chapter1:{stage:0,zone:'farm',mel:false,foxDone:false,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate'],bhSeen:['bhGate'],roadEntered:false,bhEntered:false,foxCreeping:false,foxAtBait:false,m25:true}
- }
- if(id==='birch')return {
-  ...base,step:22,day:3,pried:true,pie:true,pos:{x:1.2,z:304.5},visited:['yard','farm','hogback'],
-  chapter1:{stage:7,zone:'hogback',mel:true,foxDone:true,rescued:false,loot:false,secret:false,scouts:[],bhFoes:[],seen:['gate','ambush'],bhSeen:['bhGate'],roadEntered:true,bhEntered:false,travisFight1:false,travisBrawl:false,active:null,m25:true}
- }
- if(id==='wagon')return {
-  ...base,step:22,day:3,pried:true,pie:true,pos:{x:-4.6,z:353.0},visited:['yard','farm','hogback'],
-  chapter1:{stage:8,zone:'hogback',mel:true,foxDone:true,rescued:false,loot:false,secret:false,scouts:[0],bhFoes:[],seen:['gate','ambush','birch','cart'],bhSeen:['bhGate'],roadEntered:true,bhEntered:false,travisFight1:true,travisBrawl:false,wagonBraced:false,wagonMisses:0,active:null,m25:true}
- }
- return {
-  ...base,step:22,day:3,pried:true,pie:true,pos:{x:8.5,z:403},visited:['yard','farm','hogback'],
-  chapter1:{stage:11,zone:'hogback',mel:true,foxDone:true,rescued:true,loot:false,secret:false,scouts:[0],bhFoes:[],seen:['gate','ambush','birch','cart','cache'],bhSeen:['bhGate'],roadEntered:true,bhEntered:false,travisFight1:true,travisBrawl:false,wagonBraced:true,active:null,m25:true}
- }
+ const mkCh=(stage,zone,extra={})=>({
+  m40:true,stage,zone,edKit:stage>=1,travisFight1:stage>=6,travisBrawl:false,
+  groktharDefeated:stage>=8,valleyKey:stage>=8,roadEntered:stage>=5,bhEntered:stage>=7,
+  scouts:[],bhFoes:[],bounties:[],seen:['gate'],bhSeen:['bhGate'],...extra
+ })
+ if(id==='yard')return {...base,gear:{hand:'stick'},owned:['stick'],pos:{x:0,z:160},visited:['yard'],chapter1:mkCh(0,'yard',{edKit:false})}
+ if(id==='explore-yard')return {...base,pos:{x:1.5,z:159},visited:['yard'],chapter1:mkCh(1,'yard')}
+ if(id==='explore-farm')return {...base,pos:{x:-36,z:-45},visited:['yard','farm'],chapter1:mkCh(2,'farm')}
+ if(id==='explore-hogback')return {...base,gear:{hand:'cudgel',offhand:'militiaBuckler',chest:'apron',feet:'boots'},owned:['stick','cudgel','militiaBuckler','apron','boots'],pos:{x:0,z:247.5},visited:['yard','farm','hogback'],chapter1:mkCh(5,'hogback')}
+ if(id==='birch')return {...base,gear:{hand:'cudgel',offhand:'militiaBuckler',chest:'apron',feet:'boots'},owned:['stick','cudgel','militiaBuckler','apron','boots'],pos:{x:0.8,z:304.2},visited:['yard','farm','hogback'],chapter1:mkCh(5,'hogback',{seen:['gate','ambush']})}
+ if(id==='explore-brokenhills')return {...base,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'apron'},owned:['stick','cudgel','longsword','militiaBuckler','grandyShield','boots','apron'],pos:{x:0,z:477.5},visited:['yard','farm','hogback','brokenhills'],chapter1:mkCh(7,'brokenhills',{seen:['gate','ambush','birch','cart','cache','southgate']})}
+ if(id==='charli-gatehouse')return {...base,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'jerkin'},owned:['stick','cudgel','longsword','militiaBuckler','grandyShield','boots','jerkin'],cacheCoins:45,pos:{x:-6.2,z:594.5},visited:['yard','farm','hogback','brokenhills'],chapter1:mkCh(7,'brokenhills',{seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate','overlook','charli']})}
+ return {...base,gear:{hand:'longsword',offhand:'grandyShield',feet:'boots',chest:'jerkin'},owned:['stick','cudgel','longsword','militiaBuckler','grandyShield','boots','jerkin'],pos:{x:-2,z:532},visited:['yard','farm','hogback','brokenhills'],chapter1:mkCh(7,'brokenhills',{seen:['gate','ambush','birch','cart','cache','southgate'],bhSeen:['bhGate','overlook','camp']})}
 }
 async function jumpToScene(id,label){
  if(loading)return
@@ -235,34 +211,28 @@ async function jumpToScene(id,label){
  const preset=buildJumpPreset(id)
  trialHits=0;spar=wave(60)
  await loadState(preset,{practice:true})
- if(id==='birch'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
- else if(id==='wagon'){rig.yaw=Math.PI*.82;rig.zoom=.9;p.dir=-.6}
- else if(id==='scouts'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=.3}
- else if(id==='coop'){rig.yaw=-Math.PI/2;rig.zoom=.76;p.dir=Math.PI/2}
- else if(id==='explore-yard'){rig.yaw=0;rig.zoom=.62;p.dir=Math.PI}
- else if(id==='explore-farm'){rig.yaw=Math.PI;rig.zoom=.62;p.dir=0}
+ if(id==='birch'){rig.yaw=Math.PI;rig.zoom=.88;p.dir=0}
+ else if(id==='explore-yard'||id==='yard'){rig.yaw=0;rig.zoom=.72;p.dir=Math.PI}
+ else if(id==='explore-farm'){rig.yaw=Math.PI*.85;rig.zoom=.72;p.dir=Math.PI}
  else if(id==='explore-hogback'){rig.yaw=Math.PI;rig.zoom=.85;p.dir=0}
- else if(id==='explore-brokenhills'||id==='brokenhills-camp'){rig.yaw=Math.PI;rig.zoom=.9;p.dir=0}
- else{rig.yaw=0;rig.zoom=.76;p.dir=Math.PI}
- world?.render(p,s,s.step<4?[]:foes(),0,0,bearing())
+ else if(id==='charli-gatehouse'){rig.yaw=Math.PI*.6;rig.zoom=.82;p.dir=-Math.PI/2}
+ else{rig.yaw=Math.PI;rig.zoom=.88;p.dir=0}
+ world?.render(p,s,foes(),0,0,bearing())
  toast('Practice Mode · '+label+' (Main save protected)',2.8)
 }
 function sceneJumpMenu(){
  if(p?.perform)return
- card('Scene Jump · Test only','Testing shortcut: pick any scene or free-roam area to try it right away.','Test only · Jump straight to any scene or free-roam area. Manual save slots stay untouched.',[['Back to pause',pause],['Resume',closeCard]])
+ card('Scene Jump','Jump straight to any zone or encounter to explore or test.','Practice Mode · Your main autosave stays untouched.',[['Back to pause',pause],['Resume',closeCard]])
  const box=$('card');box.classList.add('jumps')
  const list=document.createElement('div');list.className='jump-list'
  const presets=[
-  ['explore-yard','Explore · Militia Grounds (Yard Gate)','Free-roam the fenced Militia Grounds from the north gate to Pour Farm'],
-  ['explore-farm','Explore · Pour Farm (Farm Gate)','Free-roam Pour Farm inside its fences, hedges & cliffs from the south gate'],
-  ['explore-hogback','Explore · Hogback Road (Road Gate)','Free-roam the rebuilt 200m Hogback Road pass from the north gate'],
-  ['explore-brokenhills','Explore · Broken Hills (Camp Gate)','Free-roam Broken Hills from the north stone gate toward Grokthar’s camp'],
-  ['brokenhills-camp','Broken Hills · Grokthar’s Raid Camp','Scout the watchtower alarm bell, fight Grokthar & win Charli’s Ring of Keys'],
-  ['yard','Militia Grounds · Dummy Trial','Yard opening trial with Aaron & combat target'],
-  ['coop','Pour Farm · Fox & Coop Beat','3-beat coop repair, feather tracks & fox bait scene'],
-  ['birch','Hogback Road · Travis behind the Skinny Birch','Replay the birch hiding gag, brawl & wooden stool payoff'],
-  ['wagon','Hogback Road · Hanging Wagon Rescue','Replay inspect, wheel brace & on-scene Call Mel bow shot'],
-  ['scouts','Hogback Road · Goblin Scouts & Broken Hills Gate','Test combat, Dodge/Block & Broken Hills border sign']
+  ['yard','Homestead · Training Yard (Start)','Start with Ash at Ed’s Forge & training dummy'],
+  ['explore-farm','Pour Farm · Leslie & Mel’s Hub','Healer hearth, Mel’s Bounty Board & farm raiders'],
+  ['explore-hogback','Hogback Road · Woodland Ridge','Fight up the trail & smash supply caches'],
+  ['birch','Hogback Road · Spar with Travis','Challenge Travis at the birch overlook'],
+  ['explore-brokenhills','Broken Hills · North Gate','Enter Broken Hills toward Grokthar’s camp'],
+  ['charli-gatehouse','Broken Hills · Charli’s Sawmill Gatehouse','Walkable Gatehouse interior & Vault Trader'],
+  ['brokenhills-camp','Broken Hills · Grokthar’s Raid Camp','Storm the raid camp & reclaim the Valley Key']
  ]
  for(const [id,title,desc] of presets){
   const btn=document.createElement('button');btn.className='jump-btn';btn.dataset.jump=id
@@ -344,7 +314,7 @@ $('newgame').onclick=()=>{
  if(farmVisit)return start({step:5,day:0,name:'Ash',hero:saved?.hero||'female',level:1,stats:[4,2,1,4,2,3],valley:2,pos:{...farmArrival}})
  $('setup').hidden=false;$('title').hidden=true;showStats();$('begin').textContent=saved?'Replace save & enter':'Enter the yard'}
 $('back').onclick=home
-$('begin').onclick=()=>start({step:0,name:$('name').value.trim()||'Ash',hero:$('sex').value,level:$('level').selectedIndex,stats:[...stats]})
+$('begin').onclick=()=>start({step:22,name:$('name').value.trim()||'Ash',hero:'male',mainHero:'male',activeHero:'ash',level:$('level').selectedIndex,stats:[...stats],valley:2,pos:{x:0,z:160},gear:{hand:'stick'},owned:['stick'],bought:[],cacheCoins:5,chapter1:{m40:true,stage:0,zone:'yard',edKit:false,travisFight1:false,travisBrawl:false,groktharDefeated:false,valleyKey:false,roadEntered:false,bhEntered:false,scouts:[],bhFoes:[],bounties:[],seen:['gate'],bhSeen:['bhGate']}})
 $('resume').onclick=()=>start(structuredClone(saved))
 function sound(f=440,length=.14,v=.045,end=f,type='sine'){
  if(muted||!audio)return
@@ -449,17 +419,16 @@ async function start(data){
    $('loadbar').value=0
   }
   // Seamless in-place Hogback Road loading without page reload
-  if(!melUnlocked(data)&&data.activeHero==='mel'){
-   data.activeHero='ash';data.hero=data.mainHero||(data.hero==='mel_playable'?'male':(data.hero||'male'))
-  }
-  const desiredHero=(data.activeHero==='mel'&&melUnlocked(data))?'mel_playable':(data.mainHero||(data.hero==='mel_playable'?'male':(data.hero||'male')))
+  // Mobile 40: Ash is always the sole playable hero
+  data.activeHero='ash';data.hero='male';data.mainHero='male'
+  const desiredHero='male'
   if(!world||loadedHero!==desiredHero||world.key!==key){
    const {create}=await loadGraphics(key)
    const next=await create(canvas,desiredHero,(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
    world?.unload(next.names);world=next
    loadedHero=desiredHero
   }
-  s=data;if(!s.mainHero||s.mainHero==='mel_playable')s.mainHero=(s.hero&&s.hero!=='mel_playable')?s.hero:'male';if(!s.mainName)s.mainName=s.name||'Ash';if(!melUnlocked(s)&&s.activeHero==='mel')s.activeHero='ash';s.hero=activeHeroKey();playing=true;$('cover').hidden=true;$('hud').hidden=false;syncPartyUI()
+  s=data;s.hero='male';s.mainHero='male';s.activeHero='ash';if(!s.mainName)s.mainName=s.name||'Ash';playing=true;$('cover').hidden=true;$('hud').hidden=false;syncPartyUI()
   $('hud').classList.toggle('raised',!!s.raised)
   restore(s);s.clues??=[];s.cleared??=[];wild=packs(s);roadFoes=makeRoadFoes(s);bhFoes=makeBHFoes(s)
   if(!s.visited?.includes("yard")&&s.step>=4)(s.visited??=[]).push("yard")
@@ -509,7 +478,7 @@ function pause(){
 }
 $('compass').onclick=()=>{rig.yaw=0;toast('Facing north',1)}
 $('pause').onclick=pause
-if($('partySwitch'))$('partySwitch').onclick=()=>switchPartyHero()
+/* Mobile 40: single hero Ash */
 $('pack').onclick=journal
 function evidenceNear(){
  return s.step>=4&&evidence.find(q=>dist(q,p)<2.9)
@@ -805,65 +774,140 @@ function compareStripHTML(sel,spare,itemMap){
 }
 
 
-function melUnlocked(saveData=s){
- return !!(saveData&&inChapter(saveData)&&saveData.chapter1?.mel)
-}
-function activeHeroKey(){
- if(!s)return 'male'
- return (s.activeHero==='mel'&&melUnlocked(s))?'mel_playable':(s.mainHero||(s.hero==='mel_playable'?'male':(s.hero||'male')))
-}
-function activeHeroName(){
- if(!s)return 'Ash'
- return (s.activeHero==='mel'&&melUnlocked(s))?'Mel':(s.mainName||s.name||'Ash')
-}
+function melUnlocked(){return false}
+function activeHeroKey(){return 'male'}
+function activeHeroName(){return s?.name||s?.mainName||'Ash'}
 function syncPartyUI(){
  if(!s)return
- const unlocked=melUnlocked(s)
- if(!unlocked&&s.activeHero==='mel'){
-  s.activeHero='ash'
-  s.hero=activeHeroKey()
- }
- const isMel=unlocked&&s.activeHero==='mel'
+ s.hero='male';s.mainHero='male';s.activeHero='ash'
  const who=$('who')
- if(who){
-  who.innerHTML=(isMel?'<img class="hud-portrait" src="art/facemel.webp" alt="Mel">':'')+activeHeroName()
- }
- const btn=$('partySwitch')
- if(btn){
-  btn.hidden=!unlocked
-  btn.disabled=!unlocked
-  btn.textContent=isMel?'Play Ash':'Play Mel'
-  btn.classList.toggle('is-mel',isMel)
-  btn.setAttribute('aria-label',isMel?'Switch active hero to Ash':'Switch active hero to Mel')
- }
+ if(who)who.textContent=activeHeroName()
 }
-let partySwitching=false
-async function switchPartyHero(target){
- if(!s||!playing||partySwitching)return
- const next=target||(s.activeHero==='mel'?'ash':'mel')
- if(next==='mel'&&!melUnlocked(s)){
-  toast('Win Mel’s help at Pour Farm first!',2.5)
-  return
+
+// === Mobile 40: Family NPC Shops (Ed's Armory, Charli's Gatehouse Vault) & Mel's Bounty Board ===
+const ED_STOCK=[
+ {id:'boots',price:8,slot:'feet',desc:'+10% movement speed'},
+ {id:'gloves',price:10,slot:'hands',desc:'+5% melee damage'},
+ {id:'cap',price:10,slot:'head',desc:'+5 max HP'},
+ {id:'apron',price:12,slot:'chest',desc:'15% less damage taken'},
+ {id:'longsword',price:22,slot:'hand',desc:'+85% weapon damage · Extended reach'},
+ {id:'apple',price:3,consumable:true,name:'Orchard Apple',desc:'Restores 25% HP in Bag'},
+ {id:'bandage',price:5,consumable:true,name:'Linen Bandage',desc:'Restores 50% HP in Bag'}
+]
+const CHARLI_STOCK=[
+ {id:'grandyShield',price:25,slot:'offhand',desc:'70% block reduction · +6 max HP'},
+ {id:'jerkin',price:28,slot:'chest',desc:'25% less damage taken · +10 max HP'},
+ {id:'tollRing',price:30,slot:'ring1',desc:'+12% melee · +8 max HP'},
+ {id:'tideBlade',price:38,slot:'hand',desc:'+105% weapon dmg · +20% crit'},
+ {id:'apple',price:3,consumable:true,name:'Orchard Apple',desc:'Restores 25% HP in Bag'},
+ {id:'bandage',price:5,consumable:true,name:'Linen Bandage',desc:'Restores 50% HP in Bag'}
+]
+function openNpcShop(npcName,greeting,stock){
+ const coins=s.cacheCoins||0
+ card(npcName,greeting,'Your Copper: '+coins+' · Owned gear auto-equips when bought.',[['Close',closeCard]])
+ const box=$('card');box.classList.add('jumps')
+ const list=document.createElement('div');list.className='jump-list'
+ for(const item of stock){
+  const already=!item.consumable&&owned(s,item.id)
+  const label=item.consumable?item.name:(equipment[item.id]?.[0]||item.id)
+  const btn=document.createElement('button');btn.className='jump-btn'
+  btn.disabled=already||coins<item.price
+  btn.innerHTML='<strong>'+label+(already?' · Owned':' · '+item.price+' copper')+'</strong><small>'+item.desc+'</small>'
+  btn.onclick=()=>{
+   if((s.cacheCoins||0)<item.price)return toast('Not enough copper!')
+   s.cacheCoins-=item.price
+   if(item.consumable){
+    if(item.id==='apple')s.apples=(s.apples||0)+1
+    else s.bandages=(s.bandages||0)+1
+    sound(640,.16,.05,880);toast('Bought '+label+'!',2)
+   }else{
+    s.bought??=[];if(!s.bought.includes(item.id))s.bought.push(item.id)
+    s.owned??=[];if(!s.owned.includes(item.id))s.owned.push(item.id)
+    wear(s,item.slot,item.id)
+    sound(660,.22,.06,960);toast('Equipped '+label+'!',2.4)
+   }
+   save();openNpcShop(npcName,greeting,stock)
+  }
+  list.append(btn)
  }
- partySwitching=true
- try{
-  if(!s.mainHero||s.mainHero==='mel_playable')s.mainHero=(s.hero&&s.hero!=='mel_playable')?s.hero:'male'
-  if(!s.mainName)s.mainName=s.name||'Ash'
-  s.activeHero=next
-  s.hero=activeHeroKey()
-  syncPartyUI()
-  if(world?.setHero)await world.setHero(s.hero)
-  save()
-  sound(next==='mel'?580:460,.14,.035,next==='mel'?740:600)
-  toast(next==='mel'?'Playing as Mel':'Playing as '+activeHeroName(),2.2)
-  if($('card')?.classList.contains('diablo-bag'))showGear()
- }catch(err){
-  console.warn('[partySwitch]',err)
- }finally{
-  partySwitching=false
- }
+ box.insertBefore(list,box.querySelector('button'))
 }
-window.__7kSwitchHero=switchPartyHero
+function openEdForge(){
+ const c=s.chapter1
+ if(!c.edKit){
+  c.edKit=true
+  s.owned??=['stick']
+  for(const id of ['cudgel','militiaBuckler'])if(!s.owned.includes(id))s.owned.push(id)
+  s.gear.hand='cudgel';s.gear.offhand='militiaBuckler'
+  if(c.stage===0)advance(s,1)
+  save();sound(580,.24,.06,880)
+  return card('Ed','“Good to see you on your feet, Ash. Take this forged cudgel and militia buckler — give that dummy or a practice crate a solid whack, then head north to Pour Farm. Come back whenever you’ve got copper for better steel.”','Received: Ed’s Forged Cudgel + Militia Buckler (auto-equipped) · Copper: '+(s.cacheCoins||0),[['Browse Ed’s Armory',()=>openNpcShop('Ed','“Fresh steel off the anvil. Pick what fits your fight, Ash.”',ED_STOCK)],['Continue',closeCard]])
+ }
+ openNpcShop('Ed','“Forge is hot, Ash. Smash crates and clear raiders for copper — I’ll keep you armed.”',ED_STOCK)
+}
+function openLeslieHearth(){
+ p.hp=maxHP()
+ let gave=''
+ if((s.apples||0)<2){s.apples=2;gave=' · Refilled 2 Orchard Apples'}
+ save();sound(620,.22,.05,860)
+ card('Leslie','“Sit a second and catch your breath, Ash. Hot bread’s on the stove and your wounds are patched up. Mel’s waiting by her Scout Post just west of the yard if you’re ready to hunt raiders.”','Health restored to 100%'+gave,[['Thank Leslie',closeCard]])
+}
+function openMelBounties(){
+ const c=s.chapter1
+ c.bounties??=[]
+ if(c.stage<=2){advance(s,3);save()}
+ const farmKills=(s.cleared||[]).filter(id=>id<13).length
+ const alphaDead=(s.cleared||[]).includes(13)
+ const hogbackDone=!!(c.travisFight1||(c.scouts||[]).length>=2)
+ const grokDone=!!c.groktharDefeated
+ const bounties=[
+  {id:'farm',title:'Pour Farm Raiders ('+Math.min(2,farmKills)+'/2)',ready:farmKills>=2,reward:'+15 copper · Traveler’s Wool Pants · Ashwood Shortbow',claim:()=>{
+   s.cacheCoins=(s.cacheCoins||0)+15;s.owned??=[];for(const id of ['pants','huntersBow'])if(!s.owned.includes(id))s.owned.push(id)
+   if(!s.gear.legs)s.gear.legs='pants';if(c.stage<4)advance(s,4)
+  }},
+  {id:'hogback',title:'Hogback Ridge & Travis Spar',ready:hogbackDone,reward:'+20 copper · Iron Militia Band (+6% melee)',claim:()=>{
+   s.cacheCoins=(s.cacheCoins||0)+20;s.owned??=[];if(!s.owned.includes('band'))s.owned.push('band')
+   if(!s.gear.ring1)s.gear.ring1='band'
+  }},
+  {id:'alpha',title:'Smuggler’s Sea-Cove Timberfang Alpha',ready:alphaDead,reward:'+30 copper · Sea Glass Locket (+8 max HP)',claim:()=>{
+   s.cacheCoins=(s.cacheCoins||0)+30;s.owned??=[];if(!s.owned.includes('locket'))s.owned.push('locket')
+   if(!s.gear.neck)s.gear.neck='locket'
+  }},
+  {id:'grokthar',title:'Grokthar the Ironjaw (Broken Hills)',ready:grokDone,reward:'+50 copper · Champion’s Bounty',claim:()=>{
+   s.cacheCoins=(s.cacheCoins||0)+50
+  }}
+ ]
+ const btns=[['Close',closeCard]]
+ if(c.stage>=8||grokDone){
+  btns.unshift(['Respawn Valley Raiders',()=>{
+   s.cleared=[];c.scouts=[];c.bhFoes=[];wild=packs(s);roadFoes=makeRoadFoes(s);bhFoes=makeBHFoes(s);save()
+   sound(520,.2,.05,760);toast('Raiders respawned across all four zones for hunting!',3);closeCard()
+  }])
+ }
+ card('Mel','“I’ve been tracking every wolf pack and goblin scout in the valley. Clear the raiders around Pour Farm first and I’ll open the South Gate onto Hogback Road.”','Ranger & Bounty Scout · Your Copper: '+(s.cacheCoins||0),btns)
+ const box=$('card');box.classList.add('jumps')
+ const list=document.createElement('div');list.className='jump-list'
+ for(const b of bounties){
+  const claimed=c.bounties.includes(b.id)
+  const btn=document.createElement('button');btn.className='jump-btn'
+  btn.disabled=claimed||!b.ready
+  btn.innerHTML='<strong>'+b.title+(claimed?' · Claimed':b.ready?' · CLAIM REWARD':' · Active')+'</strong><small>'+b.reward+'</small>'
+  btn.onclick=()=>{
+   if(claimed||!b.ready)return
+   c.bounties.push(b.id);b.claim();save();sound(680,.26,.06,1020);toast('Bounty claimed!',2.5);openMelBounties()
+  }
+  list.append(btn)
+ }
+ box.insertBefore(list,box.querySelector('button'))
+}
+function openCharliGatehouse(){
+ const c=s.chapter1
+ p.hp=maxHP();save()
+ const msg=c.groktharDefeated
+  ?'“You actually took down Grokthar and brought back the Valley Key! The Sawmill Gatehouse is yours anytime, Ash — rest up or grab my best vault steel.”'
+  :'“Welcome to my Sawmill Gatehouse, Ash! Grokthar’s raiders are camped just north of here with the Valley Key. Patch up for free, grab some vault gear, and go smash ’em.”'
+ card('Charli',msg,'Health restored to 100% · Copper: '+(s.cacheCoins||0),[['Open Gatehouse Vault',()=>openNpcShop('Charli','“Top-tier vault gear straight from the Sawmill Gatehouse. Spend that copper wisely!”',CHARLI_STOCK)],['Continue',closeCard]])
+}
 function updateAttackTell(list){
  const el=$('attackTell')
  if(!el)return
@@ -1350,26 +1394,11 @@ function enter(n,loading=false){
  if(n===16&&!s.drop)s.drop={x:-109,z:-165}
  save()
  if(n===22){
-  const fresh=migrate(s)
-  const showCh1Intro=()=>{
-   if(fresh||!s.chapter1.started){
-    s.chapter1.started=true;save()
-    card('Chapter 1 · The Bridge That Fell','Morning at the Pour Farm. Mel’s coop still needs its last board. Help her finish it before following the caravan trail.','Prologue complete. Your equipment, coins and quests are retained.',[['Continue',closeCard]])
-   }
-  }
+  migrate(s)
+  s.chapter1.started=true
   syncPartyUI()
   $('hud').hidden=false;$('objective').textContent=task()
-  if(fresh){
-   Object.assign(p,state(),s.pos);rig.yaw=-Math.PI/2;p.dir=Math.PI/2;save()
-   if(world&&world.key!=='farm'){
-    crossing('farm').then(()=>{
-     Object.assign(p,state(),s.pos);rig.yaw=-Math.PI/2;p.dir=Math.PI/2
-     showCh1Intro()
-    })
-    return
-   }
-  }
-  showCh1Intro()
+  save()
   return
  }
  $('objective').textContent=goals[n]
@@ -1487,13 +1516,10 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addE
 window.addEventListener('resize',release)
 $('hud').oncontextmenu=canvas.oncontextmenu=e=>e.preventDefault()
 function attack(){
- if(inChapter(s)&&s.chapter1.active==='mel')return chapterAction()
- if(dist(p,spots[5])<12)return toast('Leslie’s porch · Safe ground')
  if(strike(p,foes())){
   const a=nearby(p),e=near(p,foes())
   if(a&&(!e||dist(p,e)>3.65||e.dummy&&dist(p,e)>2.65))p.dir=Math.atan2(a.x-p.x,a.z-p.z)
   sound(360,.16,.04,60,'triangle')
-  if(!a&&s.step<4&&dist(p,goal())>2.65)toast('Walk closer to the red target.')
  }
 }
 function nearbySecret(){
@@ -1619,17 +1645,13 @@ function action(fromTalk=false){
 }
 function talkTarget(){
  if(brokenHills(s)){
-  const c=s.chapter1
-  if(dist(p,{x:-7.55,z:595.45})<6.4)return {name:'Charli',charliBeat:true}
-  return {name:'Mel',companion:true}
+  if(dist(p,{x:-7.55,z:595.45})<7.0)return {name:'Charli',charliBeat:true}
+  return null
  }
  if(hogback(s)){
-  const c=s.chapter1
-  if(c.stage===7&&!c.travisFight1&&dist(p,{x:3.2,z:310.8})<6.0)return {name:'Travis',roadBeat:true}
-  if((c.stage===8||c.stage===9||c.stage===10)&&dist(p,{x:-8.8,z:358})<6.0)return {name:'Caravan warrior',roadBeat:true}
-  return {name:'Mel',companion:true}
+  if(dist(p,{x:3.2,z:310.8})<6.4)return {name:'Travis',travisBeat:true}
+  return null
  }
- if(storyTalkReady()||chapterTalkBeat())return {name:'Story',story:true}
  const opt=side()
  if(opt&&opt.turnIn)return {name:quests[opt.key].person,opt}
  const sp=speaker()
@@ -1640,30 +1662,22 @@ function talkAction(){
  if(paused()||p.perform)return
  const t=talkTarget()
  if(!t)return toast('Move closer to someone to talk.')
- if(t.charliBeat){
+ if(t.charliBeat)return openCharliGatehouse()
+ if(t.travisBeat){
   const c=s.chapter1
-  if(c.stage===16){chapterAction(true);return}
-  if(c.stage<15)return card('Charli','“Grokthar’s goblins broke right into my Sawmill Gatehouse and hauled off the valley’s timber ledgers! Clear his raid camp up the north road and bring those ledgers back here.”',task())
-  if(c.stage===15)return card('Charli','“Grokthar’s down—good riddance! My gatehouse timber ledgers are still locked in that stolen raid chest east of his campfire. Bring ’em back here to the Sawmill Gatehouse!”',task())
-  return card('Charli','“The Sawmill Gatehouse is open as your hub and our Key Ledger is started. Keep my Ring of Keys close—Sawmill Creek’s sluice padlock won’t open itself, and if you run into that big turd Travis again, tell him I’m telling Grams!”','Charli is in your party · Sawmill Gatehouse hub open · Key Ledger started · Ring of Keys unlocked')
+  if(c.travisBrawl)return toast('Travis is already charging — dodge and strike!')
+  if(!c.travisFight1){
+   return card('Travis','“Hah! Caught me behind the skinny birch, Ash. Nobody passes Hogback Ridge without testing their guard against me. Ready to spar?”','Brawler & Combat Master · Watch his heavy swing, dodge or hold Block, then counter!',[['Spar with Travis',startTravisBrawl],['Not yet',closeCard]])
+  }
+  return card('Travis','“Good footwork last round, Ash. Broken Hills Gate is open down the south road — or step up if you want a rematch!”','Brawler & Combat Master · Repeatable Spar',[['Rematch Travis',startTravisBrawl],['Continue',closeCard]])
  }
- if(t.roadBeat){chapterAction();return}
- if(t.companion){
-  const c=s.chapter1
-  const line=brokenHills(s)?(c.stage===13?'“See that brass bell hanging off the watchtower? One good arrow snaps the rope before they can ring for reinforcements.”':c.stage===14?'“Watch Grokthar’s heavy overhead smash—dodge or hold Block when he rears back!”':'“Charli’s waiting down at her Sawmill Gatehouse on the road to Sawmill Creek. Let’s get those stolen timber ledgers back to her.”'):(c.stage<=7&&!c.travisFight1?'“That’s a very big ogre behind a very skinny birch. Keep your eyes on his swing—dodge or hold Block when he winds up.”':c.stage===8?'“Chock that rear wheel first! If I shoot the snag rope before it’s braced, the whole wagon goes over the rim.”':c.stage===9?'“Rear wheel’s chocked—call me in and I’ll sever that snag rope.”':'“Stay sharp on the road south. Broken Hills is just through the gate.”')
-  return card('Mel',line,task())
- }
- if(t.story){action(true);return}
  if(t.opt){investigate(t.opt);return}
- const person=t.person,n=s.step
- if(person.name==='Leslie')p.hp=maxHP()
- const clue=evidence.find((q,i)=>q.who===person.name&&s.clues.includes(i))
- if(clue&&!s.solved)return card(person.name,clue.line,person.name==='Leslie'?'Health restored · The silent bells':'The silent bells')
- if(person.name==='Leslie'){p.hp=maxHP();return card('Leslie',n<6?'Bread first. You can pay me back by keeping the hens out of my flour.':'Hold still. Your sleeve’s stuck to the burn. There, good as new.','Health restored')}
- if(person.name==='Mel'&&n>=6)return card('Mel',n>=20?'That coop roof won’t nail itself up.':'The hens went quiet just before it happened. Now they won’t go near the well.',task())
- if(person.name==='Ed'&&n>=15)return card('Ed',n>=18?'My father marked the ground past the well. Look for the ash.':'Watch their shovels. Give yourself room to move.',task())
- const words={Aaron:'The target’s the one with the red paint. Get close before you swing.',Mel:'The stone well is west of the house. Look for the road bending toward the shore.',Ed:'See the path by the fence? It runs east to the woodlot and north to the barn.'}
- card(person.name,person.name==='Aaron'&&n>=4?'The farm’s up the north road. Open Tasks for my notes on the three bells.':words[person.name],goals[n])
+ const person=t.person
+ if(person.name==='Ed')return openEdForge()
+ if(person.name==='Leslie')return openLeslieHearth()
+ if(person.name==='Mel')return openMelBounties()
+ if(person.name==='Aaron')return card('Aaron','“Keep your shield up when an enemy winds back, Ash. Hold Dodge/Block to parry and your next swing hits harder — and smash every crate you see for copper.”','Militia Drillmaster · Combat Tip',[['Got it',closeCard]])
+ card(person.name,'“Good hunting out there, Ash.”',task())
 }
 primary.onclick=()=>action()
 talkButton.onclick=talkAction
@@ -1671,7 +1685,7 @@ strikeButton.onpointerdown=e=>{
  if(paused()||p.perform||attackId!==null)return
  e.preventDefault();attackId=e.pointerId
  try{strikeButton.setPointerCapture(attackId)}catch{}
- if(inChapter(s)&&s.chapter1?.active==='mel'&&(s.chapter1.stage===9||(s.chapter1.stage===13&&s.chapter1.bellAim))){chapterAction();return}
+ /* Mobile 40: single-hero Ash melee */
  held=true;attack()
 }
 strikeButton.onclick=e=>{if(e.detail===0&&!paused())attack()}
@@ -1995,253 +2009,26 @@ function startTravisBrawl(){
  roadFoes.push({...state(),x:3.2,z:310.8,id:99,isTravis:true,wolf:false,max,hp:max,wake:true,home:{x:3.2,z:310.8},side:1})
  p.dir=Math.atan2(3.2-p.x,310.8-p.z)
  sound(140,.35,.08,75,'triangle')
- toast('Travis charges out! Watch his windup, evade, and strike back!',4)
-}
-function openFoxBaitCallIn(){
- const c=s.chapter1
- c.foxBaitMisses=c.foxBaitMisses||0
- const showHint=s.level===0?c.foxBaitMisses>=1:c.foxBaitMisses>=2
- const note=showHint?'Hint: A hungry fox follows its nose — ask Leslie for warm kitchen meat scraps to bait the open trail!':'The ginger fox is crouched deep inside the thorny eastern hedge watching the coop. How do you draw it out into the open yard?'
- card('Lure the Fox Out','Draw the fox clear of the thorny hedge so it won’t just slip back at dark.',note,[['Step back',closeCard]])
- const box=$('card');box.classList.add('callin')
- const grid=document.createElement('div');grid.className='callin-grid'
- const choices=[
-  {id:'rush',name:'Charge the bushes',role:'Wave your stick',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Mel',nudge:'“Hold on—rush those brambles and he’ll vanish into the woodlot, then come right back at dark. Draw him out into the open yard first!”'},
-  {id:'ed',name:'Call Ed',role:'Chop the hedge',img:'art/faceed.webp',who:'Ed',nudge:'“Tear down half my windbreak for one scrawny fox? Put something tasty on the trail and let his own nose do the work.”'},
-  {id:'leslie',name:'Call Leslie',role:'Kitchen meat scraps',img:'art/faceleslie.webp',ok:true},
-  {id:'bell',name:'Ring dinner bell',role:'Make a racket',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a5 5 0 0 1 5 5v4l2 2H5l2-2V9a5 5 0 0 1 5-5Zm-2 13a2 2 0 0 0 4 0" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Leslie',nudge:'“Ring that bell and you’ll wake the whole hollow—and spook my laying hens before the fox even pokes his nose out.”'},
- ]
- for(const a of choices){
-  const b=document.createElement('button');b.className='callin-btn'
-  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
-  b.onclick=()=>{
-   if(a.ok){
-    perform('Gather',()=>{
-     c.foxCreeping=true;c.foxCreepAt=Date.now();c.foxAtBait=false
-     nextChapter(3)
-     toast('Leslie’s meat scraps placed! Watch — the fox is creeping out of the hedge!',4)
-    })
-   }else{
-    c.foxBaitMisses=(c.foxBaitMisses||0)+1;save();sound(155,.25,.05,95)
-    card(a.who,a.nudge,c.foxBaitMisses>=2||s.level===0?'Hint: Ask Leslie for warm kitchen meat scraps to draw the fox out by its nose!':'Think about what draws a hungry fox out of cover.',[['Try another approach',openFoxBaitCallIn]])
-   }
-  }
-  grid.append(b)
- }
- box.insertBefore(grid,box.querySelector('button'))
-}
-function openFoxScareCallIn(){
- const c=s.chapter1
- c.foxScareMisses=c.foxScareMisses||0
- const showHint=s.level===0?c.foxScareMisses>=1:c.foxScareMisses>=2
- const note=showHint?'Hint: Call Mel to loose a warning arrow into the dirt beside the fox’s paws!':'The ginger fox is nose-deep in Leslie’s scraps right in the open yard. How do you send it packing for good without hurting it or spooking the hens?'
- card('Drive the Fox Off','Choose how to send the fox clear of the Pour Farm pasture.',note,[['Step back',closeCard]])
- const box=$('card');box.classList.add('callin')
- const grid=document.createElement('div');grid.className='callin-grid'
- const choices=[
-  {id:'stick',name:'Swing your stick',role:'Rush on foot',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 20 4M15 4h5v5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Mel',nudge:'“You’ll never catch a fox on foot with a stick—he’s twice as fast as you! Give me a clear lane and I’ll put a warning arrow in the dirt right by his paws.”'},
-  {id:'dirt',name:'Throw a dirt clod',role:'Toss from here',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="4" fill="#ffd993" opacity=".85"/><path d="M13 11l7-7m-4 0h4v4" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',who:'Ed',nudge:'“A clod of dirt’ll just make him grab the scraps and dart back into the hedge. Needs a sharper snap to send him clear of the pasture.”'},
-  {id:'mel',name:'Call Mel',role:'Warning Arrow',img:'art/facemel.webp',ok:true},
- ]
- for(const a of choices){
-  const b=document.createElement('button');b.className='callin-btn'
-  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
-  b.onclick=()=>{
-   if(a.ok){
-    c.foxScaredAt=Date.now();c.foxCreeping=false;c.foxAtBait=false
-    sound(580,.26,.07,920);nextChapter(4)
-    toast('Mel’s warning arrow thuds into the turf! The fox bolts across the pasture and Mel latches the coop!',4.5)
-   }else{
-    c.foxScareMisses=(c.foxScareMisses||0)+1;save();sound(155,.25,.05,95)
-    card(a.who,a.nudge,c.foxScareMisses>=2||s.level===0?'Hint: Call Mel to fire a warning arrow into the turf beside the fox!':'Check who has the reach to give the fox a real fright.',[['Try another approach',openFoxScareCallIn]])
-   }
-  }
-  grid.append(b)
- }
- box.insertBefore(grid,box.querySelector('button'))
-}
-function openWagonCallIn(){
- const c=s.chapter1
- c.wagonMisses=c.wagonMisses||0
- const showHint=s.level===0?c.wagonMisses>=1:c.wagonMisses>=2
- const note=showHint?'Hint: The wheel is chocked — call on Mel’s Ranger’s Bow to sever the high snag rope!':'The rear wheel is chocked tight against the rim. How do you sever the taut snag rope pinned twenty feet up on that gnarled oak limb?'
- card('Free the Snagged Rope','Choose how to sever the high oak snag rope.',note,[['Step back',closeCard]])
- const box=$('card');box.classList.add('callin')
- const grid=document.createElement('div');grid.className='callin-grid'
- const choices=[
-  {id:'climb',name:'Climb the oak',role:'Try it yourself',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V8M12 8l-5-4M12 11l6-4M8 16l4-2 4 2" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Look at that overhanging limb—it’s slick with sap and rotted half through. You’ll end up in the ravine faster than the wagon.”'},
-  {id:'stone',name:'Throw a stone',role:'Aim for the snag',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="4" fill="#ffd993" opacity=".85"/><path d="M13 11l7-7m-4 0h4v4" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“A river stone won’t even nick hemp that thick—it’ll just rattle the counterweight loose.”'},
-  {id:'pull',name:'Yank the rope',role:'Pull from below',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c4-4 5-10 14-14M15 5h4v4M6 14v5h5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Don’t yank the tail from down here—you’ll jerk the chock right out from under the wheel!”'},
-  {id:'mel',name:'Call Mel',role:'Ranger’s Bow',img:'art/facemel.webp',ok:true},
- ]
- for(const a of choices){
-  const b=document.createElement('button');b.className='callin-btn'+(a.ok?' mel-pick':'')
-  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
-  b.onclick=()=>{
-   if(a.ok){
-    c.active='mel';save();sound(560,.28,.06,860)
-    card('Mel','“Let me take this one. Keep that chock wedged—I’ve got the snag.”','Mel steps up with her Ranger’s Bow aimed at the oak branch. Tap Mel: Bow Shot (or Bow) to loose the arrow!',[['Ready the shot',closeCard]])
-   }else{
-    c.wagonMisses=(c.wagonMisses||0)+1;save();sound(155,.25,.05,95)
-    card('Mel',a.nudge,c.wagonMisses>=2||s.level===0?'Hint: The snag rope is twenty feet up — call on Mel’s Ranger’s Bow!':'Check the clues and try another approach.',[['Try another approach',openWagonCallIn]])
-   }
-  }
-  grid.append(b)
- }
- box.insertBefore(grid,box.querySelector('button'))
-}
-function openBellCallIn(){
- const c=s.chapter1
- c.bellMisses=c.bellMisses||0
- const showHint=s.level===0?c.bellMisses>=1:c.bellMisses>=2
- const note=showHint?'Hint: The brass alarm bell hangs from a single hemp rope — call on Mel’s Ranger’s Bow to sever it silently!':'Grokthar’s raiders have hung a brass alarm bell on the watchtower over the camp gate. How do you silence it before rushing in?'
- card('Watchtower Alarm Bell','Silence the camp’s alarm bell before they call reinforcements.',note,[['Step back',closeCard]])
- const box=$('card');box.classList.add('callin')
- const grid=document.createElement('div');grid.className='callin-grid'
- const choices=[
-  {id:'rush',name:'Rush the gate',role:'Charge straight in',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Charge straight under that watchtower and the lookout will yank that bell before you take three steps. Cut the rope first!”'},
-  {id:'climb',name:'Climb the tower',role:'Scale the timber',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21V3m8 18V3M8 7h8M8 12h8M8 17h8" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Those goblins are staring right at the ladder. You’d be full of spears halfway up.”'},
-  {id:'stone',name:'Throw a stone',role:'Hit the bell',icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="15" r="4" fill="#ffd993" opacity=".85"/><path d="M13 11l7-7m-4 0h4v4" fill="none" stroke="#ffd993" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',nudge:'“Throw a rock at a brass alarm bell? You’ll ring it for them!”'},
-  {id:'mel',name:'Call Mel',role:'Ranger’s Bow',img:'art/facemel.webp',ok:true},
- ]
- for(const a of choices){
-  const b=document.createElement('button');b.className='callin-btn'+(a.ok?' mel-pick':'')
-  b.innerHTML=(a.img?'<img src="'+a.img+'" alt="'+a.name+'">':'<span class="callin-icon">'+a.icon+'</span>')+'<strong>'+a.name+'</strong><small>'+a.role+'</small>'
-  b.onclick=()=>{
-   if(a.ok){
-    c.active='mel';c.bellAim=true;save();sound(560,.28,.06,860)
-    card('Mel','“Let me take this one. One clean arrow and that bell drops into the brush without a sound.”','Mel draws her Ranger’s Bow on the watchtower rope. Tap Mel: Bow Shot (or Bow) to loose the arrow!',[['Ready the shot',closeCard]])
-   }else{
-    c.bellMisses=(c.bellMisses||0)+1;save();sound(155,.25,.05,95)
-    card('Mel',a.nudge,c.bellMisses>=2||s.level===0?'Hint: Call on Mel’s Ranger’s Bow to cut the watchtower bell rope from cover!':'Look at the watchtower rope and try another approach.',[['Try another approach',openBellCallIn]])
-   }
-  }
-  grid.append(b)
- }
- box.insertBefore(grid,box.querySelector('button'))
+ toast('Travis steps up to spar! Dodge or hold Block on his windup, then counter-strike!',4)
 }
 function nextChapter(next){
  if(!advance(s,next))return false
  save();closeCard();sound(470,.28,.045,850);toast(task(),3);return true
 }
 function chapterAction(fromTalk=false){
- const c=s.chapter1,stage=c.stage,g=chapterGoal(s),nearGoal=dist(p,g)<3.4
+ const c=s.chapter1
  const onRoad=hogback(s),inBH=brokenHills(s)
  if(onRoad&&dist(p,sideCache)<2.9&&!c.secret){
   if(roadFoes.find(a=>a.id===2&&a.hp>0))return toast('A Timberfang is guarding the hidden camp. Clear it first.'),true
-  c.secret=true;s.cacheCoins=(s.cacheCoins||0)+7;s.bandages=(s.bandages||0)+2;save()
-  card('The abandoned camp','You find a travel pouch under the cold ashes. Someone fled before dawn.','7 copper · 2 bandages. This does not replace the caravan reward.');return true
+  c.secret=true;s.cacheCoins=(s.cacheCoins||0)+10;s.bandages=(s.bandages||0)+2;save()
+  card('Abandoned Ridge Camp','You find a stashed coin pouch and fresh linen under the cold ashes.','+10 copper · +2 Bandages');return true
  }
- if(onRoad&&stage===9&&c.active==='mel'){
-  c.active=null;c.shotAt=Date.now();nextChapter(10);sound(580,.28,.07,940)
-  toast('Mel’s arrow snaps the high snag rope! The chocked wagon settles safely onto the road.',4.5);return true
- }
- if(inBH&&stage===13&&c.active==='mel'&&c.bellAim){
-  c.active=null;c.bellAim=false;c.bellCut=true;c.bellShotAt=Date.now();nextChapter(14);sound(580,.28,.07,940)
-  toast('Mel’s arrow severs the bell rope! The alarm bell drops silently — storm Grokthar’s camp!',4.5);return true
- }
- if(!nearGoal)return (onRoad||inBH)?(toast('Follow the trail ahead or open Map to see your bearings.'),true):false
- if(!onRoad&&!inBH&&stage===0&&!c.foxDone){
-  return card('Mel','“A fox slipped right under that loose bottom slat last night. Help me nail it tight before it comes back for the laying hens.”','Step 1 of 4 · Repair the loose coop slats.',[['Repair slats',()=>perform('Repair',()=>nextChapter(1))],['Not yet',closeCard]]),true
- }
- if(!onRoad&&!inBH&&stage===1&&!c.foxDone){
-  c.trackMisses=c.trackMisses||0
-  const showHint=s.level===0?c.trackMisses>=1:c.trackMisses>=2
-  const note=showHint?'Hint: Look for the small clawed prints with ginger fur and a hen feather heading east into the bushes!':'Three sets of tracks cross the mud beside the hen run. Which trail belongs to the hen-house thief?'
-  const wrong=(who,line)=>{c.trackMisses=(c.trackMisses||0)+1;save();sound(155,.22,.05,95);card(who,line,c.trackMisses>=2||s.level===0?'Hint: Follow the small clawed prints with ginger fur and a hen feather!':'Look closely at the clues in the mud.',[['Check tracks again',()=>chapterAction()]])}
-  return card('Tracks beside the coop','In the soft mud by the hen run: wide cloven hoofprints heading to the pasture, heavy boot prints toward the barn, and small clawed prints with ginger fur and a hen feather leading east into the thorny hedge.',note,[
-   ['Small clawed prints & ginger fur',()=>nextChapter(2)],
-   ['Wide cloven hoofprints',()=>wrong('Ed','“Those wide hoofprints are just the milk cows heading out to pasture. Look for something smaller—with claws.”')],
-   ['Heavy boot prints',()=>wrong('Mel','“Those are Dad’s muddy barn boots! Check the tiny clawed prints with the ginger fur caught on the slat.”')],
-   ['Leave',closeCard]
-  ]),true
- }
- if(!onRoad&&!inBH&&stage===2&&!c.foxDone){
-  openFoxBaitCallIn();return true
- }
- if(!onRoad&&!inBH&&stage===3&&!c.foxDone){
-  if(!c.foxCreeping){c.foxCreeping=true;c.foxCreepAt=Date.now();save()}
-  if(!c.foxAtBait){toast('Hold steady — the fox is creeping out of the bushes toward Leslie’s scraps…',2.8);return true}
-  openFoxScareCallIn();return true
- }
- if(!onRoad&&!inBH&&stage===4){
-  return card('Mel','“You’re useless with that stick past arm’s length. Good thing I’m coming with my bow.”','Mel joins your party! You can now switch to Play Mel anytime, and use her Ranger’s Bow Call-In skill. Leslie packs a warm pie.',[['Welcome Mel',()=>{
-   s.pie=true;nextChapter(5);syncPartyUI()
-   toast('Mel joined your party — tap Play Mel to switch!',4)
-   card('Mel','“I’ve got the coop latched and Mum’s pie packed. Head south through the Militia Grounds stone gate—Hogback Road is open.”','Walk through the Militia Grounds South Gate to enter Hogback Road.',[
-    ['Ride to the south gate',()=>{
-     closeCard();Object.assign(p,state(),{x:21,z:208});s.pos={x:p.x,z:p.z};save()
-     if(world&&world.key!=='yard')crossing('yard')
-    }],
-    ['Walk the road',closeCard]
-   ])
-  }],['Wait',closeCard]]),true
- }
- if(!onRoad&&!inBH&&stage===5){
-  if(!advance(s,6))return true
-  Object.assign(p,state(),roadSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('hogback');return true
- }
- if(!onRoad&&!inBH&&c.stage>=6){
-  c.zone='hogback';c.atFarm=false
-  Object.assign(p,state(),roadSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('hogback');return true
- }
- if(onRoad&&stage===6){
-  return card('Caravan Ambush Trail','Overturned supply crates litter the dirt road. Deep wagon ruts veer south toward the ravine, flanked by fresh goblin boot prints.','Follow the ambush trail down Hogback Road.',[['Follow the tracks',()=>nextChapter(7)]]),true
- }
- if(onRoad&&stage===7&&!c.travisFight1){
-  if(c.travisBrawl)return toast('Dodge Travis’s windup and strike back!'),true
-  return card('Travis','“RAAAH! Turn around! This is my road! Nobody saw me behind this tree!”','An enormous ogre tries to hide behind a skinny white birch trunk no wider than your wrist. Watch his heavy windup, evade, and counter!',[['Stand your ground',startTravisBrawl],['Step back',closeCard]]),true
- }
- if(onRoad&&stage===8){
-  if(roadFoes.some(a=>a.id===0&&a.hp>0))return toast('Clear the goblin raider at the caravan before working on the wagon.'),true
-  return card('Hanging Caravan Wagon','The smashed caravan wagon teeters on the ravine rim. Its loose rear wheel is rolling back over the drop while a taut snag rope holds the tailgate high on a gnarled oak limb. Inside, the tied-up warrior shouts: “Brace the wheel first!”','Step 1 of 3 · Decide what to do first.',[
-   ['Chock the rear wheel',()=>perform('Repair',()=>{c.wagonBraced=true;c.wagonMisses=0;nextChapter(9);toast('Timber chock wedged under the rear wheel! Now sever the high snag rope.',4.5)})],
-   ['Have Mel shoot the rope now',()=>card('Mel','“Hold on! Look at that rear wheel—if I cut the snag rope before someone wedges a chock under it, the whole wagon slides straight off the ravine rim!”','Brace the rear wheel first, then sever the high snag rope.',[['Back to the wagon',()=>chapterAction()]])],
-   ['Step back',closeCard]
-  ]),true
- }
- if(onRoad&&stage===9){
-  openWagonCallIn();return true
- }
- if(onRoad&&stage===10){
-  return card('Caravan Warrior','“Thought Grokthar’s goblins had left me for the ravines. They hauled the timber ledgers stolen from Charli’s Sawmill Gatehouse straight south through the stone gate into Broken Hills—and buried our coin cache by the split rock down the road.”','The other Human Warrior is freed and joins your roster! The Broken Hills South Gate is now open.',[['Untie the warrior',()=>nextChapter(11)]]),true
- }
- if(onRoad&&stage===11){
-  if(roadFoes.some(a=>a.id===1&&a.hp>0))return toast('Clear the goblin scout before digging up the cache.'),true
-  return perform('Dig',()=>{s.cacheCoins=(s.cacheCoins||0)+12;s.apples=(s.apples||0)+2;nextChapter(12);toast('Caravan cache · 12 copper and 2 apples · Head through the Broken Hills gate!',5)}),true
- }
- if(onRoad&&stage>=12){
-  if(stage===12)advance(s,13)
-  c.zone='brokenhills';c.bhEntered=true;c.atFarm=false
-  Object.assign(p,state(),brokenHillsSpawn);s.pos={x:p.x,z:p.z};save();closeCard();crossing('brokenhills');return true
- }
- if(inBH&&stage===13){
-  openBellCallIn();return true
- }
- if(inBH&&stage===14){
-  toast('Defeat Grokthar, Goblin Raider and his camp raiders!',3.5);return true
- }
- if(inBH&&stage===15){
-  return perform('Open',()=>{
-   s.cacheCoins=(s.cacheCoins||0)+15
-   nextChapter(16)
-   card('Charli’s Stolen Timber Ledgers','Inside Grokthar’s raid chest you recover the timber ledgers stolen from Charli’s Sawmill Gatehouse—proof the Hushed paid Grokthar to hunt for the Leach family box while a Hushed party heads west over Broken Bridge for the first key—plus 15 copper.','Return the timber ledgers to Charli at her Sawmill Gatehouse down the road toward Sawmill Creek.',[['Continue',closeCard]])
-  }),true
- }
- if(inBH&&stage===16){
-  return card('Charli','“You beat Grokthar and brought back my gatehouse timber ledgers? Come inside—I’m reopening the Sawmill Gatehouse as your hub and starting our Key Ledger right now! And if the Hushed are already heading over Broken Bridge, Grams and Grandy need Sawmill Creek’s waterwheel turning fast. Take my Ring of Keys—that sluice-house padlock is on my ledger, and it’ll open the old Tollhouse vault too.”','Charli reopens the Sawmill Gatehouse hub, starts the Key Ledger, and joins your roster! Earned: Charli’s Ring of Keys.',[['Accept Ring of Keys',()=>{nextChapter(17);toast('Earned · Charli’s Ring of Keys!',4.5)}]]),true
- }
- if(inBH&&stage===17){
-  return card('Sawmill Creek Gate','Beyond this stone arch lies Sawmill Creek. A troll dam has stopped Grandy’s waterwheel and choked the mill race with rocks—and the spare gears are locked inside the sluice house.','Chapter 1 Part 1 Complete · Charli’s Ring of Keys is ready for Sawmill Creek!',[['Record the crossing',()=>nextChapter(18)]]),true
- }
- if(inBH&&stage>=18){
-  return card('Sawmill Creek Boundary','Your progress, gear, Charli’s ledgers, and Ring of Keys are saved. Sawmill Creek is the next chapter area — explore Militia Grounds, Pour Farm, Hogback Road, and Broken Hills freely.',task(),[['Keep exploring',closeCard],['Save and title',home]]),true
- }
+ if(talkTarget()){talkAction();return true}
  return false
 }
 function chapterUpdate(dt){
  clock+=dt;cooldown-=dt;if((toastTime-=dt)<=0)$('feedback').textContent=''
- if(held&&s.chapter1.active!=='mel')attack()
+ if(held)attack()
  const onRoad=hogback(s),inBH=brokenHills(s),roadOrBH=onRoad||inBH,c=s.chapter1
  refresh(s,p)
  if(inBH)patrol(bhFoes,p,dt,clock)
@@ -2251,36 +2038,50 @@ function chapterUpdate(dt){
  p.shield=s.gear.offhand==='grandyShield'?.70:s.gear.offhand==='militiaBuckler'?.65:0
  p.meleeBonus=(s.gear.hands==='gloves'?.05:0)+(hasRing('band')?.06:0)+(hasRing('tollRing')?.12:0)+(s.gear.offhand==='militiaBuckler'?.04:0)+(s.secrets?.includes('watchman')?.10:0)
  const pending=p.swing&&!p.hit
- battle(dt,p,direction(),foes(),s.stats,s.level,impact)
+ const activeFoes=world?.key==='yard'?[...foes(),{...state(),x:0,z:156,hp:999,max:999,dummy:true}]:foes()
+ battle(dt,p,direction(),activeFoes,s.stats,s.level,impact)
  updateAttackTell(foes())
  if(pending&&p.hit){
+  if(world?.key==='yard'&&c.stage===1&&dist(p,{x:0,z:156})<2.75){
+   advance(s,2);save();sound(540,.22,.05,820);toast('Nice swing! Head north through the gate to Pour Farm.',3.5)
+  }
   const a=smash(s,p)
   if(a){
    world.burst?.(a);sound(185,.2,.14,32,'sawtooth');shake=.16
    particles.push({x:a.x,z:a.z,t:.94,word:a.reward,col:'#ffde80'})
-   save();toast(a.reward)
+   if(c.stage===1){advance(s,2);toast(a.reward+' · Head north to Pour Farm!',3.5)}
+   else toast(a.reward)
+   save()
   }
  }
- if(!roadOrBH&&c.stage===3&&!c.foxDone){
-  if(!c.foxCreeping){
-   c.foxCreeping=true;c.foxCreepAt=Date.now();save()
-   sound(520,.18,.03,620)
-  }
-  if(c.foxCreeping&&!c.foxAtBait&&Date.now()-(c.foxCreepAt||0)>=1600){
-   c.foxAtBait=true;save()
-   sound(680,.2,.04,880);toast('The fox is at Leslie’s scraps! Tap Drive off fox!',4)
-  }
+ if(world?.key==='farm'&&c.stage<2){advance(s,2);save()}
+ if(world?.key==='hogback'&&c.stage<5){advance(s,5);save()}
+ if(world?.key==='brokenhills'&&c.stage<7){advance(s,7);save()}
+
+ if(c.stage===3&&(s.cleared||[]).filter(id=>id<13).length>=2){
+  advance(s,4);save();sound(620,.26,.06,940)
+  toast('Pour Farm raiders driven back! Claim Mel’s bounty or head south to Hogback Road.',4.5)
  }
- if(onRoad&&c.travisBrawl&&!c.travisFight1){
+
+ if(onRoad&&c.travisBrawl){
   const tr=roadFoes.find(o=>o.isTravis)
-  if(tr&&tr.hp<=Math.round(tr.max*.25)){
+  if(tr&&tr.hp<=Math.round(tr.max*.2)){
    roadFoes=roadFoes.filter(o=>!o.isTravis)
-   c.travisBrawl=false;c.travisFight1=true;c.travisFellAt=Date.now();advance(s,8);save()
-   freeze=.12;shake=.32;sound(180,.35,.12,62,'triangle')
-   card('Mel','“Honestly, Travis. Behind a birch?” Mel steps up with the wooden stool from beside the road sign—THWACK! Travis tumbles backward into the fern bank, groaning.','Travis: defeat 1 of 5 · The road south to the hanging caravan wagon is clear.',[['Continue',closeCard]])
+   c.travisBrawl=false
+   const firstWin=!c.travisFight1
+   c.travisFight1=true
+   s.cacheCoins=(s.cacheCoins||0)+(firstWin?20:10)
+   if(firstWin){
+    s.owned??=[];if(!s.owned.includes('longsword'))s.owned.push('longsword')
+    s.longsword=true;if(s.gear.hand==='stick'||s.gear.hand==='cudgel')s.gear.hand='longsword'
+    if(c.stage<6)advance(s,6)
+   }
+   save();freeze=.12;shake=.28;sound(220,.32,.1,82,'triangle')
+   card('Travis',firstWin?'“Oof—alright, alright, you’ve got real timing, Ash! Take this Militia Longsword and head south through the Stone Gate into Broken Hills. Grokthar’s waiting.”':'“Ha! Still sharp, Ash. Here’s 10 copper for a good spar — come back anytime.”',firstWin?'Earned: Militia Longsword (+85% dmg) + 20 copper · Broken Hills Gate unlocked!':'Rematch won · +10 copper',[['Continue',closeCard]])
   }
  }
- if(inBH&&c.stage===14&&!c.groktharDefeated){
+
+ if(inBH&&!c.groktharDefeated){
   const gr=bhFoes.find(o=>o.isGrokthar)
   if(gr&&gr.hp>0&&gr.hp<=gr.max*.55&&gr.phase!==2){
    gr.phase=2
@@ -2292,35 +2093,42 @@ function chapterUpdate(dt){
    toast("Grokthar's Fury! Raider reinforcements!",4)
   }
   if(gr&&gr.hp<=0){
-   c.groktharDefeated=true
+   c.groktharDefeated=true;c.valleyKey=true;c.ringOfKeys=true
    for(const rf of bhFoes){if(rf.id!==3){if(!c.bhFoes.includes(rf.id))c.bhFoes.push(rf.id);rf.hp=0}}
-   s.cacheCoins=(s.cacheCoins||0)+10
+   s.cacheCoins=(s.cacheCoins||0)+50
+   s.owned??=[];if(!s.owned.includes('raiderCleaver'))s.owned.push('raiderCleaver')
    s.gear.hand='raiderCleaver'
-   advance(s,15);save()
-   freeze=.14;shake=.35;sound(220,.4,.1,75,'triangle')
-   card('Grokthar, Goblin Raider','Grokthar drops his heavy notched war-cleaver and bolts into the rocks, his raiders scattering behind him. His crimson raid banner bears the mark of the Hushed—they paid him to find the Leach family box first, and a Hushed party is already heading west over Broken Bridge for the first key!','Mini-boss defeated · Earned: Grokthar’s Raider Cleaver (+125% dmg) + 10 copper · Recover Charli’s stolen timber ledgers!',[['Continue',closeCard]])
+   advance(s,8);save()
+   freeze=.14;shake=.35;sound(523,.2,.08,784,'triangle');setTimeout(()=>sound(784,.36,.08,1046,'triangle'),140)
+   card('Victory · Valley Key Reclaimed!','Grokthar the Ironjaw drops his heavy notched war-cleaver and flees into the red cliffs, his raiders scattering behind him. The iron Valley Key gleams beside his campfire — the valley is safe!','Earned: Valley Key · Grokthar’s Raider Cleaver (+125% dmg) · +50 copper · Free roam & repeatable bounties unlocked!',[['Visit Charli’s Gatehouse',closeCard],['Open Map',()=>{closeCard();openMap()}]])
   }
  }
+
  const foePool=inBH?bhFoes:onRoad?roadFoes:wild
  const killList=inBH?c.bhFoes:onRoad?c.scouts:s.cleared
  for(const a of foePool)if(!a.isTravis&&!a.isGrokthar&&a.hp<=0&&!killList.includes(a.id)){
-  killList.push(a.id);if(roadOrBH)s.cacheCoins=(s.cacheCoins||0)+2;save();toast((a.wolf?'Timberfang':'Goblin raider')+' defeated · +2 copper')
+  killList.push(a.id)
+  const reward=a.alpha||a.brute?15:8
+  s.cacheCoins=(s.cacheCoins||0)+reward
+  particles.push({x:a.x,z:a.z,t:1.0,word:'+'+reward+' copper',col:'#ffde80'})
+  save()
+  toast((a.alpha?'Timberfang Alpha':a.brute?'Raider Brute':a.wolf?'Timberfang':'Goblin Raider')+' defeated · +'+reward+' copper')
  }
  if(p.hp<=0){
-  const respawn=inBH?brokenHillsSpawn:onRoad?roadSpawn:{x:-36,z:-49}
-  return card('Safe at the roadside','You catch your breath and bind your wounds. Your gear, story and rewards are safe.',task(),[['Get up',()=>{p.hp=maxHP();Object.assign(p,state(),respawn);if(inBH)bhFoes=makeBHFoes(s);else if(onRoad)roadFoes=makeRoadFoes(s);save();closeCard()}]])
+  const respawn=inBH?{x:-5.6,z:594}:onRoad?roadSpawn:world?.key==='yard'?{x:0,z:160}:{x:-36,z:-45}
+  return card('Safe at camp','You catch your breath and bind your wounds. Your gear, copper, and progress are safe.',task(),[['Get up',()=>{p.hp=maxHP();Object.assign(p,state(),respawn);if(inBH)bhFoes=makeBHFoes(s);else if(onRoad)roadFoes=makeRoadFoes(s);save();closeCard()}]])
  }
  const newStop=roadOrBH?discoverRoad(s,p):discover(s,p)
  if(newStop){save();toast('Travel unlocked · '+newStop.name,3)}
- const ready=readyToUse(),door=onRoad?null:doorway(),optional=roadOrBH?null:side(),enemy=near(p,foes()),combat=danger()
+ const door=onRoad?null:doorway(),optional=roadOrBH?null:side(),enemy=near(p,foes()),combat=danger()
  $('place').textContent=placeLabel()
- $('objective').textContent=combat&&enemy?(enemy.isGrokthar?'Grokthar, Goblin Raider':enemy.isTravis?'Travis the Ogre':enemy.wolf?'Timberfang':'Goblin raider')+' · Move clear of its attack':task()+' · '+Math.round(dist(p,goal()))+' m'
- {const sec=nearbySecret(),camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wr=ready&&!isTalkVerb(verb()),wo=optional&&!optional.turnIn
- primary.textContent=sec?'Open secret':camp?'Search camp':wr?verb():door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
- primary.classList.toggle('gold',!!(sec||camp||wr||door||wo))}
+ $('objective').textContent=combat&&enemy?(enemy.isGrokthar?'Grokthar the Ironjaw':enemy.isTravis?'Travis the Brawler':enemy.alpha?'Timberfang Alpha':enemy.brute?'Raider Brute':enemy.wolf?'Timberfang':'Goblin Raider')+' · Watch its windup':task()+' · '+Math.round(dist(p,goal()))+' m'
+ {const sec=nearbySecret(),camp=onRoad&&dist(p,sideCache)<2.9&&!c.secret,wo=optional&&!optional.turnIn
+ primary.textContent=sec?'Open secret':camp?'Search camp':door?door.isOpen?'Close':'Open':wo?'Inspect':'Use'
+ primary.classList.toggle('gold',!!(sec||camp||door||wo))}
  if(dbGuarding&&performance.now()<dbHoldEnd)guard(p,true,s.level)
  else if(dbGuarding)clearDodgeBlock(false)
- strikeButton.textContent=c.active==='mel'?'Bow':'Attack'
+ strikeButton.textContent='Attack'
  $('actions').classList.toggle('duel',combat)
  talkButton.classList.toggle('gold',!!talkTarget())
  dodgeBlock.disabled=p.reuse>0&&p.guard<=0&&!dbGuarding
@@ -2469,12 +2277,12 @@ function placeLabel(){
  const key=world?.key||area(p)
  if(key==='brokenhills')return 'Broken Hills'
  if(key==='hogback')return 'Hogback Road'
- if(key==='yard')return 'Militia Grounds'
+ if(key==='yard')return 'Training Yard'
  const r=region(p.x,p.z)
  return r==='Hogback Road'?'Pour Farm':r
 }
-function roadUnlocked(){return inChapter(s)&&!!s.chapter1&&(s.chapter1.stage>=5||!!s.chapter1.roadEntered)}
-function brokenHillsUnlocked(){return inChapter(s)&&!!s.chapter1&&(s.chapter1.stage>=11||!!s.chapter1.rescued||!!s.chapter1.bhEntered)}
+function roadUnlocked(){return !!(s?.chapter1&&(s.chapter1.stage>=4||s.chapter1.roadEntered||practiceMode))}
+function brokenHillsUnlocked(){return !!(s?.chapter1&&(s.chapter1.stage>=6||s.chapter1.travisFight1||s.chapter1.bhEntered||practiceMode))}
 function checkGates(dt){
  gateCooldown=Math.max(0,gateCooldown-dt)
  const key=world.key
@@ -2483,11 +2291,11 @@ function checkGates(dt){
  if(gateCooldown>0||p.perform)return
  if(key==='yard'&&!perimeterState.hogbackOpen&&Math.abs(p.x-21)<4.4&&p.z>213.6&&Date.now()-(window.__gateNoteAt||0)>3500){
   window.__gateNoteAt=Date.now()
-  toast(s.step===21?'Tap Depart at the south gate to begin Chapter 1 at Pour Farm.':'Hogback Road opens after you help Mel finish her chicken coop at Pour Farm.',3.5)
+  toast('Hogback Road opens after you clear 2 raiders threatening Pour Farm for Mel.',3.5)
  }
  if(key==='yard'&&perimeterState.hogbackOpen&&Math.abs(p.x-21)<4.2&&p.z>215.15){
   if(inChapter(s)){
-   if(s.chapter1.stage===5)advance(s,6)
+   if(s.chapter1.stage<5)advance(s,5)
    s.chapter1.zone='hogback';s.chapter1.atFarm=false;s.chapter1.roadEntered=true
   }
   Object.assign(p,state(),roadSpawn);s.pos={x:p.x,z:p.z}
@@ -2500,8 +2308,7 @@ function checkGates(dt){
  }
  if(key==='hogback'&&perimeterState.brokenHillsOpen&&Math.abs(p.x-12)<4.4&&p.z>440.15){
   if(inChapter(s)){
-   if(s.chapter1.stage===11)s.chapter1.stage=12
-   if(s.chapter1.stage===12)advance(s,13)
+   if(s.chapter1.stage<7)advance(s,7)
    s.chapter1.zone='brokenhills';s.chapter1.atFarm=false;s.chapter1.bhEntered=true
   }
   Object.assign(p,state(),brokenHillsSpawn);s.pos={x:p.x,z:p.z}
