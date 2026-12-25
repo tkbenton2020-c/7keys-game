@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#140f0c" />
-  <title>Emberhollow — Frontier Action RPG</title>
+  <title>Emberhollow — Frontier 3D Action RPG</title>
   <link rel="icon" href="../favicon.ico" />
-  <link rel="stylesheet" href="./styles.css?v=20261225e" />
+  <link rel="stylesheet" href="./styles.css?v=20261225f" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -16,7 +16,7 @@
     <div class="title-card">
       <div class="title-badge">FRONTIER 3D ACTION RPG</div>
       <h1>EMBERHOLLOW</h1>
-      <p class="title-sub">The Outpost Beacon has gone dark. Venture into the Cinderwilds as <strong>Ash</strong>, reclaim the three Ember Relics, and forge your strength with your family.</p>
+      <p class="title-sub">The Outpost Beacon has gone dark. Cross Pinecrest Creek as <strong>Ash</strong>, reclaim the three Ember Relics across the Cinderwilds, and forge your strength with your family.</p>
 
       <div class="diff-row" role="radiogroup" aria-label="Difficulty">
         <button class="diff-btn" data-diff="squire">Squire<span>Guiding rings · Gentle foes</span></button>
@@ -38,7 +38,7 @@
       <div class="flame-spinner"></div>
       <h2 id="loading-title">Kindling Emberhollow…</h2>
       <div class="loading-bar"><div id="loading-fill"></div></div>
-      <p id="loading-sub">Loading valley landmarks &amp; cast</p>
+      <p id="loading-sub">Loading golden-hour valley &amp; animated cast</p>
     </div>
   </section>
 
@@ -63,16 +63,16 @@
           </span>
         </div>
       </div>
-      <div id="region-pill" class="region-pill">Emberhollow Outpost</div>
+      <div id="region-pill" class="region-pill">Emberhollow Village</div>
     </div>
 
     <!-- Top Center: Objective & Boss Bar -->
     <div class="hud-top-center">
-      <div id="objective-pill" class="objective-pill">Speak with Aaron or explore the Cinderwilds</div>
+      <div id="objective-pill" class="objective-pill">Speak with Aaron or cross Pinecrest Creek</div>
       <div id="boss-bar" class="boss-bar hidden">
         <div class="boss-head">
           <span id="boss-name">Warden Skarn</span>
-          <span id="boss-hp-text">280 / 280</span>
+          <span id="boss-hp-text">310 / 310</span>
         </div>
         <div class="boss-track"><div id="boss-hp-fill"></div></div>
       </div>
@@ -149,7 +149,7 @@
       <button class="modal-close" data-close="map-modal" aria-label="Close">✕</button>
       <div class="modal-title-row">
         <h2>Cinderwilds Valley Map</h2>
-        <span class="modal-hint">Tap a discovered landmark to Fast Travel</span>
+        <span class="map-sub">Tap any discovered Waystone for instant Fast Travel</span>
       </div>
       <div class="map-layout">
         <canvas id="map-canvas" width="380" height="270"></canvas>
@@ -162,7 +162,7 @@
   <section id="gear-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card gear-card">
       <button class="modal-close" data-close="gear-modal" aria-label="Close">✕</button>
-      <h2>Ash — Gear &amp; Stats</h2>
+      <h2>Ash's Gear &amp; Stats</h2>
       <div id="gear-content" class="gear-content"></div>
     </div>
   </section>
@@ -173,31 +173,35 @@
       <button class="modal-close" data-close="pause-modal" aria-label="Close">✕</button>
       <h2>Emberhollow Menu</h2>
       <div class="pause-section">
-        <div class="pause-label">Difficulty (Ground telegraph rings appear on Squire only)</div>
-        <div class="diff-row compact" id="pause-diff-row">
-          <button class="diff-btn" data-diff="squire">Squire</button>
-          <button class="diff-btn" data-diff="normal">Normal</button>
-          <button class="diff-btn" data-diff="hero">Hero</button>
+        <label>Difficulty</label>
+        <div class="diff-row compact">
+          <button class="diff-btn" data-diff="squire">Squire<span>Rings ON</span></button>
+          <button class="diff-btn" data-diff="normal">Normal<span>Clean</span></button>
+          <button class="diff-btn" data-diff="hero">Hero<span>Fierce</span></button>
         </div>
       </div>
       <div class="pause-actions">
         <button id="btn-resume-play" class="btn-primary">Resume</button>
-        <button id="btn-return-hub" class="btn-secondary">Return to Outpost</button>
+        <button id="btn-return-hub" class="btn-secondary">Return to Village</button>
+        <button id="btn-mute" class="btn-secondary">Sound: ON</button>
         <button id="btn-reset-save" class="btn-danger">Reset Save</button>
+      </div>
+      <div class="version-tag">Emberhollow v2 · Build 20261225f-eh2</div>
+    </div>
+  </section>
+
+  <!-- Victory / Beacon Lit Overlay -->
+  <section id="victory-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card victory-card">
+      <div class="title-badge">THE GREAT BEACON BLAZES</div>
+      <h2>Emberhollow Restored!</h2>
+      <p>With Warden Skarn defeated and all three Ember Relics returned, golden fire rises over the Cinderwilds once more. Keep exploring, complete Mel's bounties, or rematch Travis in the Sparring Ring!</p>
+      <div class="pause-actions">
+        <button id="btn-keep-playing" class="btn-primary">Keep Exploring</button>
       </div>
     </div>
   </section>
 
-  <!-- Victory Banner Modal -->
-  <section id="victory-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card victory-card">
-      <div class="title-badge">THE GREAT BEACON BLAZES</div>
-      <h2>Emberhollow Is Saved!</h2>
-      <p>All three Ember Relics burn as one atop the Outpost Beacon. The Cinderwilds lie open — keep hunting bounties, forging top-tier steel with Ed, or sparring with Travis anytime.</p>
-      <button id="btn-keep-playing" class="btn-primary">Keep Exploring</button>
-    </div>
-  </section>
-
-  <script type="module" src="./src/main.js?v=20261225e"></script>
+  <script type="module" src="./src/main.js?v=20261225f"></script>
 </body>
 </html>

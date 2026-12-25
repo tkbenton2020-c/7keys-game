@@ -1,3 +1,4 @@
+// Emberhollow v2 — Main Game Engine, Cinematic Camera, Skeletal Combat & State Loop
 import * as THREE from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/addons/meshopt_decoder.module.js';
@@ -5,334 +6,524 @@ import {
   VERSION, SAVE_KEY, DIFFICULTIES, REGIONS, RELICS,
   WEAPON_TIERS, ARMOR_TIERS, VAULT_ITEMS, BOUNTIES,
 } from './config.js';
-import { sfx } from './audio.js';
 import { World, getHeight } from './world.js';
 import { EntityManager } from './entities.js';
 import { UIController } from './ui.js';
+import { sfx } from './audio.js';
 
-function defaultState() {
+function defaultState(difficulty = 'normal') {
   return {
     version: VERSION,
-    difficulty: 'normal',
+    difficulty,
     hp: 100,
-    gold: 35,
+    gold: 25,
     shards: 1,
     flasks: 3,
     weaponTier: 0,
     armorTier: 0,
     ownedItems: [],
-    discovered: ['outpost', 'pines'],
+    discovered: ['outpost'],
     carriedRelics: [],
     relitRelics: [],
-    openedChests: [],
-    bountyProgress: {},
+    kills: { wolf: 0, raider: 0, boss: 0 },
     claimedBounties: [],
     travisBeaten: false,
     victoryShown: false,
-    pos: { x: 0, z: 65 },
   };
 }
 
 class EmberhollowGame {
   constructor() {
-    this.state = this.loadState() || defaultState();
-    this.running = false;
-    this.time = 0;
-    this.hitStop = 0;
-    this.shake = 0;
-    this.keys = {};
-    this.interactTarget = null;
-    this.activeBoss = null;
-
-    this.ui = new UIController(this);
-    this.ui.syncDifficultyButtons(this.state.difficulty);
-    this.ui.setHasSave(!!this.loadState());
-
-    this.setupRenderer();
-    this.bindKeyboard();
-    window.__EH = this;
-  }
-
-  loadState() {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      return { ...defaultState(), ...JSON.parse(raw) };
-    } catch {
-      return null;
-    }
-  }
-
-  saveState() {
-    if (this.entities && this.entities.hero) {
-      this.state.pos = { x: this.entities.hero.x, z: this.entities.hero.z };
-    }
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.state)); } catch {}
-  }
-
-  resetSave() {
-    localStorage.removeItem(SAVE_KEY);
-    this.state = defaultState();
-    if (this.entities && this.entities.hero) {
-      this.entities.hero.x = 0;
-      this.entities.hero.z = 65;
-      this.entities.applyWeaponVisual(0);
-    }
-    if (this.world) {
-      this.world.setBeaconStage(0);
-      for (const r of RELICS) this.world.setRelicVisible(r.id, true);
-    }
-    this.ui.showToast('Journey reset — welcome back to Emberhollow!');
-  }
-
-  setupRenderer() {
-    const canvas = document.getElementById('game-canvas');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.canvas = document.getElementById('game-canvas');
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.3, 180);
+    this.camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.25, 165);
 
     this.loader = new GLTFLoader();
     this.loader.setMeshoptDecoder(MeshoptDecoder);
 
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+    this.audio = sfx;
+    this.world = new World(this.scene, this.renderer, this.loader);
+    this.entities = new EntityManager(this.scene, this.loader);
+    this.ui = new UIController(this);
+
+    this.state = defaultState('normal');
+    this.started = false;
+    this.paused = false;
+    this.currentRegion = REGIONS[0];
+    this.interactTarget = null;
+    this.hitStop = 0;
+    this.camShake = 0;
+    this.elapsed = 0;
+    this.lastTime = performance.now();
+    this.combatStanceTimer = 0;
+
+    // Cinematic closer third-person camera settings
+    this.camConfig = { yawOffset: 0, dist: 8.6, height: 4.9, lookY: 1.45, lookAhead: 1.6 };
+    this.camCurrentPos = new THREE.Vector3(0, 8, 100);
+    this.camCurrentLook = new THREE.Vector3(0, 3.5, 86);
+
+    // Input state
+    this.keys = {};
+    this.stickVec = { x: 0, y: 0 };
+    this.bindInputs();
+    this.checkExistingSave();
+
+    window.addEventListener('resize', () => this.onResize());
+
+    // Verification & debug handle
+    window.__eh = {
+      version: VERSION,
+      game: this,
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      teleport: (x, z, rotY = null) => {
+        if (!this.entities.hero) return;
+        const h = this.entities.hero;
+        h.x = x; h.z = z;
+        if (rotY !== null) h.rotY = rotY;
+        const y = getHeight(x, z);
+        h.root.position.set(x, y, z);
+        h.root.rotation.y = h.rotY;
+        this.snapCameraToHero();
+        this.checkRegionDiscovery();
+      },
+      setCameraAngle: (yawOffset = 0, dist = 8.6, height = 4.9, lookY = 1.45) => {
+        this.camConfig.yawOffset = yawOffset;
+        this.camConfig.dist = dist;
+        this.camConfig.height = height;
+        this.camConfig.lookY = lookY;
+        this.snapCameraToHero();
+      },
+      resetCamera: () => {
+        this.camConfig = { yawOffset: 0, dist: 8.6, height: 4.9, lookY: 1.45, lookAhead: 1.6 };
+        this.snapCameraToHero();
+      },
+      getRenderStats: () => ({
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+      }),
+      getAnimationAudit: () => {
+        const h = this.entities.hero;
+        const handPos = new THREE.Vector3();
+        if (h?.rightHandBone) h.rightHandBone.getWorldPosition(handPos);
+        const npcs = this.entities.npcs
+          .filter(n => n.root.visible)
+          .map(n => ({
+            id: n.id,
+            clip: n.anim?.getActiveKey() || 'none',
+            time: n.anim?.mixer?.time || 0,
+            weight: n.anim?.getActiveAction()?.getEffectiveWeight?.() || 0,
+          }));
+        const enemies = this.entities.enemies
+          .filter(e => e.alive && e.root.visible)
+          .map(e => ({
+            id: e.id,
+            hasRig: Boolean(e.anim),
+            clip: e.anim?.getActiveKey() || 'static_boss',
+            time: e.anim?.mixer?.time || 0,
+            weight: e.anim?.getActiveAction()?.getEffectiveWeight?.() || 0,
+          }));
+        return {
+          hero: {
+            clip: h?.anim?.getActiveKey() || 'none',
+            time: h?.anim?.mixer?.time || 0,
+            weight: h?.anim?.getActiveAction()?.getEffectiveWeight?.() || 0,
+            rightHandPos: { x: +handPos.x.toFixed(4), y: +handPos.y.toFixed(4), z: +handPos.z.toFixed(4) },
+          },
+          visibleNPCs: npcs,
+          visibleEnemies: enemies,
+        };
+      },
+    };
   }
 
-  bindKeyboard() {
-    window.addEventListener('keydown', (e) => {
-      this.keys[e.code] = true;
-      if (!this.running || this.ui.isModalOpen()) return;
-      if (e.code === 'Space') { e.preventDefault(); this.triggerAttack(); }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); this.triggerRoll(); }
-      if (e.code === 'KeyE') { e.preventDefault(); this.triggerInteract(); }
-      if (e.code === 'KeyQ') { e.preventDefault(); this.useFlask(); }
-      if (e.code === 'KeyM') { e.preventDefault(); this.ui.openMap(); }
-    });
-    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+  snapCameraToHero() {
+    const h = this.entities.hero;
+    if (!h) return;
+    const hy = getHeight(h.x, h.z);
+    const { yawOffset, dist, height, lookY } = this.camConfig;
+    const cx = h.x + Math.sin(yawOffset) * dist;
+    const cz = h.z + Math.cos(yawOffset) * dist;
+    const cy = hy + height;
+    this.camCurrentPos.set(cx, cy, cz);
+    this.camCurrentLook.set(h.x - Math.sin(yawOffset) * 1.4, hy + lookY, h.z - Math.cos(yawOffset) * 1.4);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
   }
 
-  setDifficulty(diff) {
-    if (!DIFFICULTIES[diff]) return;
-    this.state.difficulty = diff;
-    this.saveState();
+  checkExistingSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.version) {
+          this.ui.setHasSave(true);
+          this.ui.syncDifficultyButtons(parsed.difficulty || 'normal');
+        }
+      }
+    } catch (_) {}
+  }
+
+  getObjectiveText() {
+    if (this.state.carriedRelics.length > 0) return 'Return to the Great Beacon in Emberhollow Village!';
+    const left = RELICS.filter(r => !this.state.relitRelics.includes(r.id));
+    if (left.length === 0) return 'All 3 Ember Relics lit! Explore or rematch Travis.';
+    return 'Recover ' + left[0].name + ' (' + this.state.relitRelics.length + '/3 Relics lit)';
+  }
+
+  refreshHUD() {
+    const stats = this.getHeroStats();
+    const h = this.entities.hero;
+    const rollFrac = h ? (h.rollCooldown / Math.max(0.1, stats.rollCd)) : 0;
+    this.ui.updateHUD(
+      this.state,
+      stats,
+      this.currentRegion?.name || 'Emberhollow Village',
+      this.getObjectiveText(),
+      rollFrac,
+      this.activeBoss || null,
+      this.interactTarget || null
+    );
+  }
+
+  save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+    } catch (_) {}
+  }
+
+  resetSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+    location.reload();
   }
 
   getHeroStats() {
     const w = WEAPON_TIERS[this.state.weaponTier] || WEAPON_TIERS[0];
     const a = ARMOR_TIERS[this.state.armorTier] || ARMOR_TIERS[0];
-    let dmg = w.dmg;
-    let maxHp = a.maxHp;
-    let def = a.def;
-    let speed = 6.8;
-    let rollCd = 0.55;
-    let maxFlasks = 3;
-    let flaskHeal = 0.52;
-
-    for (const id of this.state.ownedItems) {
-      const it = VAULT_ITEMS.find(v => v.id === id);
-      if (!it || !it.bonus) continue;
-      if (it.bonus.dmg) dmg += it.bonus.dmg;
-      if (it.bonus.maxHp) maxHp += it.bonus.maxHp;
-      if (it.bonus.speed) speed *= (1 + it.bonus.speed);
-      if (it.bonus.rollCd) rollCd = Math.max(0.35, rollCd + it.bonus.rollCd);
-      if (it.bonus.maxFlasks) maxFlasks += it.bonus.maxFlasks;
-      if (it.bonus.flaskHeal) flaskHeal += it.bonus.flaskHeal;
-    }
-    return { dmg, maxHp, def, speed, rollCd, maxFlasks, flaskHeal };
+    const maxFlasks = this.state.ownedItems.includes('flask_pouch') ? 5 : 3;
+    const moveSpeed = this.state.ownedItems.includes('swift_boots') ? 7.6 : 6.6;
+    const rollCd = this.state.ownedItems.includes('swift_boots') ? 0.56 : 0.72;
+    const critChance = this.state.ownedItems.includes('ember_charm') ? 0.25 : 0.06;
+    return { dmg: w.dmg, maxHp: a.maxHp, def: a.def, maxFlasks, moveSpeed, rollCd, critChance };
   }
 
-  async startGame(isNew) {
-    sfx.unlock();
-    if (isNew) {
-      const diff = this.state.difficulty;
-      this.state = defaultState();
-      this.state.difficulty = diff;
-    }
-
-    this.ui.showLoading(15, 'Sculpting Emberhollow Valley…');
-    if (!this.world) {
-      this.world = new World(this.scene, this.loader);
-      await this.world.build((pct, msg) => this.ui.showLoading(pct, msg));
-
-      this.entities = new EntityManager(this.scene, this.loader);
-      this.ui.showLoading(78, 'Summoning Ash & family cast…');
-      await this.entities.initHero(this.state.pos, this.state.weaponTier);
-      await this.entities.initNPCs();
-      this.ui.showLoading(92, 'Awakening the Cinderwilds…');
-      await this.entities.initEnemies(DIFFICULTIES[this.state.difficulty]);
+  async startGame(isNewGame = true) {
+    this.audio.unlock();
+    if (!isNewGame) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+        if (saved) this.state = { ...defaultState(saved.difficulty || 'normal'), ...saved };
+      } catch (_) {}
     } else {
-      this.entities.hero.x = this.state.pos.x;
-      this.entities.hero.z = this.state.pos.z;
-      this.entities.applyWeaponVisual(this.state.weaponTier);
+      this.state = defaultState(this.state.difficulty || 'normal');
     }
 
-    // Sync saved state to world
-    this.world.setBeaconStage(this.state.relitRelics.length);
-    for (const r of RELICS) {
-      const gone = this.state.carriedRelics.includes(r.id) || this.state.relitRelics.includes(r.id);
-      this.world.setRelicVisible(r.id, !gone);
-    }
-    for (const ch of this.world.chests) {
-      ch.opened = this.state.openedChests.includes(ch.id);
+    this.ui.showLoading(5, 'Kindling Emberhollow…');
+
+    if (!this.started) {
+      await this.world.build((pct, txt) => this.ui.showLoading(pct, txt));
+      await this.entities.initHero(REGIONS[0].spawn, this.state.weaponTier);
+      await this.entities.initNPCs();
+      await this.entities.initEnemies(DIFFICULTIES[this.state.difficulty]);
+      this.started = true;
     }
 
-    this.ui.showLoading(100, 'Ready!');
-    this.ui.showHUD();
-    this.running = true;
+    this.world.setBeaconLevel(this.state.relitRelics.length);
+    for (const id of [...this.state.carriedRelics, ...this.state.relitRelics]) {
+      this.world.setRelicCollected(id);
+    }
+
+    const stats = this.getHeroStats();
+    this.state.hp = Math.min(stats.maxHp, Math.max(20, this.state.hp || stats.maxHp));
+    this.snapCameraToHero();
+
+    this.ui.showLoading(100, 'Welcome to Emberhollow!');
+    setTimeout(() => {
+      this.ui.showHUD();
+      this.refreshHUD();
+      this.ui.showToast('Welcome to Emberhollow! Speak with Aaron or cross Pinecrest Creek.');
+    }, 180);
+
     this.lastTime = performance.now();
-    this.saveState();
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  worldToScreen(wx, wy, wz) {
-    const v = new THREE.Vector3(wx, wy, wz).project(this.camera);
-    return {
-      x: (v.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+  setDifficulty(diffKey) {
+    if (!DIFFICULTIES[diffKey]) return;
+    this.state.difficulty = diffKey;
+    this.ui.syncDifficultyButtons(diffKey);
+    this.save();
+    this.ui.showToast('Difficulty set to ' + DIFFICULTIES[diffKey].label);
+  }
+
+  onResize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      this.keys[k] = true;
+      if (!this.started || this.paused) return;
+      if (k === ' ' || k === 'j') { e.preventDefault(); this.triggerAttack(); }
+      if (k === 'shift' || k === 'k') { e.preventDefault(); this.triggerRoll(); }
+      if (k === 'e') { e.preventDefault(); this.triggerInteract(); }
+      if (k === 'q') { e.preventDefault(); this.useFlask(); }
+      if (k === 'm') { e.preventDefault(); this.ui.openMap(); }
+    });
+    window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
+
+    return; // UIController handles touch stick & action buttons
+    // Dynamic floating left thumbstick
+    const zone = document.getElementById('stick-zone');
+    const base = document.getElementById('stick-base');
+    const knob = document.getElementById('stick-knob');
+    let stickId = null;
+    let originX = 0, originY = 0;
+    const maxR = 46;
+
+    const resetStick = () => {
+      stickId = null;
+      this.stickVec.x = 0; this.stickVec.y = 0;
+      base.style.opacity = '0.58';
+      base.style.left = '22px';
+      base.style.bottom = '22px';
+      base.style.top = 'auto';
+      knob.style.transform = 'translate(-50%, -50%)';
     };
+
+    zone.addEventListener('pointerdown', (e) => {
+      if (stickId !== null) return;
+      this.audio.unlock();
+      stickId = e.pointerId;
+      zone.setPointerCapture(e.pointerId);
+      const rect = zone.getBoundingClientRect();
+      originX = e.clientX;
+      originY = e.clientY;
+      base.style.opacity = '0.96';
+      base.style.left = Math.max(12, Math.min(rect.width - 122, e.clientX - rect.left - 59)) + 'px';
+      base.style.top = Math.max(12, Math.min(rect.height - 122, e.clientY - rect.top - 59)) + 'px';
+      base.style.bottom = 'auto';
+    });
+
+    zone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== stickId) return;
+      let dx = e.clientX - originX;
+      let dy = e.clientY - originY;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+      this.stickVec.x = dx / maxR;
+      this.stickVec.y = dy / maxR;
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    });
+
+    zone.addEventListener('pointerup', (e) => { if (e.pointerId === stickId) resetStick(); });
+    zone.addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) resetStick(); });
+
+    const bindBtn = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.audio.unlock();
+        fn();
+      });
+    };
+    bindBtn('btn-attack', () => this.triggerAttack());
+    bindBtn('btn-roll', () => this.triggerRoll());
+    bindBtn('btn-interact', () => this.triggerInteract());
+    bindBtn('btn-flask', () => this.useFlask());
   }
 
-  getCurrentRegion(x, z) {
-    for (const r of REGIONS) {
-      const b = r.bounds;
-      if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) return r;
+  getActiveEnemies() {
+    const list = this.entities.enemies.filter((e) => e.alive);
+    if (this.entities.sparringTravis && this.entities.sparringTravis.alive) {
+      list.push(this.entities.sparringTravis);
     }
-    return { id: 'wilds', name: 'Cinderwilds Trail' };
+    return list;
   }
 
-  getObjectiveText() {
-    if (this.entities && this.entities.sparringTravis && this.entities.sparringTravis.alive) {
-      return 'Arena Spar: Defeat Travis! Roll through his swings';
-    }
-    if (this.state.carriedRelics.length > 0) {
-      return 'Return to the Outpost Beacon to relight it!';
-    }
-    const left = RELICS.filter(r => !this.state.relitRelics.includes(r.id));
-    if (left.length === 0) return 'All 3 Relics Burn! Explore, Forge & Hunt Bounties';
-    const next = left[0];
-    const regName = REGIONS.find(r => r.id === next.region)?.name || 'the wilds';
-    return `Recover ${next.name} in ${regName} (${this.state.relitRelics.length}/3 Relics)`;
-  }
-
-  // --- COMBAT ACTIONS ---
   triggerAttack() {
-    if (!this.running || this.ui.isModalOpen()) return;
     const h = this.entities.hero;
-    if (!h || h.rollTimer > 0 || h.attackTimer > 0.08) return;
+    if (!h || this.paused || h.rollTimer > 0) return;
+    if (h.attackTimer > 0.12) return;
 
-    sfx.unlock();
-    // Advance 3-hit combo if tapped within combo window
-    if (h.comboWindow > 0) h.comboStep = (h.comboStep + 1) % 3;
-    else h.comboStep = 0;
-
-    h.attackDur = h.comboStep === 2 ? 0.34 : 0.25;
-    h.attackTimer = h.attackDur;
-    h.comboWindow = 0.72;
+    h.attackStep = h.comboWindow > 0 ? (h.attackStep % 3) + 1 : 1;
+    const isFinisher = h.attackStep === 3;
+    h.attackDuration = isFinisher ? 0.52 : 0.40;
+    h.attackTimer = h.attackDuration;
+    h.comboWindow = 0.92;
     h.hitApplied = false;
+    this.combatStanceTimer = 3.2;
 
-    // Smart Soft Lock-On + Gentle Lunge toward nearest enemy within 4.5m!
-    let best = null;
-    let bestD = 4.5;
-    for (const e of this.entities.enemies) {
-      if (!e.alive) continue;
+    // Soft lock-on to nearest enemy or crate within 6.2m so mobile strikes feel snappy & fair
+    let target = null, bestD = 6.2;
+    for (const e of this.getActiveEnemies()) {
       const d = Math.hypot(e.x - h.x, e.z - h.z);
-      if (d < bestD) { bestD = d; best = e; }
+      if (d < bestD) { bestD = d; target = e; }
     }
-    if (best) {
-      h.yaw = Math.atan2(best.x - h.x, best.z - h.z);
-      if (bestD > 1.7) {
-        const lunge = Math.min(1.15, bestD - 1.45);
-        const nxt = this.world.resolveCollision(h.x + Math.sin(h.yaw) * lunge, h.z + Math.cos(h.yaw) * lunge, h.radius);
-        h.x = nxt.x;
-        h.z = nxt.z;
+    if (!target) {
+      for (const c of this.world.crates) {
+        if (c.broken) continue;
+        const d = Math.hypot(c.x - h.x, c.z - h.z);
+        if (d < 4.0 && d < bestD) { bestD = d; target = c; }
       }
     }
-    sfx.swordSwing(h.comboStep);
+    if (target) {
+      h.rotY = Math.atan2(target.x - h.x, target.z - h.z);
+    }
+
+    // Play REAL embedded sword combo animation on Ash's skeleton!
+    const comboClips = ['slash', 'attack_high', 'heavy'];
+    if (h.anim) {
+      h.anim.play(comboClips[h.attackStep - 1], {
+        oneShot: true,
+        forceRestart: true,
+        duration: h.attackDuration,
+        fade: 0.06,
+      });
+    }
+
+    const lunge = isFinisher ? 6.6 : 4.8;
+    h.velX = Math.sin(h.rotY) * lunge;
+    h.velZ = Math.cos(h.rotY) * lunge;
+    this.audio.swordSwing(h.attackStep);
   }
 
   triggerRoll() {
-    if (!this.running || this.ui.isModalOpen()) return;
     const h = this.entities.hero;
-    const stats = this.getHeroStats();
-    if (!h || h.rollCd > 0 || h.rollTimer > 0) return;
+    if (!h || this.paused || h.rollTimer > 0 || h.rollCooldown > 0) return;
 
-    sfx.unlock();
-    const move = this.getMoveInput();
-    if (Math.hypot(move.x, move.z) > 0.12) {
-      const len = Math.hypot(move.x, move.z);
-      h.rollDirX = move.x / len;
-      h.rollDirZ = move.z / len;
-      h.yaw = Math.atan2(h.rollDirX, h.rollDirZ);
+    const stats = this.getHeroStats();
+    const diff = DIFFICULTIES[this.state.difficulty];
+
+    let dx = this.ui.stick.dx, dz = this.ui.stick.dy;
+    if (this.keys.a || this.keys.arrowleft) dx -= 1;
+    if (this.keys.d || this.keys.arrowright) dx += 1;
+    if (this.keys.w || this.keys.arrowup) dz -= 1;
+    if (this.keys.s || this.keys.arrowdown) dz += 1;
+    const len = Math.hypot(dx, dz);
+    if (len > 0.15) {
+      h.rollDirX = dx / len;
+      h.rollDirZ = dz / len;
+      h.rotY = Math.atan2(h.rollDirX, h.rollDirZ);
     } else {
-      h.rollDirX = Math.sin(h.yaw);
-      h.rollDirZ = Math.cos(h.yaw);
+      h.rollDirX = Math.sin(h.rotY);
+      h.rollDirZ = Math.cos(h.rotY);
     }
+
     h.attackTimer = 0;
-    h.rollTimer = 0.34;
-    h.iframes = 0.45; // Generous 0.45s i-frames!
-    h.rollCd = stats.rollCd;
-    sfx.dodgeRoll();
+    h.rollTimer = 0.36;
+    h.rollCooldown = stats.rollCd;
+    h.iFrameTimer = 0.45 + diff.iFrameBonus;
+
+    if (h.anim) {
+      h.anim.play('dodge', { oneShot: true, forceRestart: true, duration: 0.42, fade: 0.05 });
+    }
+
+    this.entities.spawnBurst(h.x, getHeight(h.x, h.z) + 0.3, h.z, 0xd8c3a5, 7, 3.2);
+    this.audio.dodgeRoll();
   }
 
   useFlask() {
-    if (!this.running || this.ui.isModalOpen()) return;
+    if (this.paused || !this.entities.hero) return;
     const stats = this.getHeroStats();
     if (this.state.flasks <= 0) {
-      this.ui.showToast('No flasks left — visit Leslie for a free refill!');
+      this.ui.showToast('No flasks left — visit Leslie at her cottage for a free refill!');
       return;
     }
     if (this.state.hp >= stats.maxHp) {
       this.ui.showToast('Health is already full!');
       return;
     }
-    sfx.unlock();
-    this.state.flasks--;
-    const healAmt = Math.round(stats.maxHp * stats.flaskHeal);
-    this.state.hp = Math.min(stats.maxHp, this.state.hp + healAmt);
-    sfx.flask();
+    this.state.flasks -= 1;
+    const heal = Math.round(stats.maxHp * 0.48);
+    this.state.hp = Math.min(stats.maxHp, this.state.hp + heal);
     const h = this.entities.hero;
-    const sc = this.worldToScreen(h.x, getHeight(h.x, h.z) + 2.0, h.z);
-    this.ui.spawnFloatingText(sc.x, sc.y, '+' + healAmt + ' HP', 'evade');
-    this.saveState();
+    this.entities.spawnBurst(h.x, getHeight(h.x, h.z) + 1.1, h.z, 0x56f0b0, 10, 3.4);
+    this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.1, h.z, '+' + heal + ' HP', 'heal');
+    this.audio.flask();
+    this.refreshHUD();
+    this.save();
   }
 
   triggerInteract() {
-    if (!this.running || this.ui.isModalOpen() || !this.interactTarget) return;
-    sfx.unlock();
+    if (this.paused || !this.interactTarget) return;
     const t = this.interactTarget;
     if (t.kind === 'npc') {
       this.ui.openNPCModal(t.npc);
+    } else if (t.kind === 'relic') {
+      this.collectRelic(t.relic);
     } else if (t.kind === 'beacon') {
       this.relightBeacon();
-    } else if (t.kind === 'relic') {
-      this.claimRelic(t.relic);
-    } else if (t.kind === 'chest') {
-      this.openChest(t.chest);
     }
   }
 
-  // --- PROGRESSION & SHOPS ---
+  collectRelic(relic) {
+    if (this.state.carriedRelics.includes(relic.id) || this.state.relitRelics.includes(relic.id)) return;
+    this.state.carriedRelics.push(relic.id);
+    this.world.setRelicCollected(relic.id);
+    this.entities.spawnBurst(relic.x, getHeight(relic.x, relic.z) + 2.0, relic.z, 0xffaa33, 18, 5.2);
+    this.audio.beaconRelight();
+    this.ui.showToast('Claimed ' + relic.name + '! Return to the Great Beacon in Emberhollow Village.');
+    this.refreshHUD();
+    this.save();
+  }
+
+  relightBeacon() {
+    if (this.state.carriedRelics.length === 0) {
+      this.ui.showToast('Recover an Ember Relic from the Cinderwilds to relight the Beacon!');
+      return;
+    }
+    const newlyLit = [...this.state.carriedRelics];
+    for (const id of newlyLit) {
+      if (!this.state.relitRelics.includes(id)) this.state.relitRelics.push(id);
+    }
+    this.state.carriedRelics = [];
+    this.world.setBeaconLevel(this.state.relitRelics.length);
+    this.entities.spawnBurst(0, getHeight(0, 84) + 3.0, 84, 0xffbb44, 24, 6.2);
+    this.audio.beaconRelight();
+    this.ui.showToast('Great Beacon flares higher! (' + this.state.relitRelics.length + '/3 Relics lit)');
+    this.refreshHUD();
+    this.save();
+
+    if (this.state.relitRelics.length >= 3 && !this.state.victoryShown) {
+      this.state.victoryShown = true;
+      this.save();
+      setTimeout(() => this.ui.openModal('victory-modal'), 550);
+    }
+  }
+
   upgradeWeapon() {
-    const next = WEAPON_TIERS.find(w => !w.arenaReward && w.tier === this.state.weaponTier + 1);
-    if (!next) return;
+    const next = WEAPON_TIERS[this.state.weaponTier + 1];
+    if (!next || next.special) return;
     if (this.state.gold < next.gold || this.state.shards < next.shards) return;
     this.state.gold -= next.gold;
     this.state.shards -= next.shards;
-    this.state.weaponTier = next.tier;
-    this.entities.applyWeaponVisual(next.tier);
-    sfx.beaconRelight();
-    this.ui.showToast(`Forged ${next.name} (${next.dmg} DMG)!`);
-    this.saveState();
+    this.state.weaponTier += 1;
+    this.entities.applyWeaponVisual(this.state.weaponTier);
+    this.audio.coin();
+    this.ui.showToast('Forged ' + next.name + ' (' + next.dmg + ' DMG)!');
+    this.refreshHUD();
+    this.save();
   }
 
   upgradeArmor() {
@@ -341,199 +532,232 @@ class EmberhollowGame {
     if (this.state.gold < next.gold || this.state.shards < next.shards) return;
     this.state.gold -= next.gold;
     this.state.shards -= next.shards;
-    this.state.armorTier = next.tier;
-    this.state.hp = this.getHeroStats().maxHp;
-    sfx.beaconRelight();
-    this.ui.showToast(`Equipped ${next.name}!`);
-    this.saveState();
+    this.state.armorTier += 1;
+    this.state.hp = next.maxHp;
+    this.audio.coin();
+    this.ui.showToast('Equipped ' + next.name + ' (' + next.maxHp + ' HP)!');
+    this.refreshHUD();
+    this.save();
   }
 
-  fullHealFromLeslie() {
+  healAtLeslie() {
     const stats = this.getHeroStats();
     this.state.hp = stats.maxHp;
     this.state.flasks = stats.maxFlasks;
-    sfx.flask();
-    this.ui.showToast('Full HP & Healing Flasks refilled by Leslie!');
-    this.saveState();
-  }
-
-  unlockScoutMap() {
-    let added = false;
-    for (const r of REGIONS) {
-      if (!this.state.discovered.includes(r.id)) {
-        this.state.discovered.push(r.id);
-        added = true;
-      }
-    }
-    if (added) {
-      this.ui.showToast('Mel marked all Cinderwilds Waystones on your Map!');
-      this.saveState();
-    }
+    this.audio.flask();
+    this.ui.showToast('Leslie restored your health and refilled all ' + stats.maxFlasks + ' flasks!');
+    this.refreshHUD();
+    this.save();
   }
 
   claimBounty(id) {
-    const b = BOUNTIES.find(x => x.id === id);
+    const b = BOUNTIES.find((x) => x.id === id);
     if (!b || this.state.claimedBounties.includes(id)) return;
-    if ((this.state.bountyProgress[id] || 0) < b.goal) return;
+    if ((this.state.kills[b.targetType] || 0) < b.need) return;
     this.state.claimedBounties.push(id);
-    this.state.gold += b.rewardGold;
-    this.state.shards += b.rewardShards;
-    sfx.coin();
-    this.ui.showToast(`Bounty Claimed: +${b.rewardGold} Gold, +${b.rewardShards} Shard!`);
-    this.saveState();
+    this.state.gold += b.gold;
+    this.state.shards += b.shards;
+    this.audio.coin();
+    this.ui.showToast('Bounty complete! +' + b.gold + ' Gold, +' + b.shards + ' Ember Shards');
+    this.refreshHUD();
+    this.save();
   }
 
   buyVaultItem(id) {
-    const it = VAULT_ITEMS.find(v => v.id === id);
-    if (!it || this.state.ownedItems.includes(id) || this.state.gold < it.gold) return;
-    this.state.gold -= it.gold;
+    const item = VAULT_ITEMS.find((x) => x.id === id);
+    if (!item || this.state.ownedItems.includes(id)) return;
+    if (this.state.relitRelics.length < item.reqBeacon || this.state.gold < item.gold) return;
+    this.state.gold -= item.gold;
     this.state.ownedItems.push(id);
-    const stats = this.getHeroStats();
-    this.state.hp = Math.min(stats.maxHp, this.state.hp + (it.bonus.maxHp || 0));
-    if (it.bonus.maxFlasks) this.state.flasks = stats.maxFlasks;
-    sfx.coin();
-    this.ui.showToast(`Equipped ${it.name}!`);
-    this.saveState();
+    if (id === 'flask_pouch') this.state.flasks = 5;
+    this.audio.coin();
+    this.ui.showToast('Acquired ' + item.name + '!');
+    this.refreshHUD();
+    this.save();
   }
 
-  async beginTravisSpar() {
-    // Move Ash inside Sparring Ring
-    this.entities.hero.x = -14.2;
-    this.entities.hero.z = 41.0;
-    this.entities.hero.yaw = -Math.PI / 2;
-    const stats = this.getHeroStats();
-    this.state.hp = stats.maxHp;
-    const t = await this.entities.startTravisSpar(DIFFICULTIES[this.state.difficulty]);
-    this.activeBoss = t;
-    this.ui.showToast('Arena Spar Started! Roll through Travis’s swings!');
-  }
-
-  claimRelic(relic) {
-    if (this.state.carriedRelics.includes(relic.id) || this.state.relitRelics.includes(relic.id)) return;
-    this.state.carriedRelics.push(relic.id);
-    this.world.setRelicVisible(relic.id, false);
-    sfx.beaconRelight();
-    const sc = this.worldToScreen(relic.x, getHeight(relic.x, relic.z) + 2.2, relic.z);
-    this.ui.spawnFloatingText(sc.x, sc.y, 'RELIC CLAIMED!', 'crit');
-    this.ui.showToast(`Claimed ${relic.name}! Return it to the Outpost Beacon.`);
-    this.saveState();
-  }
-
-  relightBeacon() {
-    if (this.state.carriedRelics.length === 0) return;
-    for (const id of this.state.carriedRelics) {
-      if (!this.state.relitRelics.includes(id)) this.state.relitRelics.push(id);
-    }
-    this.state.carriedRelics = [];
-    const stage = this.state.relitRelics.length;
-    this.world.setBeaconStage(stage);
-    this.state.gold += 30;
-    this.state.shards += 1;
-    sfx.beaconRelight();
-    this.ui.showToast(`Great Beacon Relit (${stage}/3)! New gear unlocked at Ed & Charli!`);
-    if (stage >= 3 && !this.state.victoryShown) {
-      this.state.victoryShown = true;
-      setTimeout(() => this.ui.openModal('victory-modal'), 900);
-    }
-    this.saveState();
-  }
-
-  openChest(chest) {
-    if (chest.opened) return;
-    chest.opened = true;
-    this.state.openedChests.push(chest.id);
-    this.state.gold += chest.gold;
-    this.state.shards += chest.shards;
-    const stats = this.getHeroStats();
-    this.state.flasks = Math.min(stats.maxFlasks, this.state.flasks + 1);
-    sfx.coin();
-    this.entities.spawnBurst(chest.x, getHeight(chest.x, chest.z) + 0.9, chest.z, 0xffd269, 10);
-    this.ui.showToast(`${chest.label}: +${chest.gold} Gold, +${chest.shards} Shard, +1 Flask!`);
-    this.saveState();
+  beginTravisSpar() {
+    const h = this.entities.hero;
+    if (!h) return;
+    h.x = 41.5; h.z = 72.0; h.rotY = Math.PI * 0.5;
+    h.root.position.set(h.x, getHeight(h.x, h.z), h.z);
+    this.entities.startTravisSpar(DIFFICULTIES[this.state.difficulty]);
+    this.ui.showToast('Sparring match started! Roll through Travis’s swings!');
   }
 
   fastTravel(regionId) {
-    const reg = REGIONS.find(r => r.id === regionId);
-    if (!reg) return;
-    this.entities.endTravisSpar();
-    this.entities.hero.x = reg.spawn.x;
-    this.entities.hero.z = reg.spawn.z;
-    this.activeBoss = null;
-    this.ui.showToast('Fast Traveled to ' + reg.name);
-    this.saveState();
+    const reg = REGIONS.find((r) => r.id === regionId);
+    if (!reg || !this.entities.hero) return;
+    if (this.entities.sparringTravis) this.entities.endTravisSpar();
+    const h = this.entities.hero;
+    h.x = reg.spawn.x;
+    h.z = reg.spawn.z;
+    h.root.position.set(h.x, getHeight(h.x, h.z), h.z);
+    this.snapCameraToHero();
+    this.currentRegion = reg;
+    this.refreshHUD();
+    this.ui.showToast('Fast-traveled to ' + reg.name);
+    this.audio.dodgeRoll();
   }
 
-  getMoveInput() {
-    let x = this.ui.stick.dx;
-    let z = this.ui.stick.dy;
-    if (this.keys['KeyA'] || this.keys['ArrowLeft']) x -= 1;
-    if (this.keys['KeyD'] || this.keys['ArrowRight']) x += 1;
-    if (this.keys['KeyW'] || this.keys['ArrowUp']) z -= 1;
-    if (this.keys['KeyS'] || this.keys['ArrowDown']) z += 1;
-    const len = Math.hypot(x, z);
-    if (len > 1) { x /= len; z /= len; }
-    return { x, z };
+  spawnFloatingText(wx, wy, wz, text, kind = 'dmg') {
+    const v = new THREE.Vector3(wx, wy, wz).project(this.camera);
+    if (v.z > 1) return;
+    const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+    this.ui.spawnFloatingText(x, y, text, kind);
   }
 
-  applyPlayerHit() {
+  checkRegionDiscovery() {
+    const h = this.entities.hero;
+    if (!h) return;
+    for (const reg of REGIONS) {
+      if (reg.bounds(h.x, h.z)) {
+        if (this.currentRegion.id !== reg.id) {
+          this.currentRegion = reg;
+          this.refreshHUD();
+          if (!this.state.discovered.includes(reg.id)) {
+            this.state.discovered.push(reg.id);
+            this.ui.showToast('Discovered ' + reg.name + '! Waystone unlocked on Map.');
+            this.save();
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  updateHero(dt) {
+    const h = this.entities.hero;
+    if (!h) return;
+    const stats = this.getHeroStats();
+
+    if (h.comboWindow > 0) h.comboWindow -= dt;
+    if (h.rollCooldown > 0) {
+      h.rollCooldown = Math.max(0, h.rollCooldown - dt);
+      
+    }
+    if (h.iFrameTimer > 0) h.iFrameTimer -= dt;
+    if (h.counterBuffTimer > 0) h.counterBuffTimer -= dt;
+    if (this.combatStanceTimer > 0) this.combatStanceTimer -= dt;
+    if (h.hurtTimer > 0) {
+      h.hurtTimer -= dt;
+      if (h.hurtTimer <= 0) this.entities.clearFlash(h.model);
+    }
+
+    let moveX = this.ui.stick.dx;
+    let moveZ = this.ui.stick.dy;
+    if (this.keys.a || this.keys.arrowleft) moveX -= 1;
+    if (this.keys.d || this.keys.arrowright) moveX += 1;
+    if (this.keys.w || this.keys.arrowup) moveZ -= 1;
+    if (this.keys.s || this.keys.arrowdown) moveZ += 1;
+    const mLen = Math.hypot(moveX, moveZ);
+    if (mLen > 1) { moveX /= mLen; moveZ /= mLen; }
+
+    if (h.rollTimer > 0) {
+      h.rollTimer -= dt;
+      const rollSpd = 12.6;
+      const next = this.world.resolveCollisions(h.x + h.rollDirX * rollSpd * dt, h.z + h.rollDirZ * rollSpd * dt);
+      h.x = next.x; h.z = next.z;
+    } else if (h.attackTimer > 0) {
+      h.attackTimer -= dt;
+      const prog = 1 - Math.max(0, h.attackTimer / h.attackDuration);
+      h.velX *= Math.pow(0.05, dt);
+      h.velZ *= Math.pow(0.05, dt);
+      const next = this.world.resolveCollisions(h.x + h.velX * dt, h.z + h.velZ * dt);
+      h.x = next.x; h.z = next.z;
+
+      // Golden sword slash arc sweeps cleanly during active strike window
+      h.slashArc.material.opacity = prog > 0.14 && prog < 0.72 ? Math.sin(prog * Math.PI) * 0.85 : 0;
+      h.slashArc.rotation.z = h.attackStep === 2 ? 0.6 - prog * 1.4 : -0.6 + prog * 1.4;
+      h.slashArc.scale.setScalar(h.attackStep === 3 ? 1.25 : 1.0);
+
+      if (!h.hitApplied && prog >= 0.30) {
+        h.hitApplied = true;
+        this.applyHeroAttackHit();
+      }
+      if (h.attackTimer <= 0) {
+        h.slashArc.material.opacity = 0;
+      }
+    } else {
+      h.slashArc.material.opacity = 0;
+      if (mLen > 0.08) {
+        h.moving = true;
+        const spd = stats.moveSpeed * Math.min(1, mLen);
+        const next = this.world.resolveCollisions(h.x + moveX * spd * dt, h.z + moveZ * spd * dt);
+        h.x = next.x; h.z = next.z;
+        const targetRot = Math.atan2(moveX, moveZ);
+        let diff = targetRot - h.rotY;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        h.rotY += diff * Math.min(1, dt * 15);
+        if (h.anim) h.anim.play(mLen > 0.45 ? 'run' : 'walk', { fade: 0.09, timeScale: 1.05 });
+      } else {
+        h.moving = false;
+        if (h.anim) h.anim.play(this.combatStanceTimer > 0 ? 'combat_idle' : 'idle', { fade: 0.12 });
+      }
+    }
+
+    if (h.anim) h.anim.mixer.update(dt);
+    const y = getHeight(h.x, h.z);
+    h.root.position.set(h.x, y, h.z);
+    h.root.rotation.y = h.rotY;
+  }
+
+  applyHeroAttackHit() {
     const h = this.entities.hero;
     const stats = this.getHeroStats();
-    const comboMult = [1.0, 1.15, 1.45][h.comboStep % 3];
-    const evadeMult = h.evadeBuffTimer > 0 ? 1.35 : 1.0;
-    const hitRange = h.comboStep === 2 ? 3.2 : 2.8;
-    const fx = Math.sin(h.yaw);
-    const fz = Math.cos(h.yaw);
+    const isFinisher = h.attackStep === 3;
+    const reach = isFinisher ? 3.55 : 3.05;
+    let dmgMult = isFinisher ? 1.45 : (h.attackStep === 2 ? 1.12 : 1.0);
+    if (h.counterBuffTimer > 0) {
+      dmgMult *= 1.35;
+      h.counterBuffTimer = 0;
+    }
 
-    let landed = false;
+    const fwdX = Math.sin(h.rotY), fwdZ = Math.cos(h.rotY);
 
-    // 1. Check Enemies
-    for (const e of this.entities.enemies) {
-      if (!e.alive) continue;
-      const dx = e.x - h.x;
-      const dz = e.z - h.z;
+    // Hit enemies
+    for (const e of this.getActiveEnemies()) {
+      const dx = e.x - h.x, dz = e.z - h.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > hitRange) continue;
-      const dot = dist > 0.01 ? (dx * fx + dz * fz) / dist : 1;
-      if (dot < -0.15 && dist > 1.3) continue; // Forgiving wide arc
+      if (dist > reach + (e.isBoss ? 0.65 : 0.25)) continue;
+      const dot = dist > 0.01 ? (dx * fwdX + dz * fwdZ) / dist : 1;
+      if (dot < -0.15) continue;
 
-      const dmg = Math.round(stats.dmg * comboMult * evadeMult * (0.94 + Math.random() * 0.12));
-      e.hp -= dmg;
+      const isCrit = Math.random() < (isFinisher ? stats.critChance + 0.15 : stats.critChance);
+      const dmg = Math.round(stats.dmg * dmgMult * (isCrit ? 1.5 : 1.0));
+      e.hp = Math.max(0, e.hp - dmg);
       e.hitFlash = 0.14;
-      e.vx = (dx / (dist || 1)) * (h.comboStep === 2 ? 6.5 : 4.2);
-      e.vz = (dz / (dist || 1)) * (h.comboStep === 2 ? 6.5 : 4.2);
-      this.entities.setFlash(e.visual, true, 0xffffff);
+      this.entities.flashModel(e.model, 0xffffff);
 
-      const sc = this.worldToScreen(e.x, getHeight(e.x, e.z) + e.height + 0.3, e.z);
-      this.ui.spawnFloatingText(sc.x, sc.y, String(dmg), (h.comboStep === 2 || evadeMult > 1) ? 'crit' : 'dmg');
-      this.entities.spawnBurst(e.x, getHeight(e.x, e.z) + 1.0, e.z, 0xffc861, 6);
-      landed = true;
+      const kb = (e.isBoss ? 3.2 : 6.4) * (isFinisher ? 1.35 : 1.0);
+      if (dist > 0.01) { e.knockX = (dx / dist) * kb; e.knockZ = (dz / dist) * kb; }
+
+      this.hitStop = isFinisher ? 0.055 : 0.032;
+      this.camShake = isFinisher ? 0.24 : 0.12;
+      this.entities.spawnBurst(e.x, getHeight(e.x, e.z) + 1.1, e.z, isCrit ? 0xffe066 : 0xff7a33, isCrit ? 12 : 8, 4.8);
+      this.spawnFloatingText(e.x, getHeight(e.x, e.z) + e.height + 0.35, e.z, isCrit ? dmg + '!' : String(dmg), isCrit ? 'crit' : 'dmg');
+      this.audio.swordHit(isCrit);
 
       if (e.hp <= 0) this.onEnemyDefeated(e);
     }
 
-    // 2. Check Breakable Crates
+    // Smash real .glb loot crates
     for (const c of this.world.crates) {
-      if (!c.alive) continue;
-      const dist = Math.hypot(c.x - h.x, c.z - h.z);
-      if (dist <= hitRange) {
-        c.alive = false;
+      if (c.broken) continue;
+      const d = Math.hypot(c.x - h.x, c.z - h.z);
+      if (d <= reach) {
+        c.broken = true;
         c.mesh.visible = false;
-        sfx.crateSmash();
-        this.entities.spawnBurst(c.x, getHeight(c.x, c.z) + 0.6, c.z, 0x996a3a, 10);
-        const g = 6 + Math.floor(Math.random() * 6);
+        const g = 6 + Math.floor(Math.random() * 8);
         this.state.gold += g;
-        this.state.bountyProgress.smash_crates = (this.state.bountyProgress.smash_crates || 0) + 1;
-        const sc = this.worldToScreen(c.x, getHeight(c.x, c.z) + 1.2, c.z);
-        this.ui.spawnFloatingText(sc.x, sc.y, '+' + g + ' Gold', 'loot');
-        landed = true;
+        this.entities.spawnBurst(c.x, getHeight(c.x, c.z) + 0.7, c.z, 0xc99654, 10, 4.2);
+        this.spawnFloatingText(c.x, getHeight(c.x, c.z) + 1.4, c.z, '+' + g + 'g', 'gold');
+        this.audio.crateSmash();
+        this.refreshHUD();
+        this.save();
       }
-    }
-
-    if (landed) {
-      if (evadeMult > 1) h.evadeBuffTimer = 0;
-      this.hitStop = 0.035; // Crisp 35ms hit-stop!
-      this.shake = h.comboStep === 2 ? 0.24 : 0.12;
-      sfx.swordHit(h.comboStep === 2);
     }
   }
 
@@ -541,348 +765,291 @@ class EmberhollowGame {
     e.alive = false;
     e.root.visible = false;
     e.teleRing.visible = false;
-    e.glint.visible = false;
-    this.entities.spawnBurst(e.x, getHeight(e.x, e.z) + 1.1, e.z, 0xff8c38, 12);
+    this.entities.spawnBurst(e.x, getHeight(e.x, e.z) + 1.0, e.z, 0xffaa44, 16, 5.2);
 
-    const diff = DIFFICULTIES[this.state.difficulty];
-    const goldGain = Math.round(e.gold * diff.goldMult);
-    this.state.gold += goldGain;
-
-    if (e.isSpar) {
-      const firstWin = !this.state.travisBeaten;
-      this.state.travisBeaten = true;
-      if (firstWin && this.state.weaponTier < 4) {
-        this.state.weaponTier = 4;
+    if (e.id === 'travis_spar') {
+      this.entities.endTravisSpar();
+      this.state.gold += 40;
+      if (!this.state.travisBeaten) {
+        this.state.travisBeaten = true;
+        this.state.weaponTier = 4; // Champion Sunblade!
         this.entities.applyWeaponVisual(4);
-        this.ui.showToast('You beat Travis! Earned the Champion Sunblade (60 DMG) + ' + goldGain + ' Gold!');
+        this.ui.showToast('You beat Travis! Won the Champion Sunblade (62 DMG) + 40 Gold!');
       } else {
-        this.ui.showToast('Arena Victory! +' + goldGain + ' Gold!');
+        this.ui.showToast('Great sparring match! Travis tossed you +40 Gold.');
       }
-      sfx.beaconRelight();
-      this.activeBoss = null;
-      setTimeout(() => this.entities.endTravisSpar(), 600);
-      this.saveState();
+      this.audio.beaconRelight();
+      this.refreshHUD();
+      this.save();
       return;
     }
 
-    let gotShard = Math.random() < e.shardChance;
-    if (gotShard) this.state.shards += 1;
-
-    if (e.type === 'wolf') this.state.bountyProgress.hunt_wolves = (this.state.bountyProgress.hunt_wolves || 0) + 1;
-    if (e.type === 'raider') this.state.bountyProgress.clear_quarry = (this.state.bountyProgress.clear_quarry || 0) + 1;
-
-    const sc = this.worldToScreen(e.x, getHeight(e.x, e.z) + 1.6, e.z);
-    this.ui.spawnFloatingText(sc.x, sc.y, '+' + goldGain + 'g' + (gotShard ? ' +1 Shard' : ''), 'loot');
-    if (this.activeBoss === e) this.activeBoss = null;
-    e.respawnTimer = e.isBoss ? 120 : 38;
-    this.saveState();
-  }
-
-  updateHero(dt) {
-    const h = this.entities.hero;
-    const stats = this.getHeroStats();
-
-    if (h.comboWindow > 0) h.comboWindow -= dt;
-    if (h.rollCd > 0) h.rollCd = Math.max(0, h.rollCd - dt);
-    if (h.iframes > 0) h.iframes = Math.max(0, h.iframes - dt);
-    if (h.evadeBuffTimer > 0) h.evadeBuffTimer = Math.max(0, h.evadeBuffTimer - dt);
-    if (h.hurtFlash > 0) {
-      h.hurtFlash -= dt;
-      if (h.hurtFlash <= 0) this.entities.setFlash(h.visual, false);
+    this.state.gold += e.gold;
+    let shardMsg = '';
+    if (Math.random() < e.shardChance) {
+      this.state.shards += 1;
+      shardMsg = ' +1 Shard';
     }
-
-    let moving = false;
-    if (h.rollTimer > 0) {
-      h.rollTimer -= dt;
-      const rollSpd = 12.2;
-      const nxt = this.world.resolveCollision(h.x + h.rollDirX * rollSpd * dt, h.z + h.rollDirZ * rollSpd * dt, h.radius);
-      h.x = nxt.x;
-      h.z = nxt.z;
-      const frac = 1 - Math.max(0, h.rollTimer / 0.34);
-      h.visual.rotation.x = frac * Math.PI * 2;
-      h.rollRing.material.opacity = Math.sin(frac * Math.PI) * 0.72;
-      h.rollRing.scale.setScalar(0.8 + frac * 0.6);
-    } else {
-      h.visual.rotation.x = 0;
-      h.rollRing.material.opacity = 0;
-
-      if (!this.ui.isModalOpen()) {
-        const move = this.getMoveInput();
-        const mag = Math.hypot(move.x, move.z);
-        if (mag > 0.08) {
-          moving = true;
-          const spd = stats.speed * (h.attackTimer > 0 ? 0.35 : 1.0);
-          const nxt = this.world.resolveCollision(h.x + move.x * spd * dt, h.z + move.z * spd * dt, h.radius);
-          h.x = nxt.x;
-          h.z = nxt.z;
-          if (h.attackTimer <= 0) {
-            const targetYaw = Math.atan2(move.x, move.z);
-            let diff = targetYaw - h.yaw;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            h.yaw += diff * Math.min(1, dt * 15);
-          }
-        }
-      }
+    if (this.state.kills[e.type] !== undefined) {
+      this.state.kills[e.type] += 1;
     }
+    this.spawnFloatingText(e.x, getHeight(e.x, e.z) + 1.8, e.z, '+' + e.gold + 'g' + shardMsg, 'gold');
 
-    // Attack swing animation & hit window
-    if (h.attackTimer > 0) {
-      h.attackTimer -= dt;
-      const p = 1 - Math.max(0, h.attackTimer / h.attackDur);
-      const dir = h.comboStep === 1 ? -1 : 1;
-      h.weaponPivot.rotation.y = dir * (-1.3 + p * 2.8);
-      h.weaponPivot.rotation.x = Math.sin(p * Math.PI) * 0.65;
-      h.slashMesh.material.opacity = Math.sin(p * Math.PI) * 0.75;
-      h.slashMesh.rotation.y = dir * (-0.5 + p * 1.1);
-      if (!h.hitApplied && p >= 0.34) {
-        h.hitApplied = true;
-        this.applyPlayerHit();
-      }
-    } else {
-      h.weaponPivot.rotation.y *= 0.8;
-      h.weaponPivot.rotation.x *= 0.8;
-      h.slashMesh.material.opacity = 0;
+    if (!e.isBoss) {
+      e.respawnTimer = 42;
+    } else if (e.id === 'warden_skarn') {
+      this.ui.showToast('Warden Skarn has fallen! Claim The Cinder Crown at the summit shrine!');
     }
-
-    // Walk bob
-    if (moving) {
-      h.walkPhase += dt * 11.5;
-      h.visual.position.y = Math.abs(Math.sin(h.walkPhase)) * 0.11;
-    } else {
-      h.visual.position.y *= 0.82;
-    }
-
-    h.root.position.set(h.x, getHeight(h.x, h.z), h.z);
-    h.root.rotation.y = h.yaw;
-
-    // Region discovery
-    const reg = this.getCurrentRegion(h.x, h.z);
-    if (reg.id !== 'wilds' && !this.state.discovered.includes(reg.id)) {
-      this.state.discovered.push(reg.id);
-      this.ui.showToast('Discovered: ' + reg.name + '!');
-      this.saveState();
-    }
+    this.refreshHUD();
+    this.save();
   }
 
   updateEnemies(dt) {
     const h = this.entities.hero;
+    if (!h) return;
     const diff = DIFFICULTIES[this.state.difficulty];
-    const stats = this.getHeroStats();
-    let nearestBoss = null;
+    const all = [...this.entities.enemies];
+    if (this.entities.sparringTravis) all.push(this.entities.sparringTravis);
 
-    for (const e of this.entities.enemies) {
+    let activeBoss = null;
+
+    for (const e of all) {
       if (!e.alive) {
-        if (!e.isSpar && e.respawnTimer > 0) {
+        if (e.respawnTimer > 0) {
           e.respawnTimer -= dt;
           if (e.respawnTimer <= 0 && Math.hypot(h.x - e.homeX, h.z - e.homeZ) > 22) {
             e.alive = true;
             e.hp = e.maxHp;
-            e.x = e.homeX;
-            e.z = e.homeZ;
+            e.x = e.homeX; e.z = e.homeZ;
             e.state = 'idle';
             e.root.visible = true;
+            e.root.position.set(e.x, getHeight(e.x, e.z), e.z);
           }
         }
         continue;
       }
 
-      const dHero = Math.hypot(h.x - e.x, h.z - e.z);
-      // Distance cull far enemies
-      if (dHero > 26 && !e.isSpar) {
-        e.root.visible = false;
-        continue;
-      }
-      e.root.visible = true;
-
-      if (e.isBoss && dHero < 22) nearestBoss = e;
+      const dist = Math.hypot(h.x - e.x, h.z - e.z);
+      // Distance cull far-away off-region enemies
+      e.root.visible = dist < 34 || e.id === 'travis_spar';
+      if (!e.root.visible) continue;
 
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
-        if (e.hitFlash <= 0) this.entities.setFlash(e.visual, false);
+        if (e.hitFlash <= 0) this.entities.clearFlash(e.model);
+      }
+      if (e.attackCooldown > 0) e.attackCooldown -= dt;
+
+      if (Math.abs(e.knockX) > 0.05 || Math.abs(e.knockZ) > 0.05) {
+        const next = this.world.resolveCollisions(e.x + e.knockX * dt, e.z + e.knockZ * dt);
+        e.x = next.x; e.z = next.z;
+        e.knockX *= Math.pow(0.01, dt);
+        e.knockZ *= Math.pow(0.01, dt);
       }
 
-      // Knockback velocity decay
-      if (Math.hypot(e.vx, e.vz) > 0.1) {
-        const nxt = this.world.resolveCollision(e.x + e.vx * dt, e.z + e.vz * dt, 0.55);
-        e.x = nxt.x;
-        e.z = nxt.z;
-        e.vx *= Math.pow(0.04, dt);
-        e.vz *= Math.pow(0.04, dt);
-      }
+      const aggroR = e.isBoss ? 22 : 14;
+      const leashR = e.isBoss ? 30 : 24;
 
-      if (e.attackCd > 0) e.attackCd -= dt;
+      if (e.isBoss && dist < 26) activeBoss = e;
 
-      const aggroRange = e.isSpar ? 18 : e.isBoss ? 17 : 13.5;
-      const leashRange = e.isSpar ? 16 : 26;
-      const dHome = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
-
-      e.teleRing.visible = false;
-      e.glint.visible = false;
-
-      if (e.state === 'idle') {
-        if (dHero < aggroRange) e.state = 'chase';
-      } else if (e.state === 'chase') {
-        if (dHero > aggroRange + 7 || dHome > leashRange) {
-          e.state = 'return';
-        } else if (dHero <= e.range && e.attackCd <= 0) {
-          e.state = 'windup';
-          e.stateTimer = e.isBoss ? 0.62 : 0.52; // Clean, readable windup!
-          e.yaw = Math.atan2(h.x - e.x, h.z - e.z);
-        } else {
-          const ang = Math.atan2(h.x - e.x, h.z - e.z);
-          e.yaw = ang;
-          const nxt = this.world.resolveCollision(e.x + Math.sin(ang) * e.speed * dt, e.z + Math.cos(ang) * e.speed * dt, 0.55);
-          e.x = nxt.x;
-          e.z = nxt.z;
-          e.walkPhase += dt * 9;
-          e.visual.position.y = Math.abs(Math.sin(e.walkPhase)) * 0.1;
-        }
-      } else if (e.state === 'return') {
-        if (dHome < 1.2) {
-          e.state = 'idle';
-        } else {
-          const ang = Math.atan2(e.homeX - e.x, e.homeZ - e.z);
-          e.yaw = ang;
-          e.x += Math.sin(ang) * e.speed * 0.8 * dt;
-          e.z += Math.cos(ang) * e.speed * 0.8 * dt;
-        }
-      } else if (e.state === 'windup') {
+      if (e.state === 'windup') {
         e.stateTimer -= dt;
-        e.glint.visible = true;
-        e.glint.rotation.y += dt * 8;
-        // Standing rule: Ground telegraph rings ONLY on Squire difficulty!
-        e.teleRing.visible = diff.showRings;
-        e.visual.rotation.x = -0.22; // Readable pull-back posture
-        if (e.stateTimer <= 0) {
-          e.state = 'recover';
-          e.stateTimer = 0.45;
-          e.attackCd = e.isBoss ? 1.15 : 1.05;
-          e.visual.rotation.x = 0.3;
-          // Resolve strike
-          if (dHero <= e.range + 0.55) {
-            if (h.iframes > 0) {
-              // Perfect Evade!
-              h.evadeBuffTimer = 3.5;
-              sfx.perfectEvade();
-              const sc = this.worldToScreen(h.x, getHeight(h.x, h.z) + 2.1, h.z);
-              this.ui.spawnFloatingText(sc.x, sc.y, 'EVADED! +35%', 'evade');
-            } else {
-              const raw = Math.round(e.dmg * diff.enemyDmg);
-              const taken = Math.max(3, raw - stats.def);
-              this.state.hp = Math.max(0, this.state.hp - taken);
-              h.hurtFlash = 0.18;
-              this.entities.setFlash(h.visual, true, 0xff3333);
-              this.shake = 0.22;
-              sfx.heroHurt();
-              const sc = this.worldToScreen(h.x, getHeight(h.x, h.z) + 2.0, h.z);
-              this.ui.spawnFloatingText(sc.x, sc.y, '-' + taken, 'hero-dmg');
-              if (this.state.hp <= 0) this.onHeroDefeated();
-            }
-          }
+        e.teleRing.visible = diff.showTelegraph; // STRICTLY Squire-only!
+        if (e.teleRing.visible) {
+          e.teleRing.scale.setScalar(1 + Math.sin(this.elapsed * 20) * 0.06);
         }
-      } else if (e.state === 'recover') {
-        e.stateTimer -= dt;
-        e.visual.rotation.x *= 0.85;
+        e.group.rotation.x = -0.26;
         if (e.stateTimer <= 0) {
-          e.visual.rotation.x = 0;
+          e.state = 'strike';
+          e.stateTimer = 0.24;
+          e.teleRing.visible = false;
+          e.group.rotation.x = 0.34;
+          this.resolveEnemyStrike(e, diff);
+        }
+      } else if (e.state === 'strike') {
+        e.stateTimer -= dt;
+        if (e.stateTimer <= 0) {
           e.state = 'chase';
+          e.group.rotation.x = 0;
+          e.attackCooldown = e.isBoss ? 1.15 : 1.35;
         }
+      } else {
+        e.teleRing.visible = false;
+        e.group.rotation.x = 0;
+        const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
+        if (dist < aggroR && homeDist < leashR) {
+          e.state = 'chase';
+          const dirX = (h.x - e.x) / Math.max(0.01, dist);
+          const dirZ = (h.z - e.z) / Math.max(0.01, dist);
+          e.rotY = Math.atan2(dirX, dirZ);
+
+          if (dist <= e.range && e.attackCooldown <= 0) {
+            e.state = 'windup';
+            e.stateTimer = e.isBoss ? 0.68 : 0.56;
+            if (e.anim) e.anim.play('idle', { fade: 0.08 });
+            if (e.id === 'warden_skarn') this.entities.flashModel(e.model, 0xff5a18);
+          } else if (dist > e.range * 0.85) {
+            const next = this.world.resolveCollisions(e.x + dirX * e.speed * dt, e.z + dirZ * e.speed * dt);
+            e.x = next.x; e.z = next.z;
+            if (e.anim) e.anim.play('run', { fade: 0.10 });
+          }
+        } else if (homeDist > 1.5) {
+          const dirX = (e.homeX - e.x) / homeDist;
+          const dirZ = (e.homeZ - e.z) / homeDist;
+          e.rotY = Math.atan2(dirX, dirZ);
+          e.x += dirX * e.speed * 0.6 * dt;
+          e.z += dirZ * e.speed * 0.6 * dt;
+          if (e.anim) e.anim.play('walk', { fade: 0.10 });
+        } else {
+          e.state = 'idle';
+          if (e.anim) e.anim.play('idle', { fade: 0.12 });
+        }
+      }
+
+      if (e.anim) {
+        e.anim.mixer.update(dt);
+      } else {
+        // Living heavy breathing & aura animation for static boss Warden Skarn
+        const breath = 1 + Math.sin(this.elapsed * 3.1 + e.phase) * 0.025;
+        e.group.scale.set(1, breath, 1);
+        if (e.bossAura) e.bossAura.rotation.z = this.elapsed * 1.8;
       }
 
       e.root.position.set(e.x, getHeight(e.x, e.z), e.z);
-      e.root.rotation.y = e.yaw;
+      e.root.rotation.y = e.rotY;
+
+      if (e.hpBarGroup) {
+        e.hpBarGroup.visible = e.hp < e.maxHp;
+        if (e.hpBarGroup.visible) {
+          e.hpBarGroup.lookAt(this.camera.position);
+          const ratio = Math.max(0.01, e.hp / e.maxHp);
+          e.hpBarFill.scale.x = ratio;
+          e.hpBarFill.position.x = -(1 - ratio) * 0.54;
+        }
+      }
     }
 
-    this.activeBoss = nearestBoss;
+    this.activeBoss = activeBoss;
   }
 
-  onHeroDefeated() {
-    this.entities.endTravisSpar();
-    const stats = this.getHeroStats();
-    this.state.hp = stats.maxHp;
-    this.state.flasks = stats.maxFlasks;
-    this.entities.hero.x = 0;
-    this.entities.hero.z = 65;
-    this.ui.showToast('Leslie patched you up back at Emberhollow Outpost!');
-    this.saveState();
-  }
-
-  updateInteractTarget() {
+  resolveEnemyStrike(e, diff) {
     const h = this.entities.hero;
-    let best = null;
-    let bestD = 3.8;
+    if (!h) return;
+    const dist = Math.hypot(h.x - e.x, h.z - e.z);
+    if (dist > e.range + 0.85) return;
 
-    // 1. Great Beacon (if carrying a Relic)
-    if (this.state.carriedRelics.length > 0) {
-      const db = Math.hypot(h.x - 0, h.z - 56);
-      if (db < 4.8) {
-        best = { kind: 'beacon', label: 'Relight Beacon' };
-        bestD = db;
+    if (e.id === 'warden_skarn') {
+      this.entities.clearFlash(e.model);
+      this.entities.spawnBurst(e.x, getHeight(e.x, e.z) + 0.5, e.z, 0xff6a1a, 14, 5.5);
+    }
+
+    if (h.iFrameTimer > 0) {
+      h.counterBuffTimer = 2.6;
+      this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.2, h.z, 'EVADED! +35%', 'evade');
+      this.audio.perfectEvade();
+      return;
+    }
+
+    const stats = this.getHeroStats();
+    const raw = Math.round(e.dmg * diff.enemyDmg);
+    const dmg = Math.max(3, raw - stats.def);
+    this.state.hp = Math.max(0, this.state.hp - dmg);
+    h.hurtTimer = 0.16;
+    this.camShake = 0.22;
+    this.entities.flashModel(h.model, 0xff3030);
+    this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.0, h.z, '-' + dmg, 'hurt');
+    this.audio.heroHurt();
+    this.refreshHUD();
+
+    if (this.state.hp <= 0) {
+      if (this.entities.sparringTravis) {
+        this.entities.endTravisSpar();
+        this.state.hp = Math.round(stats.maxHp * 0.65);
+        this.ui.showToast('Travis caught you! Heal up with Leslie and try again.');
+      } else {
+        this.state.hp = stats.maxHp;
+        this.state.flasks = stats.maxFlasks;
+        h.x = REGIONS[0].spawn.x;
+        h.z = REGIONS[0].spawn.z;
+        h.root.position.set(h.x, getHeight(h.x, h.z), h.z);
+        this.snapCameraToHero();
+        this.ui.showToast('Leslie carried you back to Emberhollow Village and healed your wounds.');
+      }
+      this.refreshHUD();
+      this.save();
+    }
+  }
+
+  updateInteractables() {
+    const h = this.entities.hero;
+    if (!h) return;
+    let best = null, bestD = 4.2;
+
+    for (const n of this.entities.npcs) {
+      if (!n.root.visible) continue;
+      const d = Math.hypot(n.x - h.x, n.z - h.z);
+      if (d < bestD) { bestD = d; best = { kind: 'npc', npc: n, label: n.name }; }
+    }
+
+    for (const rel of RELICS) {
+      if (this.state.carriedRelics.includes(rel.id) || this.state.relitRelics.includes(rel.id)) continue;
+      const guardian = this.entities.enemies.find((e) => e.id === rel.guardianId);
+      const d = Math.hypot(rel.x - h.x, rel.z - h.z);
+      if (d < 4.5 && (!guardian || !guardian.alive)) {
+        best = { kind: 'relic', relic: rel, label: 'Claim' };
+        bestD = d;
       }
     }
 
-    // 2. Ember Relic Pedestals
-    for (const r of RELICS) {
-      if (this.state.carriedRelics.includes(r.id) || this.state.relitRelics.includes(r.id)) continue;
-      const d = Math.hypot(h.x - r.x, h.z - r.z);
-      if (d < 3.4 && d < bestD) {
-        bestD = d;
-        best = { kind: 'relic', relic: r, label: 'Claim Relic' };
-      }
-    }
-
-    // 3. Treasure Chests
-    for (const c of this.world.chests) {
-      if (c.opened) continue;
-      const d = Math.hypot(h.x - c.x, h.z - c.z);
-      if (d < 3.0 && d < bestD) {
-        bestD = d;
-        best = { kind: 'chest', chest: c, label: 'Open Chest' };
-      }
-    }
-
-    // 4. Family NPCs
-    for (const npc of this.entities.npcs) {
-      if (!npc.root.visible) continue;
-      const d = Math.hypot(h.x - npc.x, h.z - npc.z);
-      if (d < 3.6 && d < bestD) {
-        bestD = d;
-        best = {
-          kind: 'npc',
-          npc,
-          label: npc.action === 'arena' ? 'Spar · Travis' : 'Talk · ' + npc.name,
-        };
-      }
+    const bd = Math.hypot(0 - h.x, 84 - h.z);
+    if (bd < 5.6 && this.state.carriedRelics.length > 0 && bd < bestD + 1.5) {
+      best = { kind: 'beacon', label: 'Relight' };
     }
 
     this.interactTarget = best;
+    
   }
 
   updateCamera(dt) {
     const h = this.entities.hero;
+    if (!h) return;
     const hy = getHeight(h.x, h.z);
-    const tx = h.x;
-    const ty = hy + 9.2;
-    const tz = h.z + 11.4;
-    this.camera.position.x += (tx - this.camera.position.x) * Math.min(1, dt * 7);
-    this.camera.position.y += (ty - this.camera.position.y) * Math.min(1, dt * 7);
-    this.camera.position.z += (tz - this.camera.position.z) * Math.min(1, dt * 7);
+    const { yawOffset, dist, height, lookY } = this.camConfig;
 
-    if (this.shake > 0) {
-      this.shake = Math.max(0, this.shake - dt * 1.4);
-      this.camera.position.x += (Math.random() - 0.5) * this.shake;
-      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+    const desiredPos = new THREE.Vector3(
+      h.x + Math.sin(yawOffset) * dist,
+      hy + height,
+      h.z + Math.cos(yawOffset) * dist
+    );
+    const desiredLook = new THREE.Vector3(
+      h.x - Math.sin(yawOffset) * 1.4,
+      hy + lookY,
+      h.z - Math.cos(yawOffset) * 1.4
+    );
+
+    if (this.camShake > 0) {
+      desiredPos.x += (Math.random() - 0.5) * this.camShake;
+      desiredPos.y += (Math.random() - 0.5) * this.camShake;
+      this.camShake = Math.max(0, this.camShake - dt * 1.6);
     }
-    this.camera.lookAt(h.x, hy + 1.15, h.z - 0.6);
+
+    const lerpT = Math.min(1, dt * 7.5);
+    this.camCurrentPos.lerp(desiredPos, lerpT);
+    this.camCurrentLook.lerp(desiredLook, lerpT);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
   }
 
   loop(now) {
-    if (!this.running) return;
     requestAnimationFrame((t) => this.loop(t));
-
     const rawDt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+    if (!this.started) return;
+
+    if (this.paused || this.ui.isModalOpen()) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
 
     if (this.hitStop > 0) {
       this.hitStop -= rawDt;
@@ -890,29 +1057,18 @@ class EmberhollowGame {
       return;
     }
 
-    const dt = rawDt;
-    this.time += dt;
+    this.elapsed += rawDt;
+    const h = this.entities.hero;
 
-    this.updateHero(dt);
-    this.updateEnemies(dt);
-    this.entities.updateNPCs(this.time, this.entities.hero);
-    this.entities.updateParticles(dt);
-    this.world.update(dt, this.time, this.entities.hero);
-    this.updateInteractTarget();
-    this.updateCamera(dt);
-
-    const stats = this.getHeroStats();
-    const reg = this.getCurrentRegion(this.entities.hero.x, this.entities.hero.z);
-    const rollFrac = this.entities.hero.rollCd / stats.rollCd;
-    this.ui.updateHUD(
-      this.state,
-      stats,
-      reg.name,
-      this.getObjectiveText(),
-      rollFrac,
-      this.activeBoss,
-      this.interactTarget
-    );
+    this.updateHero(rawDt);
+    this.updateEnemies(rawDt);
+    this.entities.updateNPCs(rawDt, this.elapsed, h.x, h.z);
+    this.entities.updateParticles(rawDt);
+    this.world.update(rawDt, this.elapsed, h.x, h.z);
+    this.updateInteractables();
+    this.checkRegionDiscovery();
+    this.updateCamera(rawDt);
+    this.refreshHUD();
 
     this.renderer.render(this.scene, this.camera);
   }

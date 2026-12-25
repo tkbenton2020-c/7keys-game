@@ -400,18 +400,18 @@ export class UIController {
     const c = this.el.mapCanvas;
     const ctx = c.getContext('2d');
     const W = c.width, H = c.height;
-    const toX = (wx) => ((wx + 78) / 156) * W;
-    const toY = (wz) => ((wz + 116) / 206) * H;
+    const toX = (wx) => ((wx + 128) / 256) * W;
+    const toY = (wz) => ((wz + 150) / 292) * H;
 
-    ctx.fillStyle = '#1b2016';
+    ctx.fillStyle = '#1b2116';
     ctx.fillRect(0, 0, W, H);
 
-    // Region watercolor blobs
+    // Region watercolor zones
     const blobs = [
-      [0, 58, 42, 'rgba(176, 152, 114, 0.35)'],
-      [48, 22, 46, 'rgba(54, 102, 48, 0.45)'],
-      [-42, -22, 46, 'rgba(148, 118, 84, 0.45)'],
-      [0, -86, 40, 'rgba(116, 104, 104, 0.48)'],
+      [0, 88, 38, 'rgba(182, 152, 108, 0.36)'],
+      [68, 18, 44, 'rgba(54, 108, 48, 0.45)'],
+      [-64, -26, 44, 'rgba(150, 118, 82, 0.45)'],
+      [0, -116, 36, 'rgba(122, 108, 104, 0.50)'],
     ];
     for (const [bx, bz, br, col] of blobs) {
       ctx.fillStyle = col;
@@ -420,14 +420,24 @@ export class UIController {
       ctx.fill();
     }
 
-    // Roads
-    ctx.strokeStyle = '#9a7e58';
-    ctx.lineWidth = 4;
+    // Pinecrest Creek ribbon
+    ctx.strokeStyle = 'rgba(78, 168, 186, 0.85)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let wx = -124; wx <= 124; wx += 8) {
+      const wz = 45 + Math.sin(wx * 0.042) * 7.2 + Math.cos(wx * 0.088 + 0.5) * 2.1;
+      if (wx === -124) ctx.moveTo(toX(wx), toY(wz)); else ctx.lineTo(toX(wx), toY(wz));
+    }
+    ctx.stroke();
+
+    // Frontier Roads
+    ctx.strokeStyle = '#a6875c';
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
     const roads = [
-      [[0, 62], [0, 34], [0, 0], [0, -84]],
-      [[0, 56], [32, 40], [56, 12]],
-      [[0, 22], [-26, 2], [-48, -32]],
+      [[0, 94], [0, 44], [0, -116]],
+      [[0, 80], [38, 56], [42, 46], [76, 12]],
+      [[0, 20], [-48, -14], [-76, -44]],
     ];
     for (const r of roads) {
       ctx.beginPath();
@@ -441,7 +451,7 @@ export class UIController {
       const done = st.relitRelics.includes(rel.id) || st.carriedRelics.includes(rel.id);
       ctx.fillStyle = done ? '#55c98a' : '#ff8633';
       ctx.beginPath();
-      ctx.arc(toX(rel.x), toY(rel.z), 6, 0, Math.PI * 2);
+      ctx.arc(toX(rel.x), toY(rel.z), 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#fff2c4';
       ctx.lineWidth = 1.5;
@@ -449,7 +459,7 @@ export class UIController {
     }
 
     // Region labels
-    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.font = 'bold 10px system-ui, sans-serif';
     ctx.fillStyle = '#f6e7c8';
     ctx.textAlign = 'center';
     for (const reg of REGIONS) {
