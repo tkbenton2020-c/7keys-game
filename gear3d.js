@@ -98,7 +98,8 @@ export function createHeroGear(actor) {
  const shW = (restPos.lShoulder && restPos.rShoulder)
   ? restPos.lShoulder.distanceTo(restPos.rShoulder)
   : 0.36 * S
- const isSlender = shW < 0.33 * S
+ const isMel = Boolean(actor.m.getObjectByName('char1'))
+ const isSlender = isMel || shW < 0.33 * S
 
  const sharedMat = new T.MeshStandardMaterial({
   vertexColors: true,
@@ -170,27 +171,27 @@ export function createHeroGear(actor) {
      add(new T.BoxGeometry(0.042 * S, 0.14 * S, torsoD * 0.98), trim, idx.spine2, sp2.clone().add(new T.Vector3(side * torsoW * 0.30, 0.11 * S, 0)))
     }
    } else if (gear.chest === 'jerkin') {
-    // Padded Jerkin: quilted dark-brown cuirass + armored bronze-trimmed shoulder pauldrons + chest cross-straps + waist belt
     const base = 0x563e2c
     const plate = 0x6d523c
     const gold = 0xd6a752
-    // Fitted torso cuirass shell
-    add(new T.CylinderGeometry(torsoW * 0.56, torsoW * 0.52, 0.36 * S, 12), base, idx.spine2, chestMid.clone().add(new T.Vector3(0, 0.01 * S, 0)), null, 1.0, 1.0, (torsoD / torsoW) * 1.12)
-    // Front quilted chest plates + gold stitching bars
-    add(new T.BoxGeometry(torsoW * 0.86, 0.22 * S, 0.036 * S), plate, idx.spine2, chestMid.clone().add(new T.Vector3(0, 0.05 * S, torsoD * 0.56)))
-    for (const dy of [-0.03, 0.03, 0.09]) {
-     add(new T.BoxGeometry(torsoW * 0.78, 0.016 * S, 0.024 * S), gold, idx.spine2, chestMid.clone().add(new T.Vector3(0, dy * S, torsoD * 0.61)))
+    if (isMel) {
+     add(new T.CylinderGeometry(torsoW * 0.50, torsoW * 0.52, 0.052 * S, 10), 0x4b2f1c, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.03 * S, 0)), null, 1.0, 1.0, (torsoD / torsoW) * 1.06)
+     add(new T.BoxGeometry(0.062 * S, 0.048 * S, 0.024 * S), gold, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.03 * S, torsoD * 0.56)))
+    } else {
+     add(new T.CylinderGeometry(torsoW * 0.56, torsoW * 0.52, 0.36 * S, 12), base, idx.spine2, chestMid.clone().add(new T.Vector3(0, 0.01 * S, 0)), null, 1.0, 1.0, (torsoD / torsoW) * 1.12)
+     add(new T.BoxGeometry(torsoW * 0.86, 0.22 * S, 0.036 * S), plate, idx.spine2, chestMid.clone().add(new T.Vector3(0, 0.05 * S, torsoD * 0.56)))
+     for (const dy of [-0.03, 0.03, 0.09]) {
+      add(new T.BoxGeometry(torsoW * 0.78, 0.016 * S, 0.024 * S), gold, idx.spine2, chestMid.clone().add(new T.Vector3(0, dy * S, torsoD * 0.61)))
+     }
+     for (const side of [-1, 1]) {
+      const pPos = sp2.clone().add(new T.Vector3(side * (shW * 0.52), 0.08 * S, 0))
+      const pQ = new T.Quaternion().setFromEuler(new T.Euler(0, 0, -side * 0.32))
+      add(new T.SphereGeometry(0.088 * S, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.58), plate, idx.spine2, pPos, pQ, 1.1, 0.75, 1.15)
+      add(new T.CylinderGeometry(0.090 * S, 0.094 * S, 0.018 * S, 10), gold, idx.spine2, pPos.clone().add(new T.Vector3(0, -0.01 * S, 0)), pQ, 1.1, 1.0, 1.15)
+     }
+     add(new T.CylinderGeometry(torsoW * 0.55, torsoW * 0.57, 0.058 * S, 10), 0x3b2618, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.04 * S, 0)), null, 1.0, 1.0, (torsoD / torsoW) * 1.12)
+     add(new T.BoxGeometry(0.070 * S, 0.056 * S, 0.028 * S), gold, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.04 * S, torsoD * 0.63)))
     }
-    // Armored shoulder pauldrons
-    for (const side of [-1, 1]) {
-     const pPos = sp2.clone().add(new T.Vector3(side * (shW * 0.52), 0.08 * S, 0))
-     const pQ = new T.Quaternion().setFromEuler(new T.Euler(0, 0, -side * 0.32))
-     add(new T.SphereGeometry(0.088 * S, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.58), plate, idx.spine2, pPos, pQ, 1.1, 0.75, 1.15)
-     add(new T.CylinderGeometry(0.090 * S, 0.094 * S, 0.018 * S, 10), gold, idx.spine2, pPos.clone().add(new T.Vector3(0, -0.01 * S, 0)), pQ, 1.1, 1.0, 1.15)
-    }
-    // Heavy waist belt + gold buckle
-    add(new T.CylinderGeometry(torsoW * 0.55, torsoW * 0.57, 0.058 * S, 10), 0x3b2618, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.04 * S, 0)), null, 1.0, 1.0, (torsoD / torsoW) * 1.12)
-    add(new T.BoxGeometry(0.070 * S, 0.056 * S, 0.028 * S), gold, idx.spine1 >= 0 ? idx.spine1 : idx.spine2, sp1.clone().add(new T.Vector3(0, -0.04 * S, torsoD * 0.63)))
    }
   }
 

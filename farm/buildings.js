@@ -733,17 +733,29 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
       const lp = worldToLocal(cx, cz, rotY, hx, hz);
       return Math.abs(lp.x) < hw + 0.15 && Math.abs(lp.z) < hd + 0.15;
     },
-    update(dt, elapsed, heroPos) {
-      this.angle += (this.targetAngle - this.angle) * Math.min(1, dt * 8.5);
-      doorPivot.rotation.y = this.angle;
-      hearthLight.intensity = 3.8 + Math.sin(elapsed * 9.5) * 0.45;
+    update(dt, elapsed, heroPos, locked = false) {
       if (heroPos) {
         const lp = worldToLocal(cx, cz, rotY, heroPos.x, heroPos.z);
         const inside = Math.abs(lp.x) < hw - 0.15 && Math.abs(lp.z) < hd - 0.15;
-        const peeking = this.isOpen && Math.abs(lp.x) < 2.2 && lp.z >= hd - 0.3 && lp.z <= hd + 2.0;
-        roofGroup.visible = !(inside || peeking);
-        interiorGroup.visible = inside || peeking || this.isOpen;
+        const doorDist = Math.hypot(heroPos.x - doorWorld.x, heroPos.z - doorWorld.z);
+        if (!locked) {
+          if (!this.isOpen && (inside || doorDist < 4.2)) {
+            this.isOpen = true;
+            this.targetAngle = -1.85;
+            this.collider.enabled = false;
+          } else if (this.isOpen && !inside && doorDist > 6.4) {
+            this.isOpen = false;
+            this.targetAngle = 0;
+            this.collider.enabled = true;
+          }
+        }
+        const steppingIn = this.isOpen && Math.abs(lp.x) < 1.8 && lp.z >= hd - 0.3 && lp.z <= hd + 0.55;
+        roofGroup.visible = !(inside || steppingIn);
+        interiorGroup.visible = inside || steppingIn || this.isOpen || this.angle < -0.08;
       }
+      this.angle += (this.targetAngle - this.angle) * Math.min(1, dt * 8.5);
+      doorPivot.rotation.y = this.angle;
+      hearthLight.intensity = 3.8 + Math.sin(elapsed * 9.5) * 0.45;
     }
   };
 
@@ -751,7 +763,7 @@ export function buildWalkableFarmhouse(scene, collision, landmark, chestMesh, ma
   decorateFarmhouse(root, roofGroup, { w, d });
   if (chestMesh) chestMesh.userData.noMerge = true;
   doorPivot.userData.noMerge = true;
-  mergeDescendantMeshes(shellGroup, new Set(chestMesh ? [chestMesh, interiorGroup] : [interiorGroup]));
+  mergeDescendantMeshes(shellGroup, new Set(chestMesh ? [chestMesh, interiorGroup, doorPivot] : [interiorGroup, doorPivot]));
   mergeDescendantMeshes(roofGroup);
   mergeDescendantMeshes(root, new Set([shellGroup, roofGroup, doorPivot]));
   return doorCtrl;
@@ -927,15 +939,26 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
   const makeLeaf = (hingeX, dir) => {
     const p = new THREE.Group();
     p.position.set(hingeX, 0.08, hd);
+    p.userData.noMerge = true;
     const db = makeColorDecorBuilder(mats.decor);
     const cxLeaf = dir * (leafW / 2);
-    db.box(0x883526, leafW, doorH - 0.06, 0.11, cxLeaf, (doorH - 0.06) / 2, 0);
+    const leafH = doorH - 0.06;
+    db.box(0x883526, leafW, leafH, 0.11, cxLeaf, leafH / 2, 0);
+    // Timber frame rails & stiles
     db.box(0x5c3c24, leafW + 0.02, 0.14, 0.14, cxLeaf, 0.16, 0);
     db.box(0x5c3c24, leafW + 0.02, 0.14, 0.14, cxLeaf, doorH - 0.22, 0);
     db.box(0x5c3c24, leafW + 0.02, 0.12, 0.14, cxLeaf, doorH / 2, 0);
-    db.box(0x5c3c24, 0.12, doorH - 0.06, 0.14, dir * 0.08, (doorH - 0.06) / 2, 0);
-    db.box(0x5c3c24, 0.12, doorH - 0.06, 0.14, dir * (leafW - 0.08), (doorH - 0.06) / 2, 0);
-    db.box(0x2c2b29, 0.14, 0.14, 0.22, dir * (leafW - 0.22), 1.25, 0);
+    db.box(0x5c3c24, 0.12, leafH, 0.14, dir * 0.08, leafH / 2, 0);
+    db.box(0x5c3c24, 0.12, leafH, 0.14, dir * (leafW - 0.08), leafH / 2, 0);
+    // Diagonal X-brace crossbars (upper & lower bays)
+    const diagLen = Math.hypot(leafW - 0.24, leafH * 0.44);
+    const diagAng = Math.atan2(leafH * 0.44, leafW - 0.24);
+    db.box(0x6c482b, diagLen, 0.10, 0.13, cxLeaf, leafH * 0.27, 0, 0, 0, dir * diagAng);
+    db.box(0x6c482b, diagLen, 0.10, 0.13, cxLeaf, leafH * 0.73, 0, 0, 0, -dir * diagAng);
+    // Forged iron strap hinges on outer hinge edge + iron pull handle
+    db.box(0x2c2b29, 0.46, 0.08, 0.16, dir * 0.24, 0.42, 0);
+    db.box(0x2c2b29, 0.46, 0.08, 0.16, dir * 0.24, leafH - 0.42, 0);
+    db.box(0x2c2b29, 0.14, 0.16, 0.24, dir * (leafW - 0.22), 1.25, 0);
     db.build(p, true, true);
     shellGroup.add(p);
     return p;
@@ -997,25 +1020,35 @@ export function buildWalkableBarn(scene, collision, landmark, mats) {
       return Math.abs(lp.x) < hw + 0.15 && Math.abs(lp.z) < hd + 0.15;
     },
     update(dt, elapsed, heroPos, barnSaved) {
+      if (heroPos) {
+        const lp = worldToLocal(cx, cz, rotY, heroPos.x, heroPos.z);
+        const inside = Math.abs(lp.x) < hw - 0.15 && Math.abs(lp.z) < hd - 0.15;
+        const doorDist = Math.hypot(heroPos.x - doorWorld.x, heroPos.z - doorWorld.z);
+        if (!this.isOpen && (inside || doorDist < 4.8)) {
+          this.isOpen = true;
+          this.targetAngle = 1.92;
+          this.collider.enabled = false;
+        } else if (this.isOpen && !inside && doorDist > 7.0) {
+          this.isOpen = false;
+          this.targetAngle = 0;
+          this.collider.enabled = true;
+        }
+        const steppingIn = this.isOpen && Math.abs(lp.x) < 2.2 && lp.z >= hd - 0.3 && lp.z <= hd + 0.55;
+        roofGroup.visible = !(inside || steppingIn);
+        interiorGroup.visible = inside || steppingIn || this.isOpen || this.angle > 0.08;
+      }
       this.angle += (this.targetAngle - this.angle) * Math.min(1, dt * 8.0);
       leftDoorPivot.rotation.y = -this.angle;
       rightDoorPivot.rotation.y = +this.angle;
       emberMesh.visible = !barnSaved;
       barnLantern.intensity = barnSaved ? 2.9 : (3.6 + Math.sin(elapsed * 11.0) * 0.6);
-      if (heroPos) {
-        const lp = worldToLocal(cx, cz, rotY, heroPos.x, heroPos.z);
-        const inside = Math.abs(lp.x) < hw - 0.15 && Math.abs(lp.z) < hd - 0.15;
-        const peeking = this.isOpen && Math.abs(lp.x) < 2.6 && lp.z >= hd - 0.3 && lp.z <= hd + 2.2;
-        roofGroup.visible = !(inside || peeking);
-        interiorGroup.visible = inside || peeking || this.isOpen;
-      }
     }
   };
 
   interiorGroup.visible = false;
   decorateBarn(root, roofGroup, { w, d });
   emberMesh.userData.noMerge = true;
-  mergeDescendantMeshes(shellGroup, new Set([emberMesh, interiorGroup]));
+  mergeDescendantMeshes(shellGroup, new Set([emberMesh, interiorGroup, leftDoorPivot, rightDoorPivot]));
   mergeDescendantMeshes(roofGroup);
   return barnCtrl;
 }

@@ -786,3 +786,9 @@
  #attackTell.attack-tell{top:70px;padding:4px 11px;gap:6px}
  #attackTell .tell-name{font-size:12.5px}
 }
+
+/* ---- Mobile 36: Active Hero Portrait in HUD & Backpack Header ---- */
+#hud #who{display:inline-flex;align-items:center;gap:6px}
+#hud .hud-portrait{width:22px;height:22px;border-radius:50%;object-fit:cover;object-position:center top;border:1.5px solid #e7c572;box-shadow:0 1px 4px rgba(0,0,0,.6);flex:none}
+.dbag-portrait{width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:center top;border:1.5px solid #e7c572;box-shadow:0 1px 5px rgba(0,0,0,.65);flex:none}
+.dbag-crest{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(214,174,88,.18);border:1.5px solid rgba(214,174,88,.7);color:#f3d286;font-size:13px;flex:none}

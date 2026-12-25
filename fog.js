@@ -91,7 +91,35 @@ export function isRevealed(s,key,x,z){
 // Mobile 28: soft-edged fog of war. Explored cells are painted into an offscreen mask,
 // blurred so the shroud feathers like cloud instead of showing hard square tiles, and
 // the mask punches the shroud away. No grid lines are ever drawn.
-let maskCanvas=null
+let maskCanvas=null,shroudCanvas=null,softStamp=null,shroudTile=null
+function getSoftStamp(){
+ if(softStamp)return softStamp
+ softStamp=document.createElement('canvas');softStamp.width=64;softStamp.height=64
+ const g=softStamp.getContext('2d')
+ const rg=g.createRadialGradient(32,32,6,32,32,32)
+ rg.addColorStop(0,'rgba(255,255,255,1)')
+ rg.addColorStop(0.55,'rgba(255,255,255,0.92)')
+ rg.addColorStop(0.82,'rgba(255,255,255,0.35)')
+ rg.addColorStop(1,'rgba(255,255,255,0)')
+ g.fillStyle=rg;g.fillRect(0,0,64,64)
+ return softStamp
+}
+function getShroudTile(){
+ if(shroudTile)return shroudTile
+ shroudTile=document.createElement('canvas');shroudTile.width=256;shroudTile.height=256
+ const f=shroudTile.getContext('2d')
+ f.fillStyle='#1c232b';f.fillRect(0,0,256,256)
+ let seed=7
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ for(let i=0;i<28;i++){
+  const x=rnd()*256,y=rnd()*256,r=22+rnd()*42
+  const g=f.createRadialGradient(x,y,0,x,y,r)
+  g.addColorStop(0,i%2?'rgba(58,70,82,.34)':'rgba(14,18,23,.34)')
+  g.addColorStop(1,'rgba(28,35,43,0)')
+  f.fillStyle=g;f.beginPath();f.arc(x,y,r,0,Math.PI*2);f.fill()
+ }
+ return shroudTile
+}
 export function paintFog(ctx,s,zoneList,toCanvas,scale=1){
  ensureExplored(s)
  const cv=ctx.canvas
@@ -102,12 +130,9 @@ export function paintFog(ctx,s,zoneList,toCanvas,scale=1){
  const m=maskCanvas.getContext('2d')
  m.setTransform(1,0,0,1,0,0)
  m.clearRect(0,0,W,H)
- // Follow the caller's current transform so mask & shroud line up with the map.
  const tf=ctx.getTransform()
  m.setTransform(tf)
- m.fillStyle='#fff'
- const blurPx=Math.max(3,Math.min(14,5.5*Math.max(.6,Math.min(2,scale))*Math.max(1,tf.a/Math.max(1,devicePixelRatio||1))))
- m.filter='blur('+blurPx.toFixed(1)+'px)'
+ const stamp=getSoftStamp()
  for(const key of zoneList){
   const {z:zb,cols,rows}=gridInfo(key)
   const str=s.explored[key]
@@ -118,38 +143,24 @@ export function paintFog(ctx,s,zoneList,toCanvas,scale=1){
     const wx0=zb.x0+c*CELL,wx1=Math.min(zb.x1,wx0+CELL)
     const [x0,y0]=toCanvas(wx0,wz0),[x1,y1]=toCanvas(wx1,wz1)
     const rx=Math.min(x0,x1),ry=Math.min(y0,y1),rw=Math.abs(x1-x0),rh=Math.abs(y1-y0)
-    // draw cells as overlapping soft circles -> rounded, cloud-like revealed blobs
-    m.beginPath()
-    m.ellipse(rx+rw/2,ry+rh/2,rw*.78,rh*.78,0,0,Math.PI*2)
-    m.fill()
+    const sw=rw*2.1,sh=rh*2.1
+    m.drawImage(stamp,rx+rw/2-sw/2,ry+rh/2-sh/2,sw,sh)
    }
   }
  }
- m.filter='none'
- // Shroud = dark slate-parchment, with faint mottled cloud tone, minus the revealed mask.
- const fog=document.createElement('canvas');fog.width=W;fog.height=H
- const f=fog.getContext('2d')
- f.fillStyle='#1c232b'
- f.fillRect(0,0,W,H)
- f.setTransform(tf)
- // subtle cloud mottling in shroud (deterministic)
- let seed=7
- const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
- const [ax,ay]=toCanvas(-260,-260),[bx,by]=toCanvas(260,700)
- const spanX=Math.abs(bx-ax),spanY=Math.abs(by-ay)
- for(let i=0;i<90;i++){
-  const x=Math.min(ax,bx)+rnd()*spanX,y=Math.min(ay,by)+rnd()*spanY,r=10+rnd()*26
-  const g=f.createRadialGradient(x,y,0,x,y,r)
-  g.addColorStop(0,i%2?'rgba(58,70,82,.35)':'rgba(14,18,23,.35)')
-  g.addColorStop(1,'rgba(28,35,43,0)')
-  f.fillStyle=g;f.beginPath();f.arc(x,y,r,0,Math.PI*2);f.fill()
- }
+ if(!shroudCanvas)shroudCanvas=document.createElement('canvas')
+ if(shroudCanvas.width!==W||shroudCanvas.height!==H){shroudCanvas.width=W;shroudCanvas.height=H}
+ const f=shroudCanvas.getContext('2d')
  f.setTransform(1,0,0,1,0,0)
+ f.globalCompositeOperation='source-over'
+ const pat=f.createPattern(getShroudTile(),'repeat')
+ f.fillStyle=pat||'#1c232b'
+ f.fillRect(0,0,W,H)
  f.globalCompositeOperation='destination-out'
  f.drawImage(maskCanvas,0,0)
  ctx.save()
  ctx.setTransform(1,0,0,1,0,0)
- ctx.drawImage(fog,0,0)
+ ctx.drawImage(shroudCanvas,0,0)
  ctx.restore()
 
  // Gold star markers for discovered Secret Areas

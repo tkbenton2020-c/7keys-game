@@ -1,4 +1,4 @@
-import { buildApproach, buildCoopChickens, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=20261224j'
+import { buildApproach, buildCoopChickens, buildFarmRidges, farmViewWeight, paintFarmApproach } from './farm/approach.js?v=20261224k'
 import {quadruped} from './wolf.js'
 import {getDetailMaterials,makeTexBuilder} from './farm/building_detail.js?v=20261221b'
 import {dressTrails,terrainGrain,createCastShadowTexture,SUN_SHADOW_YAW,SUN_SHADOW_DIR} from './world_detail.js'
@@ -7,7 +7,7 @@ import {area,quests,scenery} from './regions.js'
 import {landmarks} from './landmarks.js'
 import {rig,folk} from './life.js'
 import {homes,obstacle,blocks} from './land.js'
-import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=20261224j'
+import {buildWalkableFarmhouse,buildWalkableBarn,createBuildingMaterials} from './farm/buildings.js?v=20261224k'
 import {foxBaitSpot} from './chapter1-progress.js'
 import {buildPerimeter} from './perimeter.js'
 import {createHeroWeapon,createSecretProp} from './weapon3d.js'
@@ -32,14 +32,21 @@ function texture(size,draw){
  draw(c.getContext('2d'),size)
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t
 }
+const meadowCache=new Map()
 function meadow(yard){
- return texture(2048,(g,n)=>{
+ const ck=yard?'yard':'farm'
+ if(meadowCache.has(ck))return meadowCache.get(ck)
+ const t=texture(1024,(g,n)=>{
  g.scale(n/480,n/480);g.translate(240,240);g.fillStyle=yard?'#819369':'#789e55';g.fillRect(-240,-240,480,480)
- for(let i=0;i<15000;i++){
-  let x=rand()*480-240,z=rand()*480-240,r=rand()*4+.45
-  let b=g.createRadialGradient(x,z,0,x,z,r)
-  b.addColorStop(0,['#cace6388','#20635288','#56975288','#b1bb5388'][i%4]);b.addColorStop(1,'#59854800')
-  g.fillStyle=b;g.fillRect(x-r,z-r,2*r,2*r)
+ const blotchCols=['#cace6338','#20635238','#5697523a','#b1bb5338']
+ for(let k=0;k<4;k++){
+  g.fillStyle=blotchCols[k]
+  g.beginPath()
+  for(let i=0;i<500;i++){
+   const x=rand()*480-240,z=rand()*480-240,r=rand()*5.5+1.2
+   g.moveTo(x+r,z);g.arc(x,z,r,0,Math.PI*2)
+  }
+  g.fill()
  }
  function circle(x,z,r,c){g.beginPath();g.arc(x,z,r,0,Math.PI*2);g.fillStyle=c;g.fill()}
  for(let i=0;i<21;i++){g.fillStyle=i%2?'#b28642':'#dfba52';g.fillRect(-25,-44+i,52,1)}
@@ -49,25 +56,33 @@ function meadow(yard){
   for(let route of routes){g.beginPath();route.forEach(([x,z])=>g.lineTo(x,z));g.stroke()}
   circle(0,157,6+width/2,color);circle(-40,-52,3+width/2,color)
  }
- for(let i=0;i<42000;i++){
-  let x=rand()*480-240,z=rand()*480-240
-  circle(x,z,rand()*.16+.035,i%2?'#fff3b02d':'#3d321c20')
+ for(let pass=0;pass<2;pass++){
+  g.fillStyle=pass?'#3d321c22':'#fff3b02d'
+  g.beginPath()
+  for(let i=0;i<2200;i++){
+   const x=rand()*480-240,z=rand()*480-240,r=rand()*.24+.06
+   g.moveTo(x+r,z);g.arc(x,z,r,0,Math.PI*2)
+  }
+  g.fill()
  }
  if(!yard)paintFarmApproach(g)
  let shore=g.createLinearGradient(-144,0,-129,0);shore.addColorStop(0,'#ebce92');shore.addColorStop(1,'#e4ce9000');g.fillStyle=shore;g.fillRect(-240,-240,111,480)
  for(const b of modelList){
   if(!/^q_(pine|oak|autumn)/.test(b.name))continue
   g.save();g.translate(b.x+b.w*.38,b.z-b.w*.24);g.rotate(-.58);g.scale(b.w*.82,b.w*.35)
-  const canopy=g.createRadialGradient(0,0,.05,0,0,1)
-  canopy.addColorStop(0,'#13263c80');canopy.addColorStop(.68,'#13263c50');canopy.addColorStop(1,'#13263c00')
-  g.fillStyle=canopy;g.fillRect(-1,-1,2,2);g.restore()
+  g.fillStyle='#13263c55';g.beginPath();g.arc(0,0,.92,0,Math.PI*2);g.fill();g.restore()
  }
+ g.fillStyle='#15232258'
+ g.beginPath()
  for(let b of modelList){
-  let r=b.w*.57,shade=g.createRadialGradient(b.x,b.z,0,b.x,b.z,r)
-  shade.addColorStop(0,'#1523229a');shade.addColorStop(1,'#12241b00')
-  g.fillStyle=shade;g.fillRect(b.x-r,b.z-r,r*2,r*2)
+  const r=b.w*.46
+  g.moveTo(b.x+r,b.z);g.arc(b.x,b.z,r,0,Math.PI*2)
  }
+ g.fill()
  })
+ t.userData.cached=true
+ meadowCache.set(ck,t)
+ return t
 }
 export function actor(source,h){
  const g=new T.Group(),m=clone(source.scene);m.updateMatrixWorld(true);const box=new T.Box3().setFromObject(m,true)
@@ -134,6 +149,18 @@ export function actor(source,h){
    const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
    const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
    worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+    }else{
+   const rfa=m.getObjectByName('mixamorigRightForeArm')||m.getObjectByName('mixamorig:RightForeArm')||m.getObjectByName('RightForeArm')
+   if(rfa){
+    const ePos=rfa.getWorldPosition(new T.Vector3())
+    const fing=wPos.clone().sub(ePos).normalize()
+    const bladeY=new T.Vector3(0,0,1).addScaledVector(fing,-fing.z).normalize()
+    const palmIn=new T.Vector3().crossVectors(bladeY,fing).normalize()
+    gripWorld=wPos.clone().addScaledVector(fing,0.082).addScaledVector(palmIn,0.016)
+    const edgeX=fing.clone().addScaledVector(bladeY,-fing.dot(bladeY)).normalize()
+    const flatZ=new T.Vector3().crossVectors(edgeX,bladeY).normalize()
+    worldQuat=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(edgeX,bladeY,flatZ))
+   }
   }
   if(gripWorld && worldQuat){
    const handWorldQuat=hand.getWorldQuaternion(new T.Quaternion())
@@ -510,16 +537,18 @@ export async function create(canvas,hero,progress,key='yard',previous){
   }
   return a
  }
- let lead=addActor(await asset(hero),1.94,false)
+ let activeHeroKey=hero
+ let lead=addActor(await asset(hero),hero==='mel_playable'?1.82:1.94,false)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
  const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
  async function setHero(nextKey){
   if(!nextKey)return
+  activeHeroKey=nextKey
   let entry=heroCache.get(nextKey)
   if(!entry){
-   const a=addActor(await asset(nextKey),1.94,false)
+   const a=addActor(await asset(nextKey),nextKey==='mel_playable'?1.82:1.94,false)
    const g=createHeroGear(a)
    a.stick=heroWeapon.group
    entry={actor:a,gear:g}
@@ -732,7 +761,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    if(!d.isHeroInside(p.x,p.z)&&behind>3&&behind<11&&Math.abs(dx*Math.cos(rig.yaw)-dz*Math.sin(rig.yaw))<4.9){
     d.root.visible=false;continue
    }
-   d.update(dt,time,p,d.i!==1||n<6||n>7)
+   d.update(dt,time,p,d.i===1?(n<6||n>7):(d.i===2&&!s.pried&&n<18))
    indoor ||= d.isHeroInside(p.x,p.z)
   }
   const sn=Math.sin(rig.yaw),cs=Math.cos(rig.yaw),zoom=rig.zoom*(camera.aspect<1?1.2:1)
@@ -781,6 +810,7 @@ export async function create(canvas,hero,progress,key='yard',previous){
    pool.forEach((a,i)=>drawActor(a,group[i],dt,isSquire))
   }
   locals.forEach((a,i)=>{
+   if(residents[i].model==='mel_villager'&&activeHeroKey==='mel_playable'){a.g.visible=false;a.shade.visible=false;return}
    const f=residents[i],bird=f.model==='hawk_meshy',hen=f.model==='chicken'
    a.g.visible=dist(f,p)<15;a.shade.visible=a.g.visible&&!bird
    if(!a.g.visible)return
@@ -835,9 +865,9 @@ export async function create(canvas,hero,progress,key='yard',previous){
    for(const v of Object.values(m))if(v?.isTexture)textures.add(v)
    m.dispose()
   }
-  for(const t of textures)t.dispose()
+  for(const t of textures)if(!t.userData?.cached)t.dispose()
   for(const g of geometries)g.dispose()
-  for(const name of names)if(!keep.includes(name))loaded.delete(name)
+  // Mobile 36: keep GLB assets cached in `loaded` Map for instant cross-zone transport!
   scene.clear()
  }
  return {key,names,unload,burst,doors,render,projection,renderer,setHero,get lead(){return lead},heroWeapon,get heroGear(){return heroGear},camera,scene}

@@ -179,7 +179,7 @@ async function loadState(data,opts={}){
 }
 function buildJumpPreset(id){
  const base={
-  name:s?.name||'Travis',hero:s?.hero||'male',level:s?.level??1,
+  name:s?.name||'Travis',hero:s?.hero||'male',mainHero:s?.mainHero||(s?.hero==='mel_playable'?'male':(s?.hero||'male')),mainName:s?.mainName||s?.name||'Ash',activeHero:s?.activeHero||(s?.hero==='mel_playable'?'mel':'ash'),level:s?.level??1,
   stats:s?.stats?.length===6?[...s.stats]:[4,2,1,4,2,3],
   raised:!!s?.raised,valley:2,
   gear:{weapon:'stick'},owned:['stick'],
@@ -398,10 +398,8 @@ async function crossing(forcedKey){
  $('loadbar').value=0
  try{
   const {create}=await loadGraphics(key)
-  await new Promise(resolve=>setTimeout(resolve,50))
-  const readable=new Promise(resolve=>setTimeout(resolve,380))
+  await new Promise(resolve=>requestAnimationFrame(()=>resolve()))
   const next=await create(canvas,s.hero,(i,n)=>$('loadbar').value=i/n,key,world.renderer)
-  await readable
   world.unload(next.names)
   world=next
   if(key==='farm'&&s.pried&&world.doors[2]&&!world.doors[2].isOpen)world.doors[2].toggle()
@@ -414,7 +412,7 @@ async function crossing(forcedKey){
   $('objective').textContent=task()
   toast(key==='brokenhills'?'Broken Hills · Grokthar’s Raid Camp':key==='hogback'?'Hogback Road · Chapter 1':titles[key]+(quests[key]?' · '+quests[key].title+' in Tasks':''),3)
   screen.classList.add('fade-out')
-  await new Promise(resolve=>setTimeout(resolve,260))
+  await new Promise(resolve=>setTimeout(resolve,120))
  }catch(e){
   console.error(e);world=null;home()
   window.__showErrorToast?.('Couldn’t load '+titles[key]+'. Your crossing is saved. Tap Continue to retry.')
@@ -449,7 +447,7 @@ async function start(data){
   // Seamless in-place Hogback Road loading without page reload
   if(!world||loadedHero!==data.hero||world.key!==key){
    const {create}=await loadGraphics(key)
-   const next=await create(canvas,(data.activeHero==='mel'?'female':(data.mainHero||data.hero||'male')),(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
+   const next=await create(canvas,(data.activeHero==='mel'?'mel_playable':(data.mainHero||data.hero||'male')),(i,n)=>{button.textContent=titles[key]+' · '+Math.round(i/n*100)+'%';$('loadbar').value=i/n},key,world?.renderer)
    world?.unload(next.names);world=next
    loadedHero=data.hero
   }
@@ -801,7 +799,7 @@ function compareStripHTML(sel,spare,itemMap){
 
 function activeHeroKey(){
  if(!s)return 'male'
- return s.activeHero==='mel'?'female':(s.mainHero||s.hero||'male')
+ return s.activeHero==='mel'?'mel_playable':(s.mainHero||s.hero||'male')
 }
 function activeHeroName(){
  if(!s)return 'Ash'
@@ -809,10 +807,13 @@ function activeHeroName(){
 }
 function syncPartyUI(){
  if(!s)return
- $('who').textContent=activeHeroName()
+ const isMel=s.activeHero==='mel'
+ const who=$('who')
+ if(who){
+  who.innerHTML=(isMel?'<img class="hud-portrait" src="art/facemel.webp" alt="Mel">':'')+activeHeroName()
+ }
  const btn=$('partySwitch')
  if(btn){
-  const isMel=s.activeHero==='mel'
   btn.textContent=isMel?'Play Ash':'Play Mel'
   btn.classList.toggle('is-mel',isMel)
   btn.setAttribute('aria-label',isMel?'Switch active hero to Ash':'Switch active hero to Mel')
@@ -1012,7 +1013,7 @@ function startDollPreview(stageEl, canvasEl) {
 }
 
 function silhouetteSVG(hero){
- const female=hero==='female'
+ const female=hero==='female'||hero==='mel_playable'
  return female
   ?'<svg class="doll-sil" viewBox="0 0 120 220" aria-hidden="true"><path d="M60 16c9 0 15 7 15 16s-6 15-15 15-15-6-15-15 6-16 15-16Zm-16 36h32l12 18-7 34-8-2-3 24 10 28-6 54H65l-5-40-5 40H46l-6-54 10-28-3-24-8 2-7-34Z"/></svg>'
   :'<svg class="doll-sil" viewBox="0 0 120 220" aria-hidden="true"><path d="M60 14c10 0 16 7 16 17s-6 16-16 16-16-7-16-16 6-17 16-17Zm-22 38h44l14 20-8 40-10-2-2 22 6 76H68l-8-46-8 46H38l6-76-2-22-10 2-8-40Z"/></svg>'
@@ -1068,10 +1069,12 @@ function journal(showGear=false){
  const dr=(s.gear.chest==='jerkin'?25:s.gear.chest==='apron'?15:0)
  const hdr=document.createElement('header');hdr.className='dbag-hdr'
  const isMelNow=s.activeHero==='mel'
- const badges=['<button type="button" class="dbadge dbadge-btn'+(isMelNow?' is-mel':'')+'" id="bpPartySwitch" title="Switch active hero"><img src="art/facemel.webp" alt="">'+(isMelNow?'Play Ash':'Play Mel')+'</button>']
+ const activePortrait=isMelNow?'<img class="dbag-portrait" src="art/facemel.webp" alt="Mel">':'<span class="dbag-crest" aria-hidden="true">⚔</span>'
+ const switchIcon=isMelNow?'':'<img src="art/facemel.webp" alt="">'
+ const badges=['<button type="button" class="dbadge dbadge-btn'+(isMelNow?' is-mel':'')+'" id="bpPartySwitch" title="Switch active hero">'+switchIcon+(isMelNow?'Switch to Ash':'Switch to Mel')+'</button>']
  if(s.chapter1?.charliJoined)badges.push('<span class="dbadge"><img src="art/facecharli.webp" alt="">Charli</span>')
  hdr.innerHTML=
-  '<div class="dbag-title"><strong>'+activeHeroName()+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
+  '<div class="dbag-title">'+activePortrait+'<strong>'+activeHeroName()+'</strong><span class="dstat"><em>ATK</em><b>'+atk+'%</b></span><span class="dstat"><em>ARM</em><b>'+dr+'%</b></span><span class="dstat"><em>HP</em><b>'+maxHP()+'</b></span>'+badges.join('')+'</div>'+
   '<div class="dbag-right"><span class="dcoin" title="Copper">'+icon('coins')+'<b>'+totalCoins+'</b></span><button type="button" class="dclose" aria-label="Close bag">✕</button></div>'
  hdr.querySelector('.dclose').onclick=closeCard
  hdr.querySelector('#bpPartySwitch').onclick=()=>switchPartyHero()

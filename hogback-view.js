@@ -299,22 +299,25 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const updateRoadPerimeter=await buildPerimeter(scene,'hogback')
 
  // Actors: Hero, Mel (with real hunting_bow), Freed Human Warrior, Travis the Ogre, Goblin Scouts + Timberfang
- let lead=actor(sources[hero],1.78)
+ let activeHeroKey=hero
+ let lead=actor(sources[hero],hero==='mel_playable'?1.72:1.78)
  const heroWeapon=createHeroWeapon(scene)
  let heroGear=createHeroGear(lead)
  lead.stick=heroWeapon.group
  const heroCache=new Map([[hero,{actor:lead,gear:heroGear}]])
  async function setHero(nextKey){
   if(!nextKey)return
+  activeHeroKey=nextKey
   let entry=heroCache.get(nextKey)
   if(!entry){
    if(!sources[nextKey]){const g=await asset(nextKey);const b=new T.Box3().setFromObject(g.scene);sources[nextKey]={...g,box:b,size:b.getSize(new T.Vector3())}}
-   const a=actor(sources[nextKey],1.78)
+   const a=actor(sources[nextKey],nextKey==='mel_playable'?1.72:1.78)
    const g=createHeroGear(a)
    a.stick=heroWeapon.group
    entry={actor:a,gear:g}
    heroCache.set(nextKey,entry)
   }
+  if(typeof mel!=='undefined')mel.g.visible=(nextKey!=='mel_playable')
   if(lead===entry.actor)return
   lead.g.visible=false
   lead=entry.actor;heroGear=entry.gear
@@ -325,7 +328,7 @@ export async function createRoad(canvas,hero,progress,key,previous){
  const guard=actor(sources[other],1.78,false)
  const ogre=actor(sources.travis_ogre,2.78,false)
  ogre.g.scale.multiplyScalar(1.08)
- scene.add(lead.g,mel.g,guard.g,ogre.g)
+ mel.g.visible=(activeHeroKey!=='mel_playable');scene.add(lead.g,mel.g,guard.g,ogre.g)
 
  const bow=sources.hunting_bow.scene.clone()
  bow.scale.setScalar(.92/Math.max(1e-3,sources.hunting_bow.size.x,sources.hunting_bow.size.y,sources.hunting_bow.size.z))
