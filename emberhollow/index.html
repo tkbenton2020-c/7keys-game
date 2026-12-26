@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#140f0c" />
   <title>Emberhollow — Frontier 3D Action RPG</title>
   <link rel="icon" href="../favicon.ico" />
-  <link rel="stylesheet" href="./styles.css?v=20261225h" />
+  <link rel="stylesheet" href="./styles.css?v=20261225i" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -48,10 +48,11 @@
     <div class="hud-top-left">
       <div class="hp-panel">
         <div class="hp-head">
-          <span class="hero-name">ASH</span>
+          <span class="hero-name">ASH <em id="hero-lv-badge" class="hero-lv-badge">LV 1</em></span>
           <span id="hp-text" class="hp-num">100 / 100</span>
         </div>
         <div class="hp-track"><div id="hp-fill"></div></div>
+        <div class="xp-track" title="Hero Experience"><div id="xp-fill"></div></div>
         <div class="meta-row">
           <span class="pill gold"><i class="dot gold-dot"></i><strong id="gold-num">25</strong></span>
           <span class="pill shard"><i class="dot shard-dot"></i><strong id="shard-num">1</strong></span>
@@ -158,7 +159,7 @@
     <div class="modal-card objective-card">
       <button class="modal-close" data-close="objective-modal" aria-label="Close">✕</button>
       <div class="modal-title-row">
-        <h2>Choose Active Objective</h2>
+        <h2>Missions &amp; Objectives (12)</h2>
         <span class="map-sub">Your minimap compass dot guides you straight to the tracked objective</span>
       </div>
       <div id="objective-list" class="objective-list"></div>
@@ -170,7 +171,7 @@
     <div class="modal-card map-card">
       <button class="modal-close" data-close="map-modal" aria-label="Close">✕</button>
       <div class="modal-title-row">
-        <h2>Cinderwilds Valley Map</h2>
+        <h2 id="map-realm-title">Cinderwilds Valley Map</h2>
         <span class="map-sub">Drag to pan · Pinch or +/- to zoom · Tap Waystone to travel</span>
       </div>
       <div class="map-layout">
@@ -184,9 +185,10 @@
           <div id="map-zoom-label" class="map-zoom-label">1.0×</div>
         </div>
         <div class="map-side">
+          <div id="map-level-bar" class="map-level-bar"></div>
           <div class="map-tabs">
             <button id="map-tab-travel" class="map-tab-btn active">Fast Travel</button>
-            <button id="map-tab-objectives" class="map-tab-btn">Objectives</button>
+            <button id="map-tab-objectives" class="map-tab-btn">Missions</button>
           </div>
           <div id="map-travel-list" class="map-travel-list"></div>
           <div id="map-obj-list" class="map-travel-list hidden"></div>
@@ -195,12 +197,59 @@
     </div>
   </section>
 
-  <!-- Gear & Stats Modal -->
+  <!-- Diablo-Style Paper-Doll Gear & Tabbed Bag Modal (Fits 844x390 Landscape with ZERO Scroll) -->
   <section id="gear-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card gear-card">
-      <button class="modal-close" data-close="gear-modal" aria-label="Close">✕</button>
-      <h2>Ash's Gear &amp; Stats</h2>
-      <div id="gear-content" class="gear-content"></div>
+    <div class="modal-card diablo-card">
+      <button class="modal-close diablo-close" data-close="gear-modal" aria-label="Close">✕</button>
+      <div class="diablo-grid">
+        <!-- LEFT HALF: Tabbed 20-Cell BAG + VS WORN Compare -->
+        <div class="diablo-pane diablo-bag-pane">
+          <div class="diablo-pane-head">
+            <div class="diablo-title">BAG</div>
+            <div class="bag-tabs" role="tablist">
+              <button class="bag-tab active" data-bag-tab="gear">I · Gear</button>
+              <button class="bag-tab" data-bag-tab="supplies">II · Supplies</button>
+              <button class="bag-tab" data-bag-tab="relics">III · Relics</button>
+            </div>
+            <div class="bag-currency">
+              <span class="cur-gold" id="gear-gold">35g</span>
+              <span class="cur-shard" id="gear-shards">1✦</span>
+            </div>
+          </div>
+          <div id="bag-grid" class="bag-grid"></div>
+          <div id="vs-worn-bar" class="vs-worn-bar">
+            <div class="vs-info">
+              <div class="vs-name" id="vs-name">Select or drag an item to equip</div>
+              <div class="vs-diff" id="vs-diff">Tap any bag slot to compare VS WORN · Drag onto Paper-Doll slot</div>
+            </div>
+            <button id="btn-bag-equip" class="btn-equip-sm hidden">Equip</button>
+          </div>
+        </div>
+
+        <!-- RIGHT HALF: 10-Slot Paper-Doll + Live Rotating 3D Ash Preview -->
+        <div class="diablo-pane diablo-doll-pane">
+          <div class="doll-hero-bar">
+            <div class="doll-lv-wrap">
+              <span id="doll-hero-lv" class="doll-lv">LV 1</span>
+              <div class="doll-xp-track"><div id="doll-xp-fill"></div></div>
+            </div>
+            <div class="doll-stats-strip">
+              <span>ATK <strong id="stat-atk">26</strong></span>
+              <span>DEF <strong id="stat-def">5</strong></span>
+              <span>HP <strong id="stat-hp">125</strong></span>
+              <span>CRIT <strong id="stat-crit">7%</strong></span>
+            </div>
+          </div>
+          <div class="paperdoll-stage">
+            <div id="doll-col-left" class="doll-col"></div>
+            <div class="doll-preview-box">
+              <canvas id="paperdoll-3d-canvas" width="220" height="280"></canvas>
+              <div class="doll-drag-hint">Drag to spin Ash</div>
+            </div>
+            <div id="doll-col-right" class="doll-col"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -223,7 +272,7 @@
         <button id="btn-mute" class="btn-secondary">Sound: ON</button>
         <button id="btn-reset-save" class="btn-danger">Reset Save</button>
       </div>
-      <div class="version-tag">Emberhollow v4 · Build 20261225h-eh4</div>
+      <div class="version-tag">Emberhollow v5 · Build 20261225i-eh5</div>
     </div>
   </section>
 
@@ -239,6 +288,6 @@
     </div>
   </section>
 
-  <script type="module" src="./src/main.js?v=20261225h"></script>
+  <script type="module" src="./src/main.js?v=20261225i"></script>
 </body>
 </html>

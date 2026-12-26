@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
 import { mergeGeometries } from '../../vendor/addons/BufferGeometryUtils.js';
-import { RELICS } from './config.js';
+import { RELICS, LEVEL_INTERACTABLES } from './config.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -22,7 +22,62 @@ export const BRIDGES = [
 ];
 
 // Raw sculpted terrain elevation (excluding bridge deck)
+let activeLevelId = 'level1';
+export function setActiveLevel(levelId) {
+  activeLevelId = levelId || 'level1';
+}
+export function getActiveLevel() {
+  return activeLevelId;
+}
+
 export function getTerrainHeight(x, z) {
+  if (activeLevelId === 'level2') {
+    // Blackfen Marsh: misty islands connected by elevated boardwalks & Sunken Abbey sanctum
+    let h = 0.28 + Math.sin(x * 0.045) * Math.cos(z * 0.045) * 0.22;
+    // Landing dock (south)
+    if (z > 64 && Math.abs(x) < 34) h = Math.max(h, 1.85);
+    // Main central boardwalk causeway + east/west brazier islands
+    if (Math.abs(x) < 6.2 && z > -64 && z < 72) h = Math.max(h, 1.55);
+    const dWest = Math.hypot(x + 24, z - 16);
+    if (dWest < 18) h = Math.max(h, 1.55 * (1 - smoothstep(10, 18, dWest)) + 0.35);
+    const dEast = Math.hypot(x - 24, z + 18);
+    if (dEast < 18) h = Math.max(h, 1.55 * (1 - smoothstep(10, 18, dEast)) + 0.35);
+    // Connecting spurs to islands
+    if (z > 10 && z < 22 && x < 2 && x > -26) h = Math.max(h, 1.48);
+    if (z > -24 && z < -12 && x > -2 && x < 26) h = Math.max(h, 1.48);
+    // Sunken Abbey Sanctum (north)
+    const dAbbey = Math.hypot(x, z + 98);
+    if (dAbbey < 40) h = Math.max(h, 2.2 * (1 - smoothstep(26, 40, dAbbey)) + 0.5);
+    // Outer marsh rim
+    const edge = Math.max(Math.abs(x) - 96, Math.abs(z) - 122);
+    if (edge > 0) h += edge * 0.22;
+    return h;
+  }
+  if (activeLevelId === 'level3') {
+    // Obsidian Caldera: terraced volcanic basalt ridges & glowing lava channels
+    let h = 0.25 + Math.sin(x * 0.06) * Math.sin(z * 0.05) * 0.35;
+    // South staging camp
+    if (z > 62 && Math.abs(x) < 36) h = Math.max(h, 2.1);
+    // Central Obsidian Causeway
+    if (Math.abs(x) < 9.5 && z > -66 && z < 70) {
+      const ramp = smoothstep(55, -55, z) * 1.4;
+      h = Math.max(h, 1.9 + ramp);
+    }
+    // Side basalt islands (chests & knights)
+    const dL = Math.hypot(x + 24, z - 12);
+    if (dL < 19) h = Math.max(h, 2.0 * (1 - smoothstep(11, 19, dL)) + 0.3);
+    const dR = Math.hypot(x - 24, z + 14);
+    if (dR < 19) h = Math.max(h, 2.2 * (1 - smoothstep(11, 19, dR)) + 0.3);
+    if (z > 6 && z < 18 && x < 4 && x > -26) h = Math.max(h, 1.95);
+    if (z > -20 && z < -8 && x > -4 && x < 26) h = Math.max(h, 2.15);
+    // Ashen Citadel Throne Arena (north)
+    const dThrone = Math.hypot(x, z + 102);
+    if (dThrone < 42) h = Math.max(h, 4.2 * (1 - smoothstep(26, 42, dThrone)) + 0.4);
+    const edge = Math.max(Math.abs(x) - 96, Math.abs(z) - 124);
+    if (edge > 0) h += edge * 0.30;
+    return h;
+  }
+
   // Base gentle valley undulation
   let h = 0.65
     + Math.sin(x * 0.032) * Math.cos(z * 0.028) * 0.55
@@ -766,8 +821,18 @@ function buildGoldenHourSkyAndIBL(scene, renderer) {
 
 export class World {
   constructor(scene, renderer, loader) {
-    this.scene = scene;
+    this.rootScene = scene;
+    this.worldGroup = new THREE.Group();
+    this.worldGroup.name = 'EmberhollowWorldGroup';
+    this.rootScene.add(this.worldGroup);
+    this.scene = this.worldGroup;
     this.renderer = renderer;
+    this.activeLevel = 'level1';
+    this.chests = [];
+    this.herbs = [];
+    this.ingots = [];
+    this.waystones = [];
+    this.realmGates = [];
     this.loader = loader;
     this.modelCache = new Map();
     this.colliders = [];   // { x, z, r }
@@ -903,7 +968,7 @@ export class World {
       im.instanceMatrix.needsUpdate = true;
       im.boundingSphere = new THREE.Sphere(sphereCenter.clone(), sphereRadius);
       this.scene.add(im);
-      this.cullGroups.push({ obj: im, x: sphereCenter.x, z: sphereCenter.z, maxDist: sphereRadius + 16 });
+      this.cullGroups.push({ obj: im, x: sphereCenter.x, z: sphereCenter.z, maxDist: sphereRadius + 8 });
       created.push(im);
     }
     return created;
@@ -911,8 +976,9 @@ export class World {
 
   async build(onProgress = () => {}) {
     // 1. Golden-Hour Sky Dome, PMREM IBL, Fog & Lighting
-    this.skyDome = buildGoldenHourSkyAndIBL(this.scene, this.renderer);
-    this.scene.fog = new THREE.FogExp2(0xd8a87a, 0.0056);
+    this.skyDome = buildGoldenHourSkyAndIBL(this.rootScene, this.renderer);
+    this.worldGroup.add(this.skyDome);
+    this.rootScene.fog = new THREE.FogExp2(0xd8a87a, 0.0056);
 
     const hemi = new THREE.HemisphereLight(0xffe6bd, 0x4b553c, 0.78);
     this.scene.add(hemi);
@@ -1072,7 +1138,515 @@ export class World {
 
     // 12. Animated Living Wildlife (Fox near creek, Chicken by cottage, Hawk soaring overhead)
     this.spawnWildlife();
+
+    // 13. Dense Corridors between objectives (eliminates empty fields!)
+    await this.buildLevel1Corridors(masonryTex, timberTex);
+
+    // 14. Interactive Chests, Herbs, Ingots, Waystones & Realm Gates
+    await this.spawnInteractiveWorldObjects('level1', masonryTex);
+
     onProgress(86, 'Spawning animated hero, family cast & foes…');
+  }
+
+  clearLevel() {
+    this.rootScene.remove(this.worldGroup);
+    this.worldGroup = new THREE.Group();
+    this.worldGroup.name = 'EmberhollowWorldGroup';
+    this.rootScene.add(this.worldGroup);
+    this.scene = this.worldGroup;
+    this.colliders = [];
+    this.crates = [];
+    this.chests = [];
+    this.herbs = [];
+    this.ingots = [];
+    this.waystones = [];
+    this.realmGates = [];
+    this.relicShrines = new Map();
+    this.beaconFire = null;
+    this.beaconLight = null;
+    this.beaconEmbers = null;
+    this.forgeFlames = [];
+    this.campfireFlames = [];
+    this.brazierFlames = [];
+    this.waterMesh = null;
+    this.waterTex = null;
+    this.fireflies = null;
+    this.sunLight = null;
+    this.skyDome = null;
+    this.wildlife = [];
+    this.hawk = null;
+    this.cullGroups = [];
+  }
+
+  async buildLevel(levelId, onProgress = () => {}) {
+    this.clearLevel();
+    this.activeLevel = levelId;
+    setActiveLevel(levelId);
+    if (levelId === 'level1') {
+      await this.build(onProgress);
+    } else if (levelId === 'level2') {
+      await this.buildLevel2(onProgress);
+    } else {
+      await this.buildLevel3(onProgress);
+    }
+  }
+
+  // Eliminate big empty fields between Village, Pinecrest Woods, Ironcrag Quarry & Cinder Keep!
+  async buildLevel1Corridors(masonryTex, timberTex) {
+    const [signGltf, logsGltf, rockClustGltf, campGltf] = await Promise.all([
+      this.loadModel('../models/wooden_signpost.glb'),
+      this.loadModel('../models/tree_stump_logs.glb'),
+      this.loadModel('../models/mossy_rock_cluster.glb'),
+      this.loadModel('../models/campfire_stones.glb'),
+    ]);
+
+    // Regionalized corridor batches (East / West / North) so off-trail props distance-cull cleanly (<75 calls, <140k tris!)
+    const placeRegional = (gltf, list, baseH) => {
+      const east  = list.filter(p => p.x >= 10);
+      const west  = list.filter(p => p.x <= -10);
+      const north = list.filter(p => p.x > -10 && p.x < 10);
+      for (const batch of [east, west, north]) {
+        if (batch.length) this.buildInstancedGLB(gltf, batch, baseH, false);
+      }
+    };
+
+    placeRegional(signGltf, [
+      { x: 5.5,  z: 56,  rotY: -0.6, s: 1.0, collideR: 0.45 },
+      { x: 24,   z: 44,  rotY: -1.1, s: 1.0, collideR: 0.45 },
+      { x: -16,  z: 42,  rotY: 0.9,  s: 1.0, collideR: 0.45 },
+      { x: -24,  z: 16,  rotY: 0.5,  s: 1.0, collideR: 0.45 },
+      { x: 5.8,  z: -14, rotY: -0.3, s: 1.0, collideR: 0.45 },
+      { x: -5.8, z: -48, rotY: 0.4,  s: 1.0, collideR: 0.45 },
+    ], 2.6);
+
+    placeRegional(logsGltf, [
+      { x: 16, z: 48, rotY: 0.4, s: 1.0, collideR: 0.85 },
+      { x: 32, z: 42, rotY: 1.8, s: 1.1, collideR: 0.85 },
+      { x: -16, z: 36, rotY: 2.1, s: 1.05, collideR: 0.85 },
+      { x: -28, z: 22, rotY: 0.7, s: 1.1, collideR: 0.85 },
+      { x: 8,  z: 16, rotY: 2.5, s: 1.05, collideR: 0.85 },
+      { x: -8, z: -22, rotY: 0.3, s: 1.1, collideR: 0.85 },
+      { x: 8,  z: -42, rotY: 1.9, s: 1.05, collideR: 0.85 },
+    ], 1.45);
+
+    placeRegional(rockClustGltf, [
+      { x: 18,  z: 50, rotY: 1.7, s: 1.05, collideR: 1.25 },
+      { x: 36,  z: 38, rotY: 2.2, s: 1.1, collideR: 1.25 },
+      { x: -20, z: 30, rotY: 0.9, s: 1.1, collideR: 1.25 },
+      { x: -32, z: 14, rotY: 1.4, s: 1.15, collideR: 1.25 },
+      { x: -8,  z: 8,  rotY: 2.8, s: 1.0, collideR: 1.25 },
+      { x: 8,   z: -30, rotY: 1.1, s: 1.15, collideR: 1.25 },
+    ], 2.2);
+
+    // Ruined stone watch-pillars & mile-markers along the roads (compressed into 1 draw call!)
+    const ruinsGroup = new THREE.Group();
+    const stoneMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0xb0a79a, roughness: 0.88, metalness: 0.08 });
+    const pillarSpots = [
+      [-6.5, 42, 3.2], [6.5, 42, 2.5], [20, 38, 2.8], [-22, 22, 3.1],
+      [-7.2, 6, 3.5], [7.2, 6, 2.6], [-7.2, -24, 3.8], [7.2, -24, 3.2],
+      [-7.2, -48, 4.1], [7.2, -48, 3.6],
+    ];
+    for (const [px, pz, ph] of pillarSpots) {
+      const py = getHeight(px, pz);
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, ph, 1.15), stoneMat);
+      col.position.set(px, py + ph * 0.5 - 0.15, pz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.32, 1.42), stoneMat);
+      cap.position.set(px, py + ph - 0.05, pz);
+      ruinsGroup.add(col, cap);
+      this.colliders.push({ x: px, z: pz, r: 0.85 });
+    }
+    compressStaticGroup(ruinsGroup);
+    this.scene.add(ruinsGroup);
+
+    // Abandoned roadside traveler campfires (distance-culled)
+    for (const rc of [{ x: 24, z: 39 }, { x: -24, z: 26 }, { x: 11, z: -40 }]) {
+      this.placeSingleGLB(campGltf, rc.x, rc.z, 0.9, 0.5, { collideR: 0.9, cullDist: 34 });
+    }
+  }
+
+  async spawnInteractiveWorldObjects(levelId, masonryTex) {
+    const cfg = LEVEL_INTERACTABLES[levelId];
+    if (!cfg) return;
+    const chestGltf = await this.loadModel('../models/storage_chest.glb');
+
+    for (const c of cfg.chests || []) {
+      const g = this.placeSingleGLB(chestGltf, c.x, c.z, 1.15, 0.4, { collideR: 0.72 }) || new THREE.Group();
+      const y = getHeight(c.x, c.z);
+      if (!g.parent) { g.position.set(c.x, y, c.z); this.scene.add(g); }
+      const shimmer = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffd95c })
+      );
+      shimmer.position.set(0, 1.55, 0);
+      g.add(shimmer);
+      this.cullGroups.push({ obj: g, x: c.x, z: c.z, maxDist: 30 });
+      this.chests.push({ ...c, group: g, shimmer, opened: false });
+    }
+
+    const herbMat = new THREE.MeshStandardMaterial({ color: 0x8ef7ff, emissive: 0x2ec8e8, emissiveIntensity: 0.9, roughness: 0.3 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x2d6b45, roughness: 0.8 });
+    for (const h of cfg.herbs || []) {
+      const grp = new THREE.Group();
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.10, 0.55, 5), stemMat);
+      stem.position.set(0, 0.28, 0);
+      const bud = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), herbMat);
+      bud.position.set(0, 0.62, 0);
+      grp.add(stem, bud);
+      grp.position.set(h.x, getHeight(h.x, h.z), h.z);
+      this.scene.add(grp);
+      this.cullGroups.push({ obj: grp, x: h.x, z: h.z, maxDist: 26 });
+      this.herbs.push({ ...h, group: grp, collected: false });
+    }
+
+    const ingotMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, emissive: 0xd97a1e, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.28 });
+    for (const ing of cfg.ingots || []) {
+      const grp = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.28), ingotMat);
+        bar.position.set((i - 1) * 0.28, 0.18 + (i === 1 ? 0.22 : 0), (i === 1 ? 0 : 0.1));
+        grp.add(bar);
+      }
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+      beacon.position.y = 1.15;
+      grp.add(beacon);
+      grp.position.set(ing.x, getHeight(ing.x, ing.z), ing.z);
+      this.scene.add(grp);
+      this.cullGroups.push({ obj: grp, x: ing.x, z: ing.z, maxDist: 30 });
+      this.ingots.push({ ...ing, group: grp, beacon, collected: false });
+    }
+
+    const wsMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0x8b98a8, roughness: 0.72, metalness: 0.2 });
+    for (const ws of cfg.waystones || []) {
+      const grp = new THREE.Group();
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.65, 2.8, 6), wsMat);
+      pillar.position.y = 1.4;
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshStandardMaterial({ color: 0x5c728a, emissive: 0x243448, emissiveIntensity: 0.5, roughness: 0.25, metalness: 0.5 })
+      );
+      crystal.position.y = 3.25;
+      grp.add(pillar, crystal);
+      grp.position.set(ws.x, getHeight(ws.x, ws.z), ws.z);
+      this.scene.add(grp);
+      this.colliders.push({ x: ws.x, z: ws.z, r: 0.85 });
+      this.cullGroups.push({ obj: grp, x: ws.x, z: ws.z, maxDist: 32 });
+      this.waystones.push({ ...ws, group: grp, crystal, activated: false });
+    }
+
+    const gateStoneMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0x56525c, roughness: 0.78, metalness: 0.22 });
+    for (const gate of cfg.realmGates || []) {
+      const grp = new THREE.Group();
+      const colL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.2, 0.95), gateStoneMat);
+      colL.position.set(-2.1, 2.6, 0);
+      const colR = colL.clone();
+      colR.position.x = 2.1;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.95, 1.15), gateStoneMat);
+      lintel.position.set(0, 5.3, 0);
+      const portalDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.85, 20),
+        new THREE.MeshBasicMaterial({ color: gate.color || 0x38e89e, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
+      );
+      portalDisc.position.set(0, 2.55, 0);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.9, 0.14, 8, 24),
+        new THREE.MeshStandardMaterial({ color: gate.color || 0x38e89e, emissive: gate.color || 0x38e89e, emissiveIntensity: 1.0, roughness: 0.2 })
+      );
+      ring.position.set(0, 2.55, 0);
+      grp.add(colL, colR, lintel, portalDisc, ring);
+      grp.position.set(gate.x, getHeight(gate.x, gate.z), gate.z);
+      this.scene.add(grp);
+      this.cullGroups.push({ obj: grp, x: gate.x, z: gate.z, maxDist: 34 });
+      this.realmGates.push({ ...gate, group: grp, portalDisc, ring });
+    }
+  }
+
+  // LEVEL 2: BLACKFEN MARSH & SUNKEN ABBEY
+  async buildLevel2(onProgress = () => {}) {
+    const skyC = document.createElement('canvas');
+    skyC.width = 16; skyC.height = 128;
+    const sctx = skyC.getContext('2d');
+    const sg = sctx.createLinearGradient(0, 0, 0, 128);
+    sg.addColorStop(0.0, '#09181b');
+    sg.addColorStop(0.45, '#153833');
+    sg.addColorStop(0.76, '#2b6152');
+    sg.addColorStop(1.0, '#122924');
+    sctx.fillStyle = sg; sctx.fillRect(0, 0, 16, 128);
+    const skyTex = new THREE.CanvasTexture(skyC);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    this.skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(142, 20, 14),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    this.scene.add(this.skyDome);
+    this.rootScene.fog = new THREE.FogExp2(0x1b3c35, 0.0085);
+
+    const hemi = new THREE.HemisphereLight(0x88ebd0, 0x162620, 0.95);
+    const moon = new THREE.DirectionalLight(0xa8f5de, 1.85);
+    moon.position.set(-40, 56, 28);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(1024, 1024);
+    const d = 34;
+    moon.shadow.camera.left = -d; moon.shadow.camera.right = d;
+    moon.shadow.camera.top = d; moon.shadow.camera.bottom = -d;
+    this.scene.add(hemi, moon, moon.target);
+    this.sunLight = moon;
+
+    const masonryTex = createMasonryTexture();
+    const timberTex  = createTimberTexture();
+    const waterTex   = createWaterTexture();
+    this.waterTex = waterTex;
+
+    const geo = new THREE.PlaneGeometry(256, 280, 64, 70);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vz = pos.getZ(i);
+      const vy = getTerrainHeight(vx, vz);
+      pos.setY(i, vy);
+      const dry = smoothstep(0.5, 1.8, vy);
+      cols[i * 3]     = 0.14 + dry * 0.14;
+      cols[i * 3 + 1] = 0.24 + dry * 0.16;
+      cols[i * 3 + 2] = 0.18 + dry * 0.10;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const grassTex = createGrassDetailTex();
+    grassTex.repeat.set(36, 36);
+    const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      map: grassTex, vertexColors: true, roughness: 0.92, metalness: 0.04,
+    }));
+    terrain.receiveShadow = true;
+    this.scene.add(terrain);
+
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(250, 270),
+      new THREE.MeshStandardMaterial({ map: waterTex, color: 0x1b5246, roughness: 0.25, metalness: 0.28, transparent: true, opacity: 0.86 })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0.72;
+    this.scene.add(water);
+    this.waterMesh = water;
+
+    onProgress(35);
+
+    const structGroup = new THREE.Group();
+    const plankMat = new THREE.MeshStandardMaterial({ map: timberTex, color: 0x6b5a46, roughness: 0.86 });
+    const abbeyMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0x6b7c74, roughness: 0.88 });
+
+    for (let z = -56; z <= 66; z += 4.2) {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.28, 3.9), plankMat);
+      deck.position.set(0, 1.56, z);
+      structGroup.add(deck);
+      for (const sx of [-3.3, 3.3]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5, 0.28), plankMat);
+        post.position.set(sx, 1.85, z);
+        structGroup.add(post);
+      }
+    }
+    for (let x = -22; x <= -4; x += 4) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, 4.4), plankMat);
+      sp.position.set(x, 1.50, 16);
+      structGroup.add(sp);
+    }
+    for (let x = 4; x <= 22; x += 4) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, 4.4), plankMat);
+      sp.position.set(x, 1.50, -18);
+      structGroup.add(sp);
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      if (Math.abs(a - Math.PI * 0.5) < 0.45) continue;
+      const px = Math.cos(a) * 20, pz = -102 + Math.sin(a) * 20;
+      const py = getHeight(px, pz);
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7.5, 1.8), abbeyMat);
+      col.position.set(px, py + 3.6, pz);
+      structGroup.add(col);
+      this.colliders.push({ x: px, z: pz, r: 1.3 });
+    }
+    compressStaticGroup(structGroup); this.scene.add(structGroup);
+
+    const [oakGltf, rockGltf, fernGltf, lanternGltf, crateGltf] = await Promise.all([
+      this.loadModel('../models/gnarled_oak_tree.glb'),
+      this.loadModel('../models/mossy_boulder.glb'),
+      this.loadModel('../models/fern_02.glb'),
+      this.loadModel('../models/lantern_post.glb'),
+      this.loadModel('../models/prop_crates_stacked.glb'),
+    ]);
+    const rng = mulberry32(20262);
+    const oaks = [];
+    for (let i = 0; i < 20; i++) {
+      const ox = (rng() - 0.5) * 140;
+      const oz = -115 + rng() * 215;
+      if (Math.abs(ox) < 10 || Math.hypot(ox, oz + 102) < 24 || (oz > 65 && Math.abs(ox) < 26)) continue;
+      oaks.push({ x: ox, z: oz, s: 0.9 + rng() * 0.5, rotY: rng() * 6.28, collideR: 1.0 });
+    }
+    this.buildInstancedGLB(oakGltf, oaks.filter(o => o.z >= 0), 9.2, false);
+    this.buildInstancedGLB(oakGltf, oaks.filter(o => o.z < 0), 9.2, false);
+
+    const rocks = [];
+    for (let i = 0; i < 28; i++) {
+      const rx = (rng() - 0.5) * 120;
+      const rz = -110 + rng() * 200;
+      if (Math.abs(rx) < 8) continue;
+      rocks.push({ x: rx, z: rz, s: 0.8 + rng() * 0.7, rotY: rng() * 6.28, collideR: 1.1 });
+    }
+    this.buildInstancedGLB(rockGltf, rocks, 2.2, false);
+
+    const ferns = [];
+    for (let i = 0; i < 22; i++) {
+      ferns.push({ x: (rng() - 0.5) * 90, z: -90 + rng() * 175, s: 0.9 + rng() * 0.6, rotY: rng() * 6.28 });
+    }
+    this.buildInstancedGLB(fernGltf, ferns.filter(f => f.z >= 0), 1.3, false);
+    this.buildInstancedGLB(fernGltf, ferns.filter(f => f.z < 0), 1.3, false);
+
+    const lanterns = [
+      { x: -4.2, z: 62 }, { x: 4.2, z: 62 }, { x: -4.2, z: 32 }, { x: 4.2, z: 32 },
+      { x: -4.2, z: 0 },  { x: 4.2, z: 0 },  { x: -4.2, z: -32 }, { x: 4.2, z: -32 },
+      { x: -12, z: -80 }, { x: 12, z: -80 },
+    ];
+    this.buildInstancedGLB(lanternGltf, lanterns.map(l => ({ ...l, s: 1.0, rotY: 0 })), 3.4, false);
+
+    for (const [cx, cz] of [[-10, 74], [10, 74], [-18, 18], [18, -16], [-12, -74], [12, -74]]) {
+      const mesh = this.placeSingleGLB(crateGltf, cx, cz, 1.35, 0.5, { collideR: 0.85 });
+      if (mesh) this.crates.push({ mesh, x: cx, z: cz, broken: false, kind: 'crate', collider: mesh.userData.collider });
+    }
+
+    await this.spawnInteractiveWorldObjects('level2', masonryTex);
+    this.buildFireflies();
+    onProgress(100);
+  }
+
+  // LEVEL 3: OBSIDIAN CALDERA & ASHEN CITADEL
+  async buildLevel3(onProgress = () => {}) {
+    const skyC = document.createElement('canvas');
+    skyC.width = 16; skyC.height = 128;
+    const sctx = skyC.getContext('2d');
+    const sg = sctx.createLinearGradient(0, 0, 0, 128);
+    sg.addColorStop(0.0, '#120608');
+    sg.addColorStop(0.45, '#3b100e');
+    sg.addColorStop(0.78, '#8a2b14');
+    sg.addColorStop(1.0, '#c44d18');
+    sctx.fillStyle = sg; sctx.fillRect(0, 0, 16, 128);
+    const skyTex = new THREE.CanvasTexture(skyC);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    this.skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(142, 20, 14),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    this.scene.add(this.skyDome);
+    this.rootScene.fog = new THREE.FogExp2(0x36140f, 0.0072);
+
+    const hemi = new THREE.HemisphereLight(0xff9c6b, 0x260d0a, 0.95);
+    const emberSun = new THREE.DirectionalLight(0xffa860, 2.25);
+    emberSun.position.set(38, 52, -32);
+    emberSun.castShadow = true;
+    emberSun.shadow.mapSize.set(1024, 1024);
+    const d = 34;
+    emberSun.shadow.camera.left = -d; emberSun.shadow.camera.right = d;
+    emberSun.shadow.camera.top = d; emberSun.shadow.camera.bottom = -d;
+    this.scene.add(hemi, emberSun, emberSun.target);
+    this.sunLight = emberSun;
+
+    const masonryTex = createMasonryTexture();
+    const rockTex    = createRockDetailTex();
+    rockTex.repeat.set(36, 36);
+
+    const geo = new THREE.PlaneGeometry(256, 280, 110, 120);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vz = pos.getZ(i);
+      const vy = getTerrainHeight(vx, vz);
+      pos.setY(i, vy);
+      const heat = 1 - smoothstep(0.4, 2.0, vy);
+      cols[i * 3]     = 0.16 + heat * 0.45;
+      cols[i * 3 + 1] = 0.13 + heat * 0.14;
+      cols[i * 3 + 2] = 0.14 + heat * 0.04;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.computeVertexNormals();
+    const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      map: rockTex, vertexColors: true, roughness: 0.85, metalness: 0.18,
+    }));
+    terrain.receiveShadow = true;
+    this.scene.add(terrain);
+
+    const lavaTex = createWaterTexture();
+    this.waterTex = lavaTex;
+    const lava = new THREE.Mesh(
+      new THREE.PlaneGeometry(250, 270),
+      new THREE.MeshBasicMaterial({ map: lavaTex, color: 0xff4b12 })
+    );
+    lava.rotation.x = -Math.PI / 2;
+    lava.position.y = 0.85;
+    this.scene.add(lava);
+    this.waterMesh = lava;
+
+    onProgress(40);
+
+    const citGroup = new THREE.Group();
+    const obsMat = new THREE.MeshStandardMaterial({ map: masonryTex, color: 0x262028, roughness: 0.42, metalness: 0.55 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xff6e24, emissive: 0xff3b00, emissiveIntensity: 1.4, roughness: 0.25 });
+
+    for (let z = -52; z <= 58; z += 14) {
+      for (const sx of [-9.8, 9.8]) {
+        const py = getHeight(sx * 0.8, z);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.3, 6.5, 5), obsMat);
+        spire.position.set(sx, py + 3.0, z);
+        const braz = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), glowMat);
+        braz.position.set(sx, py + 6.7, z);
+        citGroup.add(spire, braz);
+        this.colliders.push({ x: sx, z, r: 1.1 });
+      }
+    }
+
+    for (const sx of [-8.2, 8.2]) {
+      const py = getHeight(sx, -54);
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(3.2, 11.5, 3.2), obsMat);
+      tower.position.set(sx, py + 5.5, -54);
+      citGroup.add(tower);
+      this.colliders.push({ x: sx, z: -54, r: 2.0 });
+    }
+    const gateSpan = new THREE.Mesh(new THREE.BoxGeometry(19.6, 2.2, 2.8), obsMat);
+    gateSpan.position.set(0, getHeight(0, -54) + 10.6, -54);
+    citGroup.add(gateSpan);
+
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      if (Math.abs(a - Math.PI * 0.5) < 0.45) continue;
+      const px = Math.cos(a) * 22, pz = -108 + Math.sin(a) * 22;
+      const py = getHeight(px, pz);
+      const mono = new THREE.Mesh(new THREE.ConeGeometry(1.8, 10.5, 5), obsMat);
+      mono.position.set(px, py + 5.0, pz);
+      citGroup.add(mono);
+      this.colliders.push({ x: px, z: pz, r: 1.5 });
+    }
+    compressStaticGroup(citGroup); this.scene.add(citGroup);
+
+    const [rockGltf, crateGltf] = await Promise.all([
+      this.loadModel('../models/mossy_boulder.glb'),
+      this.loadModel('../models/prop_crates_stacked.glb'),
+    ]);
+    const rng = mulberry32(30363);
+    const boulders = [];
+    for (let i = 0; i < 24; i++) {
+      const rx = (rng() - 0.5) * 110;
+      const rz = -110 + rng() * 200;
+      if (Math.abs(rx) < 11) continue;
+      boulders.push({ x: rx, z: rz, s: 1.0 + rng() * 0.8, rotY: rng() * 6.28, collideR: 1.2 });
+    }
+    this.buildInstancedGLB(rockGltf, boulders, 2.8, false);
+
+    for (const [cx, cz] of [[-12, 74], [12, 74], [-20, 14], [20, -14], [-14, -76], [14, -76]]) {
+      const mesh = this.placeSingleGLB(crateGltf, cx, cz, 1.35, 0.4, { collideR: 0.85 });
+      if (mesh) this.crates.push({ mesh, x: cx, z: cz, broken: false, kind: 'crate', collider: mesh.userData.collider });
+    }
+
+    await this.spawnInteractiveWorldObjects('level3', masonryTex);
+    this.buildFireflies();
+    onProgress(100);
   }
 
   // Handcrafted Tiered Stone & Wrought-Iron Great Outpost Beacon
@@ -1928,6 +2502,33 @@ export class World {
         s.orb.rotation.y = elapsed * 1.7;
         s.orb.position.y = 2.25 + Math.sin(elapsed * 2.8) * 0.16;
       }
+    }
+
+    // Animate chests, herbs, ingots, waystones & realm gates
+    for (const c of this.chests) {
+      if (!c.opened && c.shimmer) {
+        c.shimmer.rotation.y = elapsed * 2.2;
+        c.shimmer.position.y = 1.55 + Math.sin(elapsed * 3.0) * 0.14;
+      }
+    }
+    for (const h of this.herbs) {
+      if (!h.collected && h.group) h.group.rotation.y = Math.sin(elapsed * 1.6) * 0.12;
+    }
+    for (const ing of this.ingots) {
+      if (!ing.collected && ing.beacon) {
+        ing.beacon.rotation.y = elapsed * 2.4;
+        ing.beacon.position.y = 1.15 + Math.sin(elapsed * 3.2) * 0.12;
+      }
+    }
+    for (const ws of this.waystones) {
+      if (ws.crystal) {
+        ws.crystal.rotation.y = elapsed * (ws.activated ? 2.5 : 0.7);
+        ws.crystal.position.y = 3.25 + Math.sin(elapsed * 2.2) * 0.12;
+      }
+    }
+    for (const g of this.realmGates) {
+      if (g.portalDisc) g.portalDisc.rotation.z = elapsed * 1.4;
+      if (g.ring) g.ring.rotation.z = -elapsed * 0.8;
     }
 
     // Gentle firefly drift

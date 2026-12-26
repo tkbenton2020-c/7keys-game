@@ -2,7 +2,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
 import { getHeight } from './world.js';
-import { NPCS, ENEMY_SPAWNS, WEAPON_TIERS } from './config.js';
+import { NPCS, LEVEL_ENEMIES } from './config.js';
+import { buildHeroGearRig, applyHeroGearVisuals } from './gearPreview.js';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
@@ -414,13 +415,16 @@ function buildCinderGreatsword(invSc) {
   return g;
 }
 
-function outfitWardenSkarn(model, invSc) {
+function outfitWardenSkarn(model, invSc, bossTheme = 'default') {
+  const skinTint = bossTheme === 'marsh' ? 0x305246 : bossTheme === 'caldera' ? 0x3c1f1a : 0x523e3c;
+  const emHex    = bossTheme === 'marsh' ? 0x106848 : bossTheme === 'caldera' ? 0x992404 : 0x4a1204;
+  const armorEm  = bossTheme === 'marsh' ? 0x18a872 : bossTheme === 'caldera' ? 0xd93800 : 0x6a1804;
   // Scorched volcanic iron skin/armor tint with glowing ember accents
   model.traverse((o) => {
     if (o.isMesh && o.material) {
-      if (o.material.color) o.material.color.multiply(new THREE.Color(0x523e3c));
+      if (o.material.color) o.material.color.multiply(new THREE.Color(skinTint));
       if (o.material.emissive) {
-        o.material.emissive.setHex(0x4a1204);
+        o.material.emissive.setHex(emHex);
         o.material.emissiveIntensity = 0.45;
         o.userData.origEmissive = o.material.emissive.clone();
       }
@@ -431,7 +435,7 @@ function outfitWardenSkarn(model, invSc) {
 
   const armorMat = new THREE.MeshStandardMaterial({
     color: 0x262022,
-    emissive: 0x6a1804,
+    emissive: armorEm,
     emissiveIntensity: 0.55,
     metalness: 0.82,
     roughness: 0.34,
@@ -543,10 +547,18 @@ export class EntityManager {
           o.material.envMapIntensity = 0.9;
           if (opts.isWolfVariant && o.material.color) {
             // Timberfang dark charcoal/slate-grey wolf pelt tint
-            const wolfTint = opts.isBoss ? 0x3b383d : 0x5c5854;
+            const wolfTint = opts.variantTheme === 'marsh' ? 0x2f4d3d
+              : opts.variantTheme === 'caldera' ? 0x3d241c
+              : (opts.isBoss ? 0x3b383d : 0x5c5854);
             o.material.color.setHex(wolfTint);
             o.material.roughness = 0.88;
-            if (opts.isBoss && o.material.emissive) {
+            if (opts.variantTheme === 'caldera' && o.material.emissive) {
+              o.material.emissive.setHex(0x7a1c04);
+              o.material.emissiveIntensity = 0.55;
+            } else if (opts.variantTheme === 'marsh' && o.material.emissive) {
+              o.material.emissive.setHex(0x0d4f38);
+              o.material.emissiveIntensity = 0.35;
+            } else if (opts.isBoss && o.material.emissive) {
               o.material.emissive.setHex(0x281006);
               o.material.emissiveIntensity = 0.35;
             }
@@ -563,11 +575,13 @@ export class EntityManager {
     return { group, model, anim, scale: sc };
   }
 
-  async initHero(startPos, weaponTier = 0) {
+  async initHero(startPos, equipped = null, activeWeaponSlot = 1) {
     const [heroGltf, swordGltf] = await Promise.all([
       this.loadCached('../models/male.glb'),
       this.loadCached('../models/militia_longsword.glb'),
     ]);
+    this.heroGltf = heroGltf;
+    this.swordGltf = swordGltf;
 
     const { group, model, anim, scale } = this.cloneCharacter(heroGltf, 1.84, false);
     const root = new THREE.Group();
@@ -690,6 +704,7 @@ export class EntityManager {
       anim.mixer.update(0.016);
     }
 
+    const gearRig = buildHeroGearRig(model, scale, swordRoot, buckler);
     this.hero = {
       root,
       group,
@@ -697,6 +712,8 @@ export class EntityManager {
       anim,
       rightHandBone: rightHand,
       swordRoot,
+      buckler,
+      gearRig,
       slashArc,
       x: startPos.x,
       z: startPos.z,
@@ -718,30 +735,34 @@ export class EntityManager {
       moving: false,
     };
 
-    this.applyWeaponVisual(weaponTier);
+    if (equipped) this.applyHeroGear(equipped, activeWeaponSlot);
     return this.hero;
   }
 
-  applyWeaponVisual(tierIdx) {
-    if (!this.hero || !this.hero.swordRoot) return;
-    const t = WEAPON_TIERS[tierIdx] || WEAPON_TIERS[0];
-    this.hero.swordRoot.scale.setScalar(t.scale);
-    this.hero.swordRoot.traverse((o) => {
-      if (o.isMesh && o.material) {
-        if (o.material.color) o.material.color.setHex(t.tint);
-        if (o.material.emissive) {
-          o.material.emissive.setHex(t.glow);
-          o.material.emissiveIntensity = tierIdx >= 2 ? 0.55 : 0.08;
-        }
-      }
-    });
+  applyHeroGear(equipped, activeWeaponSlot = 1) {
+    if (!this.hero || !this.hero.gearRig) return;
+    applyHeroGearVisuals(this.hero.gearRig, equipped, activeWeaponSlot);
   }
 
-  async initNPCs() {
-    const gltfs = await Promise.all(NPCS.map((n) => this.loadCached(n.model)));
+  clearLevelEntities() {
+    for (const n of this.npcs) this.scene.remove(n.root);
+    for (const e of this.enemies) this.scene.remove(e.root);
+    for (const d of this.lootDrops) this.scene.remove(d.mesh);
+    if (this.sparringTravis) {
+      this.scene.remove(this.sparringTravis.root);
+      this.sparringTravis = null;
+    }
+    this.npcs = [];
+    this.enemies = [];
+    this.lootDrops = [];
+  }
+
+  async initNPCs(levelId = 'level1') {
+    const levelNpcs = NPCS.filter((n) => (n.level || 'level1') === levelId);
+    const gltfs = await Promise.all(levelNpcs.map((n) => this.loadCached(n.model)));
     this.npcs = [];
 
-    NPCS.forEach((cfg, idx) => {
+    levelNpcs.forEach((cfg, idx) => {
       const { group, model, anim, scale } = this.cloneCharacter(gltfs[idx], cfg.height, false);
       const root = new THREE.Group();
       root.add(group);
@@ -749,7 +770,7 @@ export class EntityManager {
       const poseRig = initMeshyPoseRig(group, model, cfg.stance || 'relaxed');
 
       // Give Ed a real 3D Blacksmith Hammer in his RightHand!
-      if (cfg.id === 'ed' && poseRig && poseRig.bones.rightHand) {
+      if ((cfg.id === 'ed' || cfg.id === 'ed_l3') && poseRig && poseRig.bones.rightHand) {
         poseRig.bones.rightHand.add(buildBlacksmithHammer(1 / scale));
       }
 
@@ -790,17 +811,19 @@ export class EntityManager {
     });
   }
 
-  async initEnemies(diffConfig) {
-    const uniqueUrls = [...new Set(ENEMY_SPAWNS.map((e) => e.model))];
+  async initEnemies(diffConfig, levelId = 'level1') {
+    const spawns = LEVEL_ENEMIES[levelId] || LEVEL_ENEMIES.level1;
+    const uniqueUrls = [...new Set(spawns.map((e) => e.model))];
     await Promise.all(uniqueUrls.map((u) => this.loadCached(u)));
 
     this.enemies = [];
-    for (let i = 0; i < ENEMY_SPAWNS.length; i++) {
-      const cfg = ENEMY_SPAWNS[i];
+    for (let i = 0; i < spawns.length; i++) {
+      const cfg = spawns[i];
       const gltf = this.modelCache.get(cfg.model);
       const { group, model, anim, scale } = this.cloneCharacter(gltf, cfg.height, false, {
         isWolfVariant: cfg.isWolfVariant,
         isBoss: cfg.isBoss,
+        variantTheme: cfg.variantTheme,
       });
       const root = new THREE.Group();
       root.add(group);
@@ -808,8 +831,9 @@ export class EntityManager {
       const poseRig = cfg.isWolfVariant ? null : initMeshyPoseRig(group, model, cfg.stance || 'raider');
 
       if (cfg.isWardenBoss) {
-        outfitWardenSkarn(model, 1 / scale);
-        const glowLight = new THREE.PointLight(0xff5a18, 4.0, 14, 1.7);
+        outfitWardenSkarn(model, 1 / scale, cfg.bossTheme || 'default');
+        const bossLightHex = cfg.bossTheme === 'marsh' ? 0x26e89a : cfg.bossTheme === 'caldera' ? 0xff3b00 : 0xff5a18;
+        const glowLight = new THREE.PointLight(bossLightHex, 4.2, 16, 1.6);
         glowLight.position.set(0, 1.7, 0.7);
         root.add(glowLight);
       } else if (cfg.type === 'raider' && poseRig && poseRig.bones.rightHand) {

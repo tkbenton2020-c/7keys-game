@@ -3,8 +3,9 @@ import * as THREE from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/addons/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/addons/meshopt_decoder.module.js';
 import {
-  VERSION, SAVE_KEY, DIFFICULTIES, REGIONS, RELICS, NPCS,
-  WEAPON_TIERS, ARMOR_TIERS, VAULT_ITEMS, BOUNTIES,
+  VERSION, SAVE_KEY, DIFFICULTIES, LEVELS, REGIONS, RELICS, NPCS,
+  GEAR_ITEMS, EQUIP_SLOTS, BOUNTIES, MAX_HERO_LEVEL, xpForLevel, xpToNextLevel,
+  getLevelConfig,
 } from './config.js';
 import { World, getHeight } from './world.js';
 import { EntityManager } from './entities.js';
@@ -15,18 +16,44 @@ function defaultState(difficulty = 'normal') {
   return {
     version: VERSION,
     difficulty,
-    hp: 100,
-    gold: 25,
+    currentLevel: 'level1',
+    level: 1,
+    xp: 0,
+    hp: 125,
+    gold: 35,
     shards: 1,
     flasks: 3,
-    weaponTier: 0,
-    armorTier: 0,
-    ownedItems: [],
-    discovered: ['outpost'],
+    maxFlasks: 3,
+    atkBuffTimer: 0,
+    activeWeaponSlot: 1,
+    equipped: {
+      head: null,
+      amulet: null,
+      weapon: 'frontier_shortsword',
+      weapon2: 'woodsman_cleaver',
+      offhand: 'militia_buckler',
+      chest: 'traveler_tunic',
+      hands: null,
+      ring1: null,
+      legs: null,
+      ring2: null,
+      feet: null,
+    },
+    bag: ['supply_flask', 'supply_flask', 'supply_ember_tonic'],
+    discovered: ['outpost', 'marsh_landing', 'basalt_ridge'],
     carriedRelics: [],
     relitRelics: [],
     kills: { wolf: 0, raider: 0, boss: 0 },
     claimedBounties: [],
+    talkedAaron: false,
+    creekPatrolCleared: 0,
+    openedChests: [],
+    collectedHerbs: [],
+    collectedIngots: [],
+    activatedWaystones: [],
+    defeatedBosses: [],
+    defeatedElites: [],
+    completedMissions: [],
     travisBeaten: false,
     victoryShown: false,
     activeObjectiveId: null,
@@ -87,6 +114,12 @@ class EmberhollowGame {
     window.__eh = {
       version: VERSION,
       game: this,
+      switchLevel: (id) => this.switchLevel(id),
+      equipItem: (idx, slot) => this.equipItem(idx, slot),
+      switchWeaponSlot: (n) => this.switchWeaponSlot(n),
+      grantItem: (id) => this.grantItem(id, true),
+      addXP: (n) => this.addXP(n),
+      getObjectives: () => this.getObjectivesList(),
       scene: this.scene,
       camera: this.camera,
       renderer: this.renderer,
@@ -232,94 +265,163 @@ class EmberhollowGame {
 
   getObjectivesList() {
     const st = this.state;
-    const npcPos = (id) => {
-      const n = NPCS.find((x) => x.id === id);
-      return n ? { x: n.x, z: n.z } : { x: 0, z: 84 };
-    };
+    const lvl = st.currentLevel || 'level1';
     const hasRelic = (id) => st.carriedRelics.includes(id) || st.relitRelics.includes(id);
+    const charliCount = st.openedChests.filter(id => ['chest_east_road', 'chest_west_road', 'chest_north_camp'].includes(id)).length;
+    const l1Waystones = st.activatedWaystones.filter(id => id.startsWith('ws_')).length;
+    const l2Braziers  = st.activatedWaystones.filter(id => id.startsWith('brazier_l2_')).length;
+    const elitesDone  = st.defeatedElites.length;
+
     const list = [];
-    if (st.carriedRelics.length > 0) {
+    if (st.carriedRelics.length > 0 && lvl === 'level1') {
       list.push({
         id: 'obj_beacon',
         title: 'Relight the Great Beacon',
         subtitle: 'Emberhollow Village · Return carried Relic',
         category: 'main',
+        level: 'level1',
+        progress: st.relitRelics.length + '/3',
+        reward: '+80 XP · Beacon Flame',
         target: { x: 0, z: 84 },
         done: false,
       });
     }
+
     list.push(
+      // === 6 MAIN STORY MISSIONS (ACROSS ALL 3 LEVELS) ===
       {
-        id: 'obj_hearthstone',
-        title: 'Recover The Hearthstone',
-        subtitle: 'Pinecrest Creek & Woods · Defeat Alpha Fang',
+        id: 'm1_beacon',
+        title: 'M1: Beacon of Emberhollow',
+        subtitle: 'Clear Creek Patrol blocking the North Bridge',
         category: 'main',
-        target: { x: 80, z: 12 },
+        level: 'level1',
+        progress: Math.min(2, st.creekPatrolCleared) + '/2',
+        reward: '+90 XP · 45g',
+        target: lvl === 'level1' ? { x: 1, z: 47 } : { x: 0, z: 108 },
+        done: st.creekPatrolCleared >= 2,
+      },
+      {
+        id: 'm2_hearthstone',
+        title: 'M2: The Hearthstone',
+        subtitle: 'Hunt Alpha Fang in Pinecrest Woods & claim Relic',
+        category: 'main',
+        level: 'level1',
+        progress: hasRelic('hearthstone') ? '1/1' : '0/1',
+        reward: '+140 XP · Hearthstone Relic',
+        target: lvl === 'level1' ? { x: 80, z: 12 } : { x: 0, z: 108 },
         done: hasRelic('hearthstone'),
       },
       {
-        id: 'obj_quarry_brand',
-        title: 'Claim The Quarry Brand',
-        subtitle: 'Ironcrag Quarry · Defeat Raider Captain',
+        id: 'm3_quarry',
+        title: 'M3: The Quarry Brand',
+        subtitle: 'Storm Ironcrag Quarry & defeat Raider Captain Krell',
         category: 'main',
-        target: { x: -76, z: -44 },
+        level: 'level1',
+        progress: hasRelic('quarry_brand') ? '1/1' : '0/1',
+        reward: '+180 XP · Quarry Brand',
+        target: lvl === 'level1' ? { x: -76, z: -44 } : { x: 0, z: 108 },
         done: hasRelic('quarry_brand'),
       },
       {
-        id: 'obj_cinder_crown',
-        title: 'Claim The Cinder Crown',
-        subtitle: 'Cinder Keep Ruins · Defeat Warden Skarn',
+        id: 'm4_cinder_crown',
+        title: 'M4: The Cinder Crown',
+        subtitle: 'Ascend Cinder Keep & defeat Warden Skarn',
         category: 'main',
-        target: { x: 0, z: -126 },
+        level: 'level1',
+        progress: hasRelic('cinder_crown') ? '1/1' : '0/1',
+        reward: '+260 XP · Cinderplate Greathelm',
+        target: lvl === 'level1' ? { x: 0, z: -115 } : { x: 0, z: 108 },
         done: hasRelic('cinder_crown'),
       },
       {
-        id: 'obj_forge',
-        title: "Upgrade Gear at Ed's Forge",
-        subtitle: 'Emberhollow Village · Temper blade & armor',
-        category: 'side',
-        target: npcPos('ed'),
-        done: st.weaponTier >= 1 && st.armorTier >= 1,
+        id: 'm5_sunken_abbey',
+        title: 'M5: The Sunken Abbey (L2)',
+        subtitle: 'Light 2 Marsh Braziers & defeat Abbey Warden Morvath',
+        category: 'main',
+        level: 'level2',
+        progress: st.defeatedBosses.includes('morvath_boss') ? 'Done' : (l2Braziers + '/2 Braziers'),
+        reward: '+420 XP · Mythical Spectral Edge',
+        target: lvl === 'level2' ? (l2Braziers < 2 ? { x: l2Braziers === 0 ? -24 : 24, z: l2Braziers === 0 ? 16 : -18 } : { x: 0, z: -102 }) : { x: 0, z: 58 },
+        done: st.defeatedBosses.includes('morvath_boss'),
       },
       {
-        id: 'obj_leslie',
-        title: 'Rest & Stock Flasks with Leslie',
-        subtitle: 'Emberhollow Village · Free full heal & refill',
+        id: 'm6_ashen_sovereign',
+        title: 'M6: The Ashen Sovereign (L3)',
+        subtitle: 'Breach Obsidian Gate & slay The Ashen Sovereign',
+        category: 'main',
+        level: 'level3',
+        progress: st.defeatedBosses.includes('ashen_sovereign') ? 'Done' : '0/1 Boss',
+        reward: '+650 XP · Legendary Blade & Crown',
+        target: lvl === 'level3' ? { x: 0, z: -108 } : { x: 0, z: -122 },
+        done: st.defeatedBosses.includes('ashen_sovereign'),
+      },
+
+      // === 6 FAMILY & FRONTIER SIDE MISSIONS ===
+      {
+        id: 's1_ed_ingots',
+        title: "Ed's Stolen Ingots",
+        subtitle: 'Recover 3 glowing Iron Ingot Crates from Raider camps',
         category: 'side',
-        target: npcPos('leslie'),
-        done: false,
+        level: 'level1',
+        progress: Math.min(3, st.collectedIngots.length) + '/3',
+        reward: 'Rare Embersteel Blade + 120 XP',
+        target: lvl === 'level1' ? { x: -46, z: -6 } : { x: 0, z: 108 },
+        done: st.collectedIngots.length >= 3,
       },
       {
-        id: 'obj_mel',
-        title: "Check Mel's Bounty Board",
-        subtitle: 'Emberhollow Village · Unlock valley waystones',
+        id: 's2_leslie_herbs',
+        title: "Leslie's Moonpetal Harvest",
+        subtitle: 'Gather 4 glowing Moonpetal Herbs along Creek & Marsh',
         category: 'side',
-        target: npcPos('mel'),
-        done: st.claimedBounties.length >= BOUNTIES.length,
+        level: 'level1',
+        progress: Math.min(4, st.collectedHerbs.length) + '/4',
+        reward: 'Max Flasks 3→5 + 110 XP',
+        target: lvl === 'level1' ? { x: 19, z: 43 } : { x: -12, z: 62 },
+        done: st.collectedHerbs.length >= 4,
       },
       {
-        id: 'obj_charli',
-        title: "Browse Charli's Outpost Vault",
-        subtitle: 'Emberhollow Village · Rare frontier gear',
+        id: 's3_mel_waystones',
+        title: "Mel's Waystone Survey",
+        subtitle: 'Activate 3 Frontier Waystones along valley trails',
         category: 'side',
-        target: npcPos('charli'),
-        done: st.ownedItems.length >= VAULT_ITEMS.length,
+        level: 'level1',
+        progress: Math.min(3, l1Waystones) + '/3',
+        reward: "Rare Ranger's Cloak & Wayfarer Ring",
+        target: lvl === 'level1' ? { x: 30, z: 40 } : { x: 0, z: 108 },
+        done: l1Waystones >= 3,
       },
       {
-        id: 'obj_travis',
-        title: 'Spar with Travis in the Arena',
-        subtitle: 'East Village Ring · Win Champion Sunblade',
+        id: 's4_charli_crates',
+        title: "Charli's Smuggled Crates",
+        subtitle: 'Open 3 marked Outpost Supply Chests on the roads',
         category: 'side',
-        target: npcPos('travis'),
+        level: 'level1',
+        progress: Math.min(3, charliCount) + '/3',
+        reward: 'Rare Ironplate Helm & Gauntlets',
+        target: lvl === 'level1' ? { x: 24, z: 48 } : { x: 0, z: 108 },
+        done: charliCount >= 3,
+      },
+      {
+        id: 's5_travis_arena',
+        title: "Travis's Arena Trial",
+        subtitle: 'Spar & defeat Travis in the East Village Ring',
+        category: 'side',
+        level: 'level1',
+        progress: st.travisBeaten ? '1/1' : '0/1',
+        reward: 'Mythical Champion Sunblade',
+        target: { x: 48, z: 72 },
         done: !!st.travisBeaten,
       },
       {
-        id: 'obj_aaron',
-        title: 'Speak with Aaron at the Beacon',
-        subtitle: 'Emberhollow Village · Valley guidance',
+        id: 's6_frontier_bounty',
+        title: 'Bounty: Frontier Elites',
+        subtitle: 'Slay Timberfang Matriarch & Quarry Crusher',
         category: 'side',
-        target: npcPos('aaron'),
-        done: st.relitRelics.length >= 3,
+        level: 'level1',
+        progress: Math.min(2, elitesDone) + '/2',
+        reward: 'Guaranteed Rare/Mythical Drops + 180 XP',
+        target: lvl === 'level1' ? { x: 48, z: -18 } : { x: 0, z: 108 },
+        done: elitesDone >= 2,
       }
     );
     return list;
@@ -380,13 +482,246 @@ class EmberhollowGame {
   }
 
   getHeroStats() {
-    const w = WEAPON_TIERS[this.state.weaponTier] || WEAPON_TIERS[0];
-    const a = ARMOR_TIERS[this.state.armorTier] || ARMOR_TIERS[0];
-    const maxFlasks = this.state.ownedItems.includes('flask_pouch') ? 5 : 3;
-    const moveSpeed = this.state.ownedItems.includes('swift_boots') ? 7.6 : 6.6;
-    const rollCd = this.state.ownedItems.includes('swift_boots') ? 0.56 : 0.72;
-    const critChance = this.state.ownedItems.includes('ember_charm') ? 0.25 : 0.06;
-    return { dmg: w.dmg, maxHp: a.maxHp, def: a.def, maxFlasks, moveSpeed, rollCd, critChance };
+    const st = this.state;
+    const lvl = st.level || 1;
+    let dmg = 10 + (lvl - 1) * 3;
+    let maxHp = 100 + (lvl - 1) * 14;
+    let def = Math.floor((lvl - 1) * 1.2);
+    let critPct = 5 + (lvl - 1) * 0.8;
+    let speedBonus = 0;
+
+    const eq = st.equipped || {};
+    const activeW = st.activeWeaponSlot === 2 ? (eq.weapon2 || eq.weapon) : eq.weapon;
+    const activeIds = [
+      eq.head, eq.amulet, activeW, eq.offhand, eq.chest,
+      eq.hands, eq.ring1, eq.legs, eq.ring2, eq.feet,
+    ];
+    for (const id of activeIds) {
+      if (!id) continue;
+      const it = GEAR_ITEMS[id];
+      if (!it) continue;
+      dmg += it.atk || 0;
+      maxHp += it.hp || 0;
+      def += it.def || 0;
+      critPct += it.crit || 0;
+      speedBonus += it.speed || 0;
+    }
+    if (st.atkBuffTimer > 0) dmg += 10;
+
+    const moveSpeed = 6.6 * (1 + speedBonus);
+    const rollCd = Math.max(0.45, 0.72 - speedBonus * 0.8);
+    const maxFlasks = st.maxFlasks || 3;
+    const xpBase = xpForLevel(lvl);
+    const xpNeed = xpToNextLevel(lvl);
+    const xpInLevel = Math.max(0, (st.xp || 0) - xpBase);
+
+    return {
+      dmg: Math.round(dmg),
+      maxHp: Math.round(maxHp),
+      def: Math.round(def),
+      critChance: Math.min(0.65, critPct / 100),
+      critPct: Math.round(critPct),
+      moveSpeed,
+      rollCd,
+      maxFlasks,
+      level: lvl,
+      xp: st.xp || 0,
+      xpInLevel,
+      xpNeed,
+    };
+  }
+
+  addXP(amount) {
+    if (!amount || amount <= 0) return;
+    const diff = DIFFICULTIES[this.state.difficulty] || DIFFICULTIES.normal;
+    const gained = Math.round(amount * (diff.xpMult || 1));
+    this.state.xp = (this.state.xp || 0) + gained;
+    const h = this.entities.hero;
+    if (h) this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.3, h.z, '+' + gained + ' XP', 'xp');
+
+    let leveled = false;
+    while (this.state.level < MAX_HERO_LEVEL && this.state.xp >= xpForLevel(this.state.level + 1)) {
+      this.state.level += 1;
+      leveled = true;
+    }
+    if (leveled) {
+      const stats = this.getHeroStats();
+      this.state.hp = stats.maxHp;
+      if (h) {
+        this.entities.spawnBurst(h.x, getHeight(h.x, h.z) + 1.4, h.z, 0xffd95c, 26, 5.8);
+        this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.7, h.z, 'LEVEL UP! LV ' + this.state.level, 'gold');
+      }
+      this.audio.beaconRelight();
+      this.ui.showToast('LEVEL UP! Ash reached Level ' + this.state.level + ' (+14 HP, +3 ATK, +1 DEF)!');
+    }
+    this.refreshHUD();
+  }
+
+  grantItem(itemId, silent = false) {
+    const it = GEAR_ITEMS[itemId];
+    if (!it) return false;
+    if (this.state.bag.length >= 20) this.state.bag.shift();
+    this.state.bag.push(itemId);
+    if (!silent) this.ui.showToast('Obtained ' + it.name + ' (' + it.rarity.toUpperCase() + ')! Open Gear to equip.');
+    this.save();
+    return true;
+  }
+
+  equipItem(bagIdx, targetSlotId = null) {
+    const itemId = this.state.bag[bagIdx];
+    const it = GEAR_ITEMS[itemId];
+    if (!it) return false;
+    if (it.slot === 'supply') return this.useSupplyItem(bagIdx);
+    if (it.slot === 'relic') return false;
+
+    let slotKey = targetSlotId;
+    if (!slotKey) {
+      if (it.slot === 'weapon') {
+        slotKey = this.state.activeWeaponSlot === 2 ? 'weapon2' : 'weapon';
+      } else if (it.slot === 'ring') {
+        slotKey = !this.state.equipped.ring1 ? 'ring1' : (!this.state.equipped.ring2 ? 'ring2' : 'ring1');
+      } else {
+        slotKey = it.slot;
+      }
+    } else if (slotKey === 'weapon' && this.state.activeWeaponSlot === 2) {
+      slotKey = 'weapon2';
+    }
+
+    // Validate slot compatibility
+    const valid =
+      (it.slot === 'weapon' && (slotKey === 'weapon' || slotKey === 'weapon2')) ||
+      (it.slot === 'ring' && (slotKey === 'ring1' || slotKey === 'ring2')) ||
+      (it.slot === slotKey);
+    if (!valid) return false;
+
+    const prev = this.state.equipped[slotKey] || null;
+    this.state.equipped[slotKey] = itemId;
+    if (prev) {
+      this.state.bag[bagIdx] = prev;
+    } else {
+      this.state.bag.splice(bagIdx, 1);
+    }
+
+    this.entities.applyHeroGear(this.state.equipped, this.state.activeWeaponSlot);
+    const stats = this.getHeroStats();
+    this.state.hp = Math.min(stats.maxHp, this.state.hp + (it.hp || 0));
+    this.audio.coin();
+    this.refreshHUD();
+    this.ui.renderGearModal();
+    this.save();
+    return true;
+  }
+
+  unequipSlot(slotId) {
+    const key = (slotId === 'weapon' && this.state.activeWeaponSlot === 2) ? 'weapon2' : slotId;
+    const prev = this.state.equipped[key];
+    if (!prev || this.state.bag.length >= 20) return false;
+    this.state.equipped[key] = null;
+    this.state.bag.push(prev);
+    this.entities.applyHeroGear(this.state.equipped, this.state.activeWeaponSlot);
+    this.refreshHUD();
+    this.ui.renderGearModal();
+    this.save();
+    return true;
+  }
+
+  switchWeaponSlot(slotNum) {
+    const n = slotNum === 2 ? 2 : 1;
+    this.state.activeWeaponSlot = n;
+    this.entities.applyHeroGear(this.state.equipped, n);
+    this.audio.dodgeRoll();
+    this.refreshHUD();
+    this.ui.renderGearModal();
+    this.save();
+  }
+
+  useSupplyItem(bagIdx) {
+    const itemId = this.state.bag[bagIdx];
+    const it = GEAR_ITEMS[itemId];
+    if (!it || it.slot !== 'supply') return false;
+    const stats = this.getHeroStats();
+    if (it.healPct) {
+      const heal = Math.round(stats.maxHp * it.healPct);
+      this.state.hp = Math.min(stats.maxHp, this.state.hp + heal);
+      const h = this.entities.hero;
+      if (h) this.spawnFloatingText(h.x, getHeight(h.x, h.z) + 2.0, h.z, '+' + heal + ' HP', 'heal');
+    }
+    if (it.buffAtk) {
+      this.state.atkBuffTimer = it.buffDur || 30;
+      this.ui.showToast('Ember War Tonic active! +10 ATK for 30s');
+    }
+    this.state.bag.splice(bagIdx, 1);
+    this.audio.flask();
+    this.refreshHUD();
+    this.ui.renderGearModal();
+    this.save();
+    return true;
+  }
+
+  buyGearItem(itemId) {
+    const it = GEAR_ITEMS[itemId];
+    if (!it) return false;
+    if (this.state.gold < (it.price || 0) || this.state.shards < (it.shards || 0)) return false;
+    this.state.gold -= (it.price || 0);
+    this.state.shards -= (it.shards || 0);
+    this.grantItem(itemId, true);
+    this.audio.coin();
+    this.ui.showToast('Acquired ' + it.name + '! Check Gear Paper-Doll to equip.');
+    this.refreshHUD();
+    this.save();
+    return true;
+  }
+
+  async switchLevel(levelId) {
+    const lvlCfg = getLevelConfig(levelId);
+    if (!lvlCfg) return;
+    this.ui.closeAllModals();
+    this.ui.showLoading(15, 'Entering ' + lvlCfg.name + '…');
+    this.state.currentLevel = lvlCfg.id;
+    await this.world.buildLevel(lvlCfg.id, (pct) => this.ui.showLoading(15 + pct * 0.65, 'Building ' + lvlCfg.name + '…'));
+    this.entities.clearLevelEntities();
+    await this.entities.initNPCs(lvlCfg.id);
+    await this.entities.initEnemies(DIFFICULTIES[this.state.difficulty], lvlCfg.id);
+
+    const h = this.entities.hero;
+    if (h) {
+      h.x = lvlCfg.spawn.x;
+      h.z = lvlCfg.spawn.z;
+      h.rotY = Math.PI;
+      h.root.position.set(h.x, getHeight(h.x, h.z), h.z);
+      h.root.rotation.y = h.rotY;
+    }
+    this.currentRegion = lvlCfg.regions[0];
+    if (lvlCfg.id === 'level1') {
+      this.world.setBeaconLevel(this.state.relitRelics.length);
+      for (const id of [...this.state.carriedRelics, ...this.state.relitRelics]) {
+        this.world.setRelicCollected(id);
+      }
+    }
+    // Restore opened chests / collected herbs / ingots / waystones visuals
+    for (const c of this.world.chests) {
+      if (this.state.openedChests.includes(c.id)) { c.opened = true; if (c.shimmer) c.shimmer.visible = false; }
+    }
+    for (const hb of this.world.herbs) {
+      if (this.state.collectedHerbs.includes(hb.id)) { hb.collected = true; hb.group.visible = false; }
+    }
+    for (const ing of this.world.ingots) {
+      if (this.state.collectedIngots.includes(ing.id)) { ing.collected = true; ing.group.visible = false; }
+    }
+    for (const ws of this.world.waystones) {
+      if (this.state.activatedWaystones.includes(ws.id)) {
+        ws.activated = true;
+        ws.crystal.material.color.setHex(0x66ffd2);
+        ws.crystal.material.emissive.setHex(0x18e09a);
+        ws.crystal.material.emissiveIntensity = 1.3;
+      }
+    }
+
+    this.snapCameraToHero();
+    this.ui.showHUD();
+    this.refreshHUD();
+    this.save();
+    this.ui.showToast('Arrived in ' + lvlCfg.name + ' (' + lvlCfg.recLevel + ')!');
   }
 
   async startGame(isNewGame = true) {
@@ -402,11 +737,13 @@ class EmberhollowGame {
 
     this.ui.showLoading(5, 'Kindling Emberhollow…');
 
+    const lvlCfg = getLevelConfig(this.state.currentLevel || 'level1');
     if (!this.started) {
-      await this.world.build((pct, txt) => this.ui.showLoading(pct, txt));
-      await this.entities.initHero(REGIONS[0].spawn, this.state.weaponTier);
-      await this.entities.initNPCs();
-      await this.entities.initEnemies(DIFFICULTIES[this.state.difficulty]);
+      await this.world.buildLevel(lvlCfg.id, (pct, txt) => this.ui.showLoading(pct, txt));
+      await this.entities.initHero(lvlCfg.spawn, this.state.equipped, this.state.activeWeaponSlot);
+      await this.entities.initNPCs(lvlCfg.id);
+      await this.entities.initEnemies(DIFFICULTIES[this.state.difficulty], lvlCfg.id);
+      this.currentRegion = lvlCfg.regions[0];
       this.started = true;
     }
 
@@ -675,12 +1012,120 @@ class EmberhollowGame {
     if (this.paused || !this.interactTarget) return;
     const t = this.interactTarget;
     if (t.kind === 'npc') {
+      if (t.npc.id === 'aaron') this.state.talkedAaron = true;
       this.ui.openNPCModal(t.npc);
     } else if (t.kind === 'relic') {
       this.collectRelic(t.relic);
     } else if (t.kind === 'beacon') {
       this.relightBeacon();
+    } else if (t.kind === 'chest') {
+      this.openChest(t.chest);
+    } else if (t.kind === 'herb') {
+      this.collectHerb(t.herb);
+    } else if (t.kind === 'ingot') {
+      this.collectIngot(t.ingot);
+    } else if (t.kind === 'waystone') {
+      this.activateWaystone(t.waystone);
+    } else if (t.kind === 'gate') {
+      this.switchLevel(t.gate.targetLevel);
     }
+  }
+
+  openChest(c) {
+    if (c.opened) return;
+    c.opened = true;
+    if (c.shimmer) c.shimmer.visible = false;
+    if (!this.state.openedChests.includes(c.id)) this.state.openedChests.push(c.id);
+    this.state.gold += c.gold || 30;
+    this.state.shards += c.shards || 1;
+    this.entities.spawnBurst(c.x, getHeight(c.x, c.z) + 1.1, c.z, 0xffd95c, 18, 4.8);
+    this.audio.coin();
+    let msg = 'Opened ' + c.label + '! +' + (c.gold || 30) + 'g';
+    if (c.itemId && GEAR_ITEMS[c.itemId]) {
+      this.grantItem(c.itemId, true);
+      msg += ' · ' + GEAR_ITEMS[c.itemId].name;
+    }
+    this.addXP(45);
+    this.ui.showToast(msg);
+    // Check Charli's Smuggled Crates mission (3 marked chests)
+    const charliCount = this.state.openedChests.filter(id => ['chest_east_road', 'chest_west_road', 'chest_north_camp'].includes(id)).length;
+    if (charliCount >= 3 && !this.state.completedMissions.includes('s4_charli_crates')) {
+      this.state.completedMissions.push('s4_charli_crates');
+      this.grantItem('ironplate_helm', true);
+      this.grantItem('ironplate_gauntlets', true);
+      this.addXP(120);
+      this.ui.showToast("Mission Complete: Charli's Smuggled Crates! Won Rare Ironplate Helm & Gauntlets!");
+    }
+    this.refreshHUD();
+    this.save();
+  }
+
+  collectHerb(hb) {
+    if (hb.collected) return;
+    hb.collected = true;
+    hb.group.visible = false;
+    if (!this.state.collectedHerbs.includes(hb.id)) this.state.collectedHerbs.push(hb.id);
+    this.entities.spawnBurst(hb.x, getHeight(hb.x, hb.z) + 0.6, hb.z, 0x8ef7ff, 12, 3.8);
+    this.audio.flask();
+    this.addXP(30);
+    const cnt = this.state.collectedHerbs.length;
+    if (cnt >= 4 && !this.state.completedMissions.includes('s2_leslie_herbs')) {
+      this.state.completedMissions.push('s2_leslie_herbs');
+      this.state.maxFlasks = 5;
+      this.state.flasks = 5;
+      this.state.hp = this.getHeroStats().maxHp;
+      this.addXP(110);
+      this.ui.showToast("Mission Complete: Leslie's Moonpetal Harvest! Max Flasks increased 3 → 5 & Full Heal!");
+    } else {
+      this.ui.showToast('Gathered Moonpetal Herb (' + Math.min(4, cnt) + '/4)');
+    }
+    this.refreshHUD();
+    this.save();
+  }
+
+  collectIngot(ing) {
+    if (ing.collected) return;
+    ing.collected = true;
+    ing.group.visible = false;
+    if (!this.state.collectedIngots.includes(ing.id)) this.state.collectedIngots.push(ing.id);
+    this.entities.spawnBurst(ing.x, getHeight(ing.x, ing.z) + 0.8, ing.z, 0xffb347, 14, 4.2);
+    this.audio.coin();
+    this.addXP(35);
+    const cnt = this.state.collectedIngots.length;
+    if (cnt >= 3 && !this.state.completedMissions.includes('s1_ed_ingots')) {
+      this.state.completedMissions.push('s1_ed_ingots');
+      this.grantItem('embersteel_blade', true);
+      this.addXP(120);
+      this.ui.showToast("Mission Complete: Ed's Stolen Ingots! Crafted Rare Embersteel Blade!");
+    } else {
+      this.ui.showToast('Recovered Stolen Iron Ingots (' + Math.min(3, cnt) + '/3)');
+    }
+    this.refreshHUD();
+    this.save();
+  }
+
+  activateWaystone(ws) {
+    if (ws.activated) return;
+    ws.activated = true;
+    ws.crystal.material.color.setHex(0x66ffd2);
+    ws.crystal.material.emissive.setHex(0x18e09a);
+    ws.crystal.material.emissiveIntensity = 1.4;
+    if (!this.state.activatedWaystones.includes(ws.id)) this.state.activatedWaystones.push(ws.id);
+    this.entities.spawnBurst(ws.x, getHeight(ws.x, ws.z) + 3.0, ws.z, 0x66ffd2, 20, 5.2);
+    this.audio.beaconRelight();
+    this.addXP(55);
+    const l1Ws = this.state.activatedWaystones.filter(id => id.startsWith('ws_')).length;
+    if (l1Ws >= 3 && !this.state.completedMissions.includes('s3_mel_waystones')) {
+      this.state.completedMissions.push('s3_mel_waystones');
+      this.grantItem('rangers_cloak', true);
+      this.grantItem('wayfarer_ring', true);
+      this.addXP(130);
+      this.ui.showToast("Mission Complete: Mel's Waystone Survey! Won Rare Ranger's Cloak & Wayfarer Ring!");
+    } else {
+      this.ui.showToast('Activated ' + ws.label + '!');
+    }
+    this.refreshHUD();
+    this.save();
   }
 
   collectRelic(relic) {
@@ -792,7 +1237,8 @@ class EmberhollowGame {
   }
 
   fastTravel(regionId) {
-    const reg = REGIONS.find((r) => r.id === regionId);
+    const lvlCfg = getLevelConfig(this.state.currentLevel || 'level1');
+    const reg = lvlCfg.regions.find((r) => r.id === regionId);
     if (!reg || !this.entities.hero) return;
     if (this.entities.sparringTravis) this.entities.endTravisSpar();
     const h = this.entities.hero;
@@ -817,7 +1263,8 @@ class EmberhollowGame {
   checkRegionDiscovery() {
     const h = this.entities.hero;
     if (!h) return;
-    for (const reg of REGIONS) {
+    const lvlCfg = getLevelConfig(this.state.currentLevel || 'level1');
+    for (const reg of lvlCfg.regions) {
       if (reg.bounds(h.x, h.z)) {
         if (this.currentRegion.id !== reg.id) {
           this.currentRegion = reg;
@@ -996,9 +1443,9 @@ class EmberhollowGame {
       this.state.gold += 40;
       if (!this.state.travisBeaten) {
         this.state.travisBeaten = true;
-        this.state.weaponTier = 4; // Champion Sunblade!
-        this.entities.applyWeaponVisual(4);
-        this.ui.showToast('You beat Travis! Won the Champion Sunblade (62 DMG) + 40 Gold!');
+        this.grantItem('champion_sunblade', true);
+        this.addXP(160);
+        this.ui.showToast('You beat Travis! Won Mythical Champion Sunblade + 160 XP + 40 Gold!');
       } else {
         this.ui.showToast('Great sparring match! Travis tossed you +40 Gold.');
       }
@@ -1019,10 +1466,36 @@ class EmberhollowGame {
     }
     this.spawnFloatingText(e.x, getHeight(e.x, e.z) + 1.8, e.z, '+' + e.gold + 'g' + shardMsg, 'gold');
 
+    if (e.xp) this.addXP(e.xp);
+    if (e.missionTag === 'creek_patrol') {
+      this.state.creekPatrolCleared = (this.state.creekPatrolCleared || 0) + 1;
+      if (this.state.creekPatrolCleared === 2 && !this.state.completedMissions.includes('m1_beacon')) {
+        this.state.completedMissions.push('m1_beacon');
+        this.state.gold += 45;
+        this.addXP(90);
+        this.ui.showToast('Mission Complete: Beacon of Emberhollow! North Bridge is clear (+90 XP, +45g)!');
+      }
+    }
+    if (e.isElite && !this.state.defeatedElites.includes(e.id)) {
+      this.state.defeatedElites.push(e.id);
+    }
+    if (e.isBoss && !this.state.defeatedBosses.includes(e.id)) {
+      this.state.defeatedBosses.push(e.id);
+    }
+    if (e.dropItem && GEAR_ITEMS[e.dropItem]) {
+      this.grantItem(e.dropItem, false);
+    }
+    if (e.bonusDrop && GEAR_ITEMS[e.bonusDrop]) {
+      this.grantItem(e.bonusDrop, false);
+    }
     if (!e.isBoss) {
       e.respawnTimer = 42;
     } else if (e.id === 'warden_skarn') {
-      this.ui.showToast('Warden Skarn has fallen! Claim The Cinder Crown at the summit shrine!');
+      this.ui.showToast('Warden Skarn has fallen! Claim The Cinder Crown & enter Level 2 Blackfen Marsh!');
+    } else if (e.id === 'morvath_boss') {
+      this.ui.showToast('Abbey Warden Morvath defeated! Enter the northern Realm Gate to Obsidian Caldera (L3)!');
+    } else if (e.id === 'ashen_sovereign') {
+      this.ui.showToast("The Ashen Sovereign has fallen! Claimed the Legendary Sovereign's Blade & Crown!");
     }
     this.refreshHUD();
     this.save();

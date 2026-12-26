@@ -1,5 +1,5 @@
 // Emberhollow v4 — Painted Topographical Valley Map & Live Circular HUD Minimap
-import { WORLD_BOUNDS, REGIONS, RELICS, NPCS } from './config.js';
+import { WORLD_BOUNDS, RELICS, NPCS, getLevelConfig } from './config.js';
 import { getHeight, getCreekZ } from './world.js';
 
 export const MAP_SIZE = 1024;
@@ -27,11 +27,13 @@ function seeded(n) {
 
 export class PaintedMapRenderer {
   constructor() {
-    this.baseCanvas = null;
+    this.baseCanvases = {};
   }
 
-  ensureBaked() {
-    if (this.baseCanvas) return this.baseCanvas;
+  ensureBaked(levelId = 'level1') {
+    if (this.baseCanvases[levelId]) return this.baseCanvases[levelId];
+    if (levelId === 'level2') return this._bakeLevel2();
+    if (levelId === 'level3') return this._bakeLevel3();
     const c = document.createElement('canvas');
     c.width = MAP_SIZE;
     c.height = MAP_SIZE;
@@ -266,13 +268,118 @@ export class PaintedMapRenderer {
     ctx.font = 'bold 16px Georgia, serif'; ctx.fillStyle = '#fff0c8'; ctx.textAlign = 'center'; ctx.fillText('N', 0, -48);
     ctx.restore();
 
-    this.baseCanvas = c;
+    this.baseCanvases.level1 = c;
+    return c;
+  }
+
+  _bakeLevel2() {
+    const c = document.createElement('canvas');
+    c.width = MAP_SIZE; c.height = MAP_SIZE;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createRadialGradient(512, 512, 40, 512, 512, 680);
+    bg.addColorStop(0, '#1e4238');
+    bg.addColorStop(0.6, '#132d27');
+    bg.addColorStop(1, '#0b1b18');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+
+    // Murky marsh waterways
+    ctx.fillStyle = 'rgba(24, 92, 78, 0.55)';
+    for (let i = 0; i < 18; i++) {
+      const px = seeded(i * 19 + 1) * MAP_SIZE, py = seeded(i * 29 + 3) * MAP_SIZE;
+      ctx.beginPath(); ctx.ellipse(px, py, 95 + seeded(i) * 90, 55 + seeded(i + 5) * 60, seeded(i + 9) * 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Dry marsh islands
+    const islands = [
+      [0, 90, 145, 95], [-24, 16, 86, 78], [24, -18, 86, 78], [0, -102, 168, 125],
+    ];
+    for (const [wx, wz, rx, ry] of islands) {
+      const p = worldToMap(wx, wz);
+      ctx.fillStyle = '#2d4c3b'; ctx.strokeStyle = '#538a6d'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Timber Boardwalks
+    const pTop = worldToMap(0, -64), pBot = worldToMap(0, 74);
+    ctx.strokeStyle = '#9b7b54'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(pBot.x, pBot.y); ctx.lineTo(pTop.x, pTop.y); ctx.stroke();
+    const pWL = worldToMap(-24, 16), pWR = worldToMap(0, 16);
+    ctx.beginPath(); ctx.moveTo(pWL.x, pWL.y); ctx.lineTo(pWR.x, pWR.y); ctx.stroke();
+    const pEL = worldToMap(0, -18), pER = worldToMap(24, -18);
+    ctx.beginPath(); ctx.moveTo(pEL.x, pEL.y); ctx.lineTo(pER.x, pER.y); ctx.stroke();
+
+    // Labels
+    ctx.textAlign = 'center';
+    const labels = [
+      ['BLACKFEN LANDING', 0, 96],
+      ['SUNKEN BOARDWALKS', 0, 26],
+      ['WEST BRAZIER', -26, 2],
+      ['EAST BRAZIER', 26, -32],
+      ['SUNKEN ABBEY SANCTUM', 0, -108],
+    ];
+    ctx.font = 'bold 24px Georgia, serif';
+    for (const [txt, wx, wz] of labels) {
+      const p = worldToMap(wx, wz);
+      ctx.strokeStyle = 'rgba(8,20,16,0.9)'; ctx.lineWidth = 5; ctx.strokeText(txt, p.x, p.y);
+      ctx.fillStyle = '#a8f5dc'; ctx.fillText(txt, p.x, p.y);
+    }
+    this.baseCanvases.level2 = c;
+    return c;
+  }
+
+  _bakeLevel3() {
+    const c = document.createElement('canvas');
+    c.width = MAP_SIZE; c.height = MAP_SIZE;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createRadialGradient(512, 420, 30, 512, 512, 680);
+    bg.addColorStop(0, '#591a0d');
+    bg.addColorStop(0.55, '#2b1210');
+    bg.addColorStop(1, '#14090a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
+
+    // Glowing lava channels
+    ctx.strokeStyle = '#ff5719'; ctx.lineWidth = 34; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(140, 980); ctx.bezierCurveTo(220, 620, 180, 340, 310, 110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(884, 980); ctx.bezierCurveTo(800, 620, 840, 340, 710, 110); ctx.stroke();
+    ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(140, 980); ctx.bezierCurveTo(220, 620, 180, 340, 310, 110); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(884, 980); ctx.bezierCurveTo(800, 620, 840, 340, 710, 110); ctx.stroke();
+
+    // Basalt platforms & Obsidian Causeway
+    const pads = [
+      [0, 90, 150, 98], [-24, 12, 86, 76], [24, -14, 86, 76], [0, -106, 175, 130],
+    ];
+    for (const [wx, wz, rx, ry] of pads) {
+      const p = worldToMap(wx, wz);
+      ctx.fillStyle = '#33292d'; ctx.strokeStyle = '#ff7b33'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    const pTop = worldToMap(0, -64), pBot = worldToMap(0, 74);
+    ctx.strokeStyle = '#4a3d45'; ctx.lineWidth = 34;
+    ctx.beginPath(); ctx.moveTo(pBot.x, pBot.y); ctx.lineTo(pTop.x, pTop.y); ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 24px Georgia, serif';
+    const labels = [
+      ['BASALT RIDGE CAMP', 0, 96],
+      ['OBSIDIAN CAUSEWAY', 0, 18],
+      ['OBSIDIAN GATE', 0, -54],
+      ['THE ASHEN CITADEL', 0, -110],
+    ];
+    for (const [txt, wx, wz] of labels) {
+      const p = worldToMap(wx, wz);
+      ctx.strokeStyle = 'rgba(20,6,4,0.92)'; ctx.lineWidth = 5; ctx.strokeText(txt, p.x, p.y);
+      ctx.fillStyle = '#ffd296'; ctx.fillText(txt, p.x, p.y);
+    }
+    this.baseCanvases.level3 = c;
     return c;
   }
 
   renderMinimap(canvas, game) {
     if (!canvas || !game || !game.entities.hero) return;
-    const base = this.ensureBaked();
+    const levelId = game.state?.currentLevel || 'level1';
+    const levelCfg = getLevelConfig(levelId);
+    const base = this.ensureBaked(levelId);
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height, R = W * 0.5;
     const h = game.entities.hero;
@@ -294,13 +401,13 @@ export class PaintedMapRenderer {
       y: R + ((wz - h.z) / viewWorldRadius) * (R - 6),
     });
 
-    for (const reg of REGIONS) {
+    for (const reg of levelCfg.regions) {
       const p = toMini(reg.spawn.x, reg.spawn.z);
       if (Math.hypot(p.x - R, p.y - R) > R - 10) continue;
       ctx.fillStyle = game.state.discovered.includes(reg.id) ? '#f6d277' : '#8d806e';
       ctx.beginPath(); ctx.moveTo(p.x, p.y - 5); ctx.lineTo(p.x + 5, p.y); ctx.lineTo(p.x, p.y + 5); ctx.lineTo(p.x - 5, p.y); ctx.closePath(); ctx.fill();
     }
-    for (const n of NPCS) {
+    for (const n of NPCS.filter(x => (x.level || 'level1') === levelId)) {
       const p = toMini(n.x, n.z);
       if (Math.hypot(p.x - R, p.y - R) > R - 10) continue;
       ctx.fillStyle = '#73d2ff'; ctx.beginPath(); ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2); ctx.fill();
@@ -362,7 +469,9 @@ export class PaintedMapRenderer {
 
   renderWorldMap(canvas, game, view) {
     if (!canvas || !game) return;
-    const base = this.ensureBaked();
+    const levelId = game.state?.currentLevel || 'level1';
+    const levelCfg = getLevelConfig(levelId);
+    const base = this.ensureBaked(levelId);
     const ctx = canvas.getContext('2d');
     const W = canvas.width, H = canvas.height;
     const zoom = view.zoom;
@@ -395,7 +504,7 @@ export class PaintedMapRenderer {
     }
 
     view.waystoneHits = [];
-    for (const reg of REGIONS) {
+    for (const reg of levelCfg.regions) {
       const p = worldToScreen(reg.spawn.x, reg.spawn.z);
       const unlocked = st.discovered.includes(reg.id);
       view.waystoneHits.push({ regionId: reg.id, unlocked, x: p.x, y: p.y, r: 24 });
@@ -406,7 +515,7 @@ export class PaintedMapRenderer {
       ctx.restore();
     }
 
-    for (const n of NPCS) {
+    for (const n of NPCS.filter(x => (x.level || 'level1') === levelId)) {
       const p = worldToScreen(n.x, n.z);
       ctx.save();
       ctx.fillStyle = n.action === 'forge' ? '#ff9f43' : '#68d0ff'; ctx.strokeStyle = '#14110e'; ctx.lineWidth = 2.2;
@@ -419,7 +528,7 @@ export class PaintedMapRenderer {
       ctx.restore();
     }
 
-    for (const rel of RELICS) {
+    for (const rel of (levelId === 'level1' ? RELICS : [])) {
       const p = worldToScreen(rel.x, rel.z);
       const done = st.relitRelics.includes(rel.id) || st.carriedRelics.includes(rel.id);
       ctx.save(); ctx.fillStyle = done ? '#55d490' : '#ff8533'; ctx.strokeStyle = '#fff2c4'; ctx.lineWidth = 2.5;
