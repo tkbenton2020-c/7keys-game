@@ -4,6 +4,11 @@ class SoundEngine {
     this.muted = false;
   }
 
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
+  }
+
   unlock() {
     if (this.muted) return;
     if (!this.ctx) {

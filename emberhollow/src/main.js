@@ -6,11 +6,11 @@ import {
   VERSION, SAVE_KEY, DIFFICULTIES, LEVELS, REGIONS, RELICS, NPCS,
   GEAR_ITEMS, EQUIP_SLOTS, BOUNTIES, MAX_HERO_LEVEL, xpForLevel, xpToNextLevel,
   getLevelConfig,
-} from './config.js';
-import { World, getHeight } from './world.js';
-import { EntityManager } from './entities.js';
-import { UIController } from './ui.js';
-import { sfx } from './audio.js';
+} from './config.js?v=20261225j';
+import { World, getHeight } from './world.js?v=20261225j';
+import { EntityManager } from './entities.js?v=20261225j';
+import { UIController } from './ui.js?v=20261225j';
+import { sfx } from './audio.js?v=20261225j';
 
 function defaultState(difficulty = 'normal') {
   return {
@@ -799,6 +799,7 @@ class EmberhollowGame {
     const camDrag = { active: false, pointerId: null, lastX: 0, lastY: 0 };
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.target !== this.canvas) return;
       if (!this.started || this.paused || this.ui.isModalOpen()) return;
       if (camDrag.active) return;
       camDrag.active = true;
@@ -831,66 +832,7 @@ class EmberhollowGame {
       this.camConfig.dist = Math.max(6.5, Math.min(12.5, this.camConfig.dist + e.deltaY * 0.005));
     }, { passive: false });
 
-    return; // UIController handles touch stick & action buttons
-    // Dynamic floating left thumbstick
-    const zone = document.getElementById('stick-zone');
-    const base = document.getElementById('stick-base');
-    const knob = document.getElementById('stick-knob');
-    let stickId = null;
-    let originX = 0, originY = 0;
-    const maxR = 46;
-
-    const resetStick = () => {
-      stickId = null;
-      this.stickVec.x = 0; this.stickVec.y = 0;
-      base.style.opacity = '0.58';
-      base.style.left = '22px';
-      base.style.bottom = '22px';
-      base.style.top = 'auto';
-      knob.style.transform = 'translate(-50%, -50%)';
-    };
-
-    zone.addEventListener('pointerdown', (e) => {
-      if (stickId !== null) return;
-      this.audio.unlock();
-      stickId = e.pointerId;
-      zone.setPointerCapture(e.pointerId);
-      const rect = zone.getBoundingClientRect();
-      originX = e.clientX;
-      originY = e.clientY;
-      base.style.opacity = '0.96';
-      base.style.left = Math.max(12, Math.min(rect.width - 122, e.clientX - rect.left - 59)) + 'px';
-      base.style.top = Math.max(12, Math.min(rect.height - 122, e.clientY - rect.top - 59)) + 'px';
-      base.style.bottom = 'auto';
-    });
-
-    zone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== stickId) return;
-      let dx = e.clientX - originX;
-      let dy = e.clientY - originY;
-      const d = Math.hypot(dx, dy);
-      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
-      this.stickVec.x = dx / maxR;
-      this.stickVec.y = dy / maxR;
-      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    });
-
-    zone.addEventListener('pointerup', (e) => { if (e.pointerId === stickId) resetStick(); });
-    zone.addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) resetStick(); });
-
-    const bindBtn = (id, fn) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        this.audio.unlock();
-        fn();
-      });
-    };
-    bindBtn('btn-attack', () => this.triggerAttack());
-    bindBtn('btn-roll', () => this.triggerRoll());
-    bindBtn('btn-interact', () => this.triggerInteract());
-    bindBtn('btn-flask', () => this.useFlask());
+    // Thumbstick & action buttons (attack/roll/interact/flask) are bound in UIController
   }
 
   getActiveEnemies() {

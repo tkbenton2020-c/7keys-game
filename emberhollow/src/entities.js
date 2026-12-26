@@ -1,9 +1,9 @@
 // Emberhollow v3 — Animated Hero (Proper Sword Grip), Natural Bone-Posed NPCs & Bosses, Quadruped Wolves
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
-import { getHeight } from './world.js';
-import { NPCS, LEVEL_ENEMIES } from './config.js';
-import { buildHeroGearRig, applyHeroGearVisuals } from './gearPreview.js';
+import { getHeight } from './world.js?v=20261225j';
+import { NPCS, LEVEL_ENEMIES } from './config.js?v=20261225j';
+import { buildHeroGearRig, applyHeroGearVisuals } from './gearPreview.js?v=20261225j';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();

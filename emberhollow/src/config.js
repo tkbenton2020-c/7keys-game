@@ -1,5 +1,5 @@
 // Emberhollow v5 — Core Configuration, 3 Playable Levels, 10-Slot Gear Catalog, 12 Missions & XP Leveling
-export const VERSION = '20261225i-eh5';
+export const VERSION = '20261225j-eh6';
 export const SAVE_KEY = 'emberhollow_save_v5';
 
 export const WORLD_BOUNDS = { minX: -124, maxX: 124, minZ: -146, maxZ: 134 };

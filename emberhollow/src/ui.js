@@ -1,9 +1,9 @@
 // Emberhollow v5 — Diablo Paper-Doll Gear UI, 12-Mission Tracker, Painted 3-Level Map & Phone HUD
 import {
   LEVELS, RELICS, GEAR_ITEMS, EQUIP_SLOTS, RARITY_META, BOUNTIES, getLevelConfig,
-} from './config.js';
-import { PaintedMapRenderer, worldToMap, MAP_SIZE } from './mapRenderer.js';
-import { PaperDollPreview } from './gearPreview.js';
+} from './config.js?v=20261225j';
+import { PaintedMapRenderer, worldToMap, MAP_SIZE } from './mapRenderer.js?v=20261225j';
+import { PaperDollPreview } from './gearPreview.js?v=20261225j';
 
 const ICON_SVG = {
   sword:    '<svg viewBox="0 0 24 24"><path d="M19.5 3.5l1 1-7.8 7.8 2.3 2.3-1.4 1.4-2.3-2.3-3.5 3.5 1.4 1.4-1.4 1.4-3.8-3.8 1.4-1.4 1.4 1.4 3.5-3.5-2.3-2.3 1.4-1.4 2.3 2.3L19.5 3.5z" fill="currentColor"/></svg>',
@@ -134,6 +134,22 @@ export class UIController {
     if (this.el.objectivePill) this.el.objectivePill.addEventListener('click', () => this.openObjectiveModal());
     document.getElementById('btn-gear').addEventListener('click', () => this.openGear());
     document.getElementById('btn-pause').addEventListener('click', () => this.openModal('pause-modal'));
+
+    // Bind combat & action buttons cleanly for mobile touch + desktop mouse
+    const bindActionBtn = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.game.audio.unlock();
+        fn();
+      });
+    };
+    bindActionBtn('btn-attack', () => this.game.triggerAttack());
+    bindActionBtn('btn-roll', () => this.game.triggerRoll());
+    bindActionBtn('btn-interact', () => this.game.triggerInteract());
+    bindActionBtn('btn-flask', () => this.game.useFlask());
 
     document.getElementById('btn-resume-play').addEventListener('click', () => this.closeAllModals());
     document.getElementById('btn-return-hub').addEventListener('click', () => {
@@ -845,6 +861,7 @@ export class UIController {
     const onUp = (ev) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       targetSlots.forEach(s => s.classList.remove('drop-valid'));
       if (ghost) {
         ghost.remove();
@@ -855,7 +872,15 @@ export class UIController {
         }
       }
     };
+    const onCancel = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      targetSlots.forEach(s => s.classList.remove('drop-valid'));
+      if (ghost) { ghost.remove(); ghost = null; }
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   }
 }

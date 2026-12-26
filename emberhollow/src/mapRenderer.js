@@ -1,6 +1,6 @@
 // Emberhollow v4 — Painted Topographical Valley Map & Live Circular HUD Minimap
-import { WORLD_BOUNDS, RELICS, NPCS, getLevelConfig } from './config.js';
-import { getHeight, getCreekZ } from './world.js';
+import { WORLD_BOUNDS, RELICS, NPCS, getLevelConfig } from './config.js?v=20261225j';
+import { getHeight, getCreekZ } from './world.js?v=20261225j';
 
 export const MAP_SIZE = 1024;
 const SPAN_X = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
