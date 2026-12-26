@@ -1,7 +1,7 @@
 // Emberhollow v5 — Live Rotating 3D Ash Paper-Doll Preview + Shared 3D Gear Visuals
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
-import { GEAR_ITEMS } from './config.js?v=20261225j';
+import { GEAR_ITEMS } from './config.js?v=20261226a';
 
 // Attach modular 3D gear sockets (Helm, Pauldrons+Chestplate, Cloak, Shield, Weapon) onto Ash's skeleton
 export function buildHeroGearRig(model, scale, swordRoot, shieldGroup) {

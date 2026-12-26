@@ -6,11 +6,11 @@ import {
   VERSION, SAVE_KEY, DIFFICULTIES, LEVELS, REGIONS, RELICS, NPCS,
   GEAR_ITEMS, EQUIP_SLOTS, BOUNTIES, MAX_HERO_LEVEL, xpForLevel, xpToNextLevel,
   getLevelConfig,
-} from './config.js?v=20261225j';
-import { World, getHeight } from './world.js?v=20261225j';
-import { EntityManager } from './entities.js?v=20261225j';
-import { UIController } from './ui.js?v=20261225j';
-import { sfx } from './audio.js?v=20261225j';
+} from './config.js?v=20261226a';
+import { World, getHeight } from './world.js?v=20261226a';
+import { EntityManager } from './entities.js?v=20261226a';
+import { UIController } from './ui.js?v=20261226a';
+import { sfx } from './audio.js?v=20261226a';
 
 function defaultState(difficulty = 'normal') {
   return {

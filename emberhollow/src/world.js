@@ -3,7 +3,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
 import { mergeGeometries } from '../../vendor/addons/BufferGeometryUtils.js';
-import { RELICS, LEVEL_INTERACTABLES } from './config.js?v=20261225j';
+import { RELICS, LEVEL_INTERACTABLES } from './config.js?v=20261226a';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));

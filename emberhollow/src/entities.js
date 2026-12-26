@@ -1,9 +1,9 @@
 // Emberhollow v3 — Animated Hero (Proper Sword Grip), Natural Bone-Posed NPCs & Bosses, Quadruped Wolves
 import * as THREE from '../../vendor/three.module.js';
 import * as SkeletonUtils from '../../vendor/addons/SkeletonUtils.js';
-import { getHeight } from './world.js?v=20261225j';
-import { NPCS, LEVEL_ENEMIES } from './config.js?v=20261225j';
-import { buildHeroGearRig, applyHeroGearVisuals } from './gearPreview.js?v=20261225j';
+import { getHeight } from './world.js?v=20261226a';
+import { NPCS, LEVEL_ENEMIES } from './config.js?v=20261226a';
+import { buildHeroGearRig, applyHeroGearVisuals } from './gearPreview.js?v=20261226a';
 
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
@@ -799,6 +799,8 @@ export class EntityManager {
 
       this.npcs.push({
         ...cfg,
+        // Keep the GLB URL: `model` below is overwritten by the cloned Object3D.
+        modelUrl: cfg.model,
         root,
         group,
         model,
@@ -889,6 +891,7 @@ export class EntityManager {
       const maxHp = Math.round(cfg.hp * diffConfig.enemyHp);
       this.enemies.push({
         ...cfg,
+        modelUrl: cfg.model,
         root,
         group,
         model,
@@ -945,7 +948,9 @@ export class EntityManager {
     if (!npc) return null;
     npc.root.visible = false;
 
-    const gltf = this.modelCache.get(npc.model);
+    // npc.model is the cloned Object3D (spread overwrite); the URL lives in npc.modelUrl.
+    const modelUrl = npc.modelUrl || (typeof npc.model === 'string' ? npc.model : '../models/travis_ogre.glb');
+    const gltf = this.modelCache.get(modelUrl);
     const { group, model, anim } = this.cloneCharacter(gltf, 2.08, false);
     const root = new THREE.Group();
     root.add(group);
